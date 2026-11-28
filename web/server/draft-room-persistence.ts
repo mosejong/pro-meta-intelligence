@@ -14,7 +14,10 @@ import type { RoomSnapshot } from "./draft-room-store";
  * it is NOT encrypted, is written with POSIX mode 0600 (no equivalent ACL hardening on Windows),
  * and must never live under a public/static/deploy directory.
  *
- * State v2 (written by this version):
+ * State v3 (written by this version) is v2 plus one room field, `guest_retry_sha256`: null, or the SHA-256 (hex)
+ *   of the room id and the join retry key the RED seat was taken with (never the key itself). It lets the same
+ *   browser recover its RED seat after a join response was lost; legacy seats (null) cannot be claimed later.
+ * State v2 (read only, rooms load with guest_retry_sha256 = null):
  *   { schema, version: 2, feed, saved_at, reports, rooms }
  *   - `reports`: [{ identity, report }] - every public report a live room was created with plus the active
  *     one, each stored once (keyed by the sha256 of its JSON text, which `identity.sha256` must equal).
@@ -27,10 +30,13 @@ import type { RoomSnapshot } from "./draft-room-store";
  *   Only reports referenced by a live room or the active hash are written. A write that would exceed
  *   MAX_STATE_BYTES is refused (the mutation fails); live rooms are never deleted to make space.
  * State v1 (older single-feed files) still loads only when the starting report has exactly the file's feed
- * identity; loading never rewrites the file, the next real mutation writes v2.
+ * identity; loading never rewrites the file. The next real mutation writes v3 (a v2 file whose active report differs
+ * from the starting one is saved as v3 on start, as before).
  */
 export const STATE_SCHEMA = "draft-room-state";
-export const STATE_VERSION = 2;
+export const STATE_VERSION = 3;
+/** v2: per-report rooms without join retry digests. */
+export const PREVIOUS_STATE_VERSION = 2;
 export const LEGACY_STATE_VERSION = 1;
 export const MAX_STATE_BYTES = 8 * 1024 * 1024;
 export const MAX_PERSISTED_ROOMS = 1000;
@@ -50,13 +56,16 @@ export type PersistedRoom = {
   snapshot: RoomSnapshot; host: string; guest: string | null; invite: string; view: string;
   actions: [string, string][];
 };
-/** A room as stored in state v2: the v1 fields plus the hash of the report the room was created with. */
-export type StoredRoom = { report_sha256: string } & PersistedRoom;
+/**
+ * A room as stored in state v3: the v1 fields, the hash of the report the room was created with (v2) and the join
+ * retry digest of its RED seat (v3; null for legacy seats, empty seats and rooms read from v1/v2 files).
+ */
+export type StoredRoom = { report_sha256: string; guest_retry_sha256: string | null } & PersistedRoom;
 export type FeedIdentity = { sha256: string; patch_id: string; cutoff: string; model_version: string };
 /** A validated report with its identity and the exact JSON text the hash was computed over. */
 export type StoredReport = { identity: FeedIdentity; report: RadarReport; text: string };
 /** `active` is the hash of the report the file marks as active for new rooms (v1: the identical starting report). */
-export type RestoredState = { version: 1 | 2; rooms: StoredRoom[]; reports: Map<string, StoredReport>; active: string };
+export type RestoredState = { version: 1 | 2 | 3; rooms: StoredRoom[]; reports: Map<string, StoredReport>; active: string };
 
 export function storedReport(report: RadarReport): StoredReport {
   const text = JSON.stringify(report);
@@ -75,7 +84,7 @@ function fail(code: string): never {
 const isActionEntry = (value: unknown): value is [string, string] =>
   Array.isArray(value) && value.length === 2 && typeof value[0] === "string" && typeof value[1] === "string" &&
   ACTION_KEY.test(value[0]) && FINGERPRINT.test(value[1]);
-const TOKEN = /^[A-Za-z0-9_-]{32}$/, ROOM_ID = /^[A-Za-z0-9_-]{22}$/, ACTION_KEY = /^(BLUE|RED):[A-Za-z0-9_-]{12,80}$/, FINGERPRINT = /^[A-Za-z0-9_-]{43}$/;
+const TOKEN = /^[A-Za-z0-9_-]{32}$/, RETRY_DIGEST = /^[0-9a-f]{64}$/, ROOM_ID = /^[A-Za-z0-9_-]{22}$/, ACTION_KEY = /^(BLUE|RED):[A-Za-z0-9_-]{12,80}$/, FINGERPRINT = /^[A-Za-z0-9_-]{43}$/;
 const canonical = new Map(SHARE_CHAMPIONS.flatMap(([name, id]) => [[championAssetId(name).toLowerCase(), id], [id.toLowerCase(), id]] as [string, string][]));
 const record = (value: unknown, keys: string[], code: string): Record<string, unknown> => {
   if (!value || typeof value !== "object" || Array.isArray(value)) fail(code);
@@ -122,7 +131,7 @@ function validateDraft(snapshot: Record<string, unknown>, report: RadarReport) {
 }
 
 /**
- * State v2 text. Report bodies are spliced in from their cached JSON text (the exact bytes that were hashed),
+ * State v3 text. Report bodies are spliced in from their cached JSON text (the exact bytes that were hashed),
  * so a write does not re-serialize megabytes of unchanged public data.
  */
 export function encodeState(active: FeedIdentity, reports: StoredReport[], rooms: StoredRoom[], now: number) {
@@ -202,8 +211,8 @@ export function decodeState(text: string, context: DecodeContext): RestoredState
   try { data = JSON.parse(text); } catch { fail("STATE_CORRUPT"); }
   if (!data || typeof data !== "object" || Array.isArray(data)) fail("STATE_CORRUPT");
   const { schema, version } = data as Record<string, unknown>;
-  if (schema !== STATE_SCHEMA || (version !== STATE_VERSION && version !== LEGACY_STATE_VERSION)) fail("STATE_SCHEMA");
-  const legacy = version === LEGACY_STATE_VERSION;
+  if (schema !== STATE_SCHEMA || (version !== STATE_VERSION && version !== PREVIOUS_STATE_VERSION && version !== LEGACY_STATE_VERSION)) fail("STATE_SCHEMA");
+  const legacy = version === LEGACY_STATE_VERSION, withRetry = version === STATE_VERSION;
   const top = record(data, legacy ? ["schema", "version", "feed", "saved_at", "rooms"] : ["schema", "version", "feed", "saved_at", "reports", "rooms"], "STATE_CORRUPT");
   const feed = record(top.feed, IDENTITY_KEYS, "STATE_CORRUPT");
   let reports: Map<string, StoredReport>;
@@ -220,17 +229,20 @@ export function decodeState(text: string, context: DecodeContext): RestoredState
   if (!Array.isArray(top.rooms) || top.rooms.length > Math.min(MAX_PERSISTED_ROOMS, context.maxRooms)) fail("ROOM_LIMIT");
   const ids = new Set<string>(), secrets = new Set<string>(), referenced = new Set<string>([feed.sha256 as string]), rooms: StoredRoom[] = [];
   for (const raw of top.rooms as unknown[]) {
-    const room = record(raw, legacy ? ROOM_KEYS : ["report_sha256", ...ROOM_KEYS], "STATE_CORRUPT");
+    const room = record(raw, legacy ? ROOM_KEYS : withRetry ? ["report_sha256", ...ROOM_KEYS, "guest_retry_sha256"] : ["report_sha256", ...ROOM_KEYS], "STATE_CORRUPT");
+    // A retry digest belongs to a taken RED seat only; v1/v2 rooms never had one and are not given one.
+    const retry = withRetry ? room.guest_retry_sha256 : null;
+    if (retry !== null && (typeof retry !== "string" || !RETRY_DIGEST.test(retry) || room.guest === null)) fail("CREDENTIAL_INVALID");
     const sha = legacy ? context.identity.sha256 : room.report_sha256;
     const stored = typeof sha === "string" ? reports.get(sha) : undefined;
     if (!stored) fail("REPORT_MISSING");
     referenced.add(stored.identity.sha256);
     const kept = decodeRoom(room, stored.report, context, ids, secrets);
-    if (kept) rooms.push({ report_sha256: stored.identity.sha256, ...kept });
+    if (kept) rooms.push({ report_sha256: stored.identity.sha256, guest_retry_sha256: retry as string | null, ...kept });
   }
   // Every stored report must be in use; an orphan body is never something this store writes.
   if ([...reports.keys()].some(key => !referenced.has(key))) fail("STATE_CORRUPT");
-  return { version: legacy ? 1 : 2, rooms, reports, active: feed.sha256 as string };
+  return { version: legacy ? 1 : withRetry ? 3 : 2, rooms, reports, active: feed.sha256 as string };
 }
 
 /** Directory names that are (or are built into) statically served output in this project or common hosts. */

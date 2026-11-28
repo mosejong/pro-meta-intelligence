@@ -102,7 +102,9 @@ test("C3 client: snapshots are validated strictly on one report; the room basis 
   assert.equal(panel.roomBasisNote(report.cutoff, report.cutoff), "");
 });
 
-const memoryStore = () => { const values = new Map(); return { get warning() { return false; }, get: id => values.get(id) ?? null, set: c => values.set(c.id, c), delete: id => values.delete(id) }; };
+// Same interface as createCredentialStore, in memory: seat credentials plus the pending join retry key per endpoint+room.
+const memoryStore = () => { const values = new Map(), pending = new Map(); let issued = 0; return { get warning() { return false; }, get: id => values.get(id) ?? null, set: c => { values.set(c.id, c); return true; }, delete: id => values.delete(id),
+  pendingKey: (endpoint, id) => { const slot = endpoint + " " + id; if (!pending.has(slot)) pending.set(slot, String(++issued).padStart(32, "k")); return pending.get(slot); }, clearPending: (endpoint, id) => pending.delete(endpoint + " " + id) }; };
 const until = async (check, ms = 5000) => { const end = Date.now() + ms; while (!check()) { if (Date.now() > end) throw new Error("timed out"); await new Promise(r => setTimeout(r, 10)); } };
 
 test("C3 end to end: room A, reload B, new room B, then a B screen joins room A and its board uses A's report", async () => {

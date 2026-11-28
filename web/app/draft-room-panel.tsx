@@ -139,6 +139,8 @@ export function DraftRoomPanel({ outgoing, liveReport, ready, onSnapshot, onRoom
         <p>돌아가면 마지막 방 밴픽을 개인 연습으로 이어갑니다.</p>
       </>}
       {state.message && <p role="status">{state.message}</p>}
+      {/* A join that got no answer (network) can be retried in place; an invite retry reuses this browser's pending key. */}
+      {endpoint && state.active && !state.role && !state.sending && !state.ended && link && (link.invite || link.view) && <button type="button" disabled={!ready} onClick={() => void client.current?.enter(link)}>다시 참여 시도</button>}
       {error && <p role="alert">{error}</p>}
       {copied && <p role="status">초대 링크를 복사했습니다.</p>}
       {fallback && <label>아래 링크를 복사해 주세요.<input readOnly aria-label="복사할 방 링크" value={fallback} onFocus={e => e.currentTarget.select()} /></label>}

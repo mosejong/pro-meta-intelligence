@@ -69,9 +69,24 @@ export function validateRoomSnapshot(value: unknown, report: RadarReport): { sna
   // Return only validated public fields; private capabilities never enter draft state.
   return { snapshot: { ...snapshot, selections: result.session.selections, games: result.session.games }, session: result.session };
 }
-export function createCredentialStore(storage: () => Storage = () => sessionStorage) {
+/** A fresh join retry key: 24 bytes from the CSPRNG as 32 base64url characters (never user input, counters or IPs). */
+export function createJoinRetryKey(random: (bytes: Uint8Array) => Uint8Array = bytes => crypto.getRandomValues(bytes)): string {
+  const bytes = random(new Uint8Array(24));
+  return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_");
+}
+const PENDING_PREFIX = "draft-room-join:";
+/**
+ * Seat credentials per room, plus the pending join retry key of an invite join (as sensitive as a seat token).
+ * The pending key is stored BEFORE the join request is sent and reused for every retry of that room on that endpoint,
+ * so a browser whose join response was lost (network abort after the server took the seat) gets the same RED seat
+ * back. It is dropped once the verified credential is stored, or when the room is confirmed gone; leaving, a newer
+ * screen or a failed report request never drops it.
+ */
+export function createCredentialStore(storage: () => Storage = () => sessionStorage, newKey: () => string = () => createJoinRetryKey()) {
   const memory = new Map<string, Credential>();
+  const pending = new Map<string, string>();
   let warning = false;
+  const pendingName = (id: string) => PENDING_PREFIX + id;
   const valid = (x: unknown): x is Credential => record(x) && typeof x.id === "string" && idPattern.test(x.id) && typeof x.token === "string" && keyPattern.test(x.token) && ["BLUE", "RED", "SPECTATOR"].includes(String(x.role));
   return {
     get warning() { return warning; },
@@ -81,7 +96,8 @@ export function createCredentialStore(storage: () => Storage = () => sessionStor
       try { const raw = storage().getItem("draft-room:" + id); if (!raw || raw.length > 256) return null; const x: unknown = JSON.parse(raw); if (valid(x) && x.id === id) { memory.set(id, x); while (memory.size > 16) memory.delete(memory.keys().next().value!); return x; } } catch { warning = true; }
       return null;
     },
-    set(x: Credential) {
+    /** Returns true when the credential reached storage (it survives a reload), false when only memory holds it. */
+    set(x: Credential): boolean {
       if (!valid(x)) throw invalid();
       memory.delete(x.id); memory.set(x.id, x);
       while (memory.size > 16) memory.delete(memory.keys().next().value!);
@@ -89,12 +105,47 @@ export function createCredentialStore(storage: () => Storage = () => sessionStor
         const s = storage(); s.setItem("draft-room:" + x.id, JSON.stringify(x));
         const keys = Array.from({ length: s.length }, (_, i) => s.key(i)).filter((k): k is string => !!k && k.startsWith("draft-room:"));
         for (const k of keys.filter(k => k !== "draft-room:" + x.id).slice(0, Math.max(0, keys.length - 16))) s.removeItem(k);
-      } catch { warning = true; }
+        return true;
+      } catch { warning = true; return false; }
     },
-    /** Drops the credential of a room that has ended, so the screen stops offering to rejoin it. */
+    /** Drops the credential (and any pending join key) of a room that has ended, so the screen stops offering to rejoin it. */
     delete(id: string) {
       memory.delete(id);
-      try { storage().removeItem("draft-room:" + id); } catch { warning = true; }
+      for (const name of [...pending.keys()]) if (name.endsWith(" " + id)) pending.delete(name);
+      try { const s = storage(); s.removeItem("draft-room:" + id); s.removeItem(pendingName(id)); } catch { warning = true; }
+    },
+    /**
+     * The join retry key for this endpoint and room: the stored one, or a new one that is stored before it is returned.
+     * When storage is unavailable the key lives in memory only (a reload cannot recover the seat; `warning` is set).
+     */
+    pendingKey(endpoint: string, id: string): string {
+      if (!idPattern.test(id)) throw invalid();
+      const slot = endpoint + " " + id;
+      const held = pending.get(slot);
+      if (held) return held;
+      try {
+        const raw = storage().getItem(pendingName(id));
+        const x: unknown = raw && raw.length <= 512 ? JSON.parse(raw) : null;
+        if (record(x) && x.endpoint === endpoint && x.id === id && typeof x.key === "string" && keyPattern.test(x.key)) { pending.set(slot, x.key); return x.key; }
+      } catch { warning = true; }
+      const key = newKey();
+      if (!keyPattern.test(key)) throw invalid();
+      pending.set(slot, key);
+      try {
+        const s = storage(); s.setItem(pendingName(id), JSON.stringify({ endpoint, id, key }));
+        const names = Array.from({ length: s.length }, (_, i) => s.key(i)).filter((k): k is string => !!k && k.startsWith(PENDING_PREFIX));
+        for (const k of names.filter(k => k !== pendingName(id)).slice(0, Math.max(0, names.length - 16))) s.removeItem(k);
+      } catch { warning = true; }
+      return key;
+    },
+    /** Drops the pending join key once the verified seat credential is stored. */
+    clearPending(endpoint: string, id: string) {
+      pending.delete(endpoint + " " + id);
+      try {
+        const s = storage(), raw = s.getItem(pendingName(id));
+        const x: unknown = raw && raw.length <= 512 ? JSON.parse(raw) : null;
+        if (!record(x) || x.endpoint === endpoint) s.removeItem(pendingName(id));
+      } catch { warning = true; }
     },
   };
 }
@@ -175,7 +226,10 @@ export class DraftRoomClient {
       else { parseRoomLink("https://room.invalid/#room=" + encode(input)); }
       const existing = "id" in input ? this.store.get(input.id) : null;
       if (!("share" in input) && !existing && !input.invite && !input.view) throw invalid();
-      const data = "share" in input ? await this.http("/v1/rooms", "POST", input) : existing ? await this.http(`/v1/rooms/${input.id}`, "GET", undefined, existing) : await this.http(`/v1/rooms/${input.id}/join`, "POST", input.invite ? { invite: input.invite } : { view: input.view });
+      // An invite join carries this browser's pending retry key (stored before the request), so retrying after a lost
+      // response returns the same RED seat instead of "seat taken".
+      const retryKey = !("share" in input) && !existing && input.invite ? this.store.pendingKey(this.endpoint, input.id) : undefined;
+      const data = "share" in input ? await this.http("/v1/rooms", "POST", input) : existing ? await this.http(`/v1/rooms/${input.id}`, "GET", undefined, existing) : await this.http(`/v1/rooms/${input.id}/join`, "POST", input.invite ? { invite: input.invite, retryKey } : { view: input.view });
       const credential = existing ?? { id: data.id, role: data.role, token: data.token } as Credential;
       if (!idPattern.test(credential.id) || !keyPattern.test(credential.token) || !["BLUE", "RED", "SPECTATOR"].includes(credential.role) || data.id !== credential.id || data.role !== credential.role || ("id" in input && input.id !== credential.id)) throw invalid();
       if ("share" in input && (credential.role !== "BLUE" || typeof data.invite !== "string" || !keyPattern.test(data.invite) || typeof data.view !== "string" || !keyPattern.test(data.view) || data.invite === credential.token || data.view === credential.token)) throw invalid();
@@ -186,7 +240,9 @@ export class DraftRoomClient {
       // The seat is taken on the server now: keep the verified credential before anything else, even when the
       // user already left while the response was in flight (late responses never touch the screen or the board,
       // but the seat stays recoverable), and before loading any report (a failed report request never loses it).
-      this.store.set(credential);
+      const persisted = this.store.set(credential);
+      // The pending key is no longer needed once the seat credential itself survives a reload.
+      if (retryKey && persisted) this.store.clearPending(this.endpoint, credential.id);
       if (generation !== this.generation) return;
       this.credential = credential;
       this.update({ roomId: credential.id, role: credential.role, sending: false, warning: this.store.warning, invite: typeof data.invite === "string" ? data.invite : undefined, view: typeof data.view === "string" ? data.view : undefined, message: "" });
@@ -204,7 +260,7 @@ export class DraftRoomClient {
         const closed = error instanceof RoomRequestError;
         if (roomId && closed) this.store.delete(roomId);
         this.update({ sending: false, connected: false, ended: true, closed, roomId, message: error.message });
-      } else this.update({ sending: false, connected: false, message: "방에 참여하지 못했습니다. 링크와 현재 자료를 확인해 주세요." });
+      } else this.update({ sending: false, connected: false, warning: this.store.warning, message: "방에 참여하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요." });
     }
   }
   private async listen(generation: number, credential: Credential) {

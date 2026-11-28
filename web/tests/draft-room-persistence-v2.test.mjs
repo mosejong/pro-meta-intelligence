@@ -87,7 +87,7 @@ test("mixed generations: A room, reload B, B room, restart on C restores both wi
   assert.equal(fresh.report_sha256, sha(C), "only new rooms use the starting feed C");
   assert.deepEqual(restarted.feed, { patch_id: C.patch_id, cutoff: C.cutoff });
   const state = JSON.parse(backend.text);
-  assert.equal(state.version, 2);
+  assert.equal(state.version, 3, "written as v3 (v2 + join retry digest per room)");
   assert.equal(state.feed.sha256, sha(C));
   assert.deepEqual(state.reports.map(r => r.identity.sha256).sort(), [sha(A), sha(B), sha(C)].sort(), "each report once, keyed by hash");
   assert.deepEqual(state.rooms.map(r => r.report_sha256).sort(), [sha(A), sha(B), sha(C)].sort());
@@ -161,7 +161,7 @@ test("v1 files load only for the identical starting report and loading does not 
   const room = seat(store, A);
   const v2 = JSON.parse(backend.text);
   const v1 = JSON.stringify({ schema: "draft-room-state", version: 1, feed: persistence.feedIdentity(A), saved_at: v2.saved_at,
-    rooms: v2.rooms.map(room => { const rest = { ...room }; delete rest.report_sha256; return rest; }) });
+    rooms: v2.rooms.map(room => { const rest = { ...room }; delete rest.report_sha256; delete rest.guest_retry_sha256; return rest; }) });
   const legacy = memory(v1);
   const restored = new Store(A, { persistence: legacy, clock: () => T0 + 1000 });
   assert.equal(legacy.saves, 0); assert.equal(legacy.text, v1, "load alone leaves the v1 file as it was");
@@ -175,10 +175,11 @@ test("v1 files load only for the identical starting report and loading does not 
     assert.throws(() => new Store(other, { persistence: refused, clock: () => T0 + 1000 }), code("FEED_MISMATCH"));
     assert.equal(refused.text, v1);
   }
-  // The next real mutation upgrades the file to v2.
+  // The next real mutation upgrades the file to the current version (v3; v1 seats get no retry digest).
   restored.act(room.host.id, room.guest.token, { id: "red-ban-after-upgrade", revision: 2, kind: "SELECT", championId: "Garen" });
   const upgraded = JSON.parse(legacy.text);
-  assert.equal(upgraded.version, 2);
+  assert.equal(upgraded.version, 3);
+  assert.equal(upgraded.rooms[0].guest_retry_sha256, null);
   assert.equal(upgraded.rooms[0].report_sha256, sha(A));
   assert.equal(new Store(C, { persistence: memory(legacy.text), clock: () => T0 + 2000 }).read(room.host.id, room.viewer.token).snapshot.revision, 3);
 });

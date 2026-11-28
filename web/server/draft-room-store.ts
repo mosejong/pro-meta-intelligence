@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { championAssetId } from "../app/champion-assets";
 import { SHARE_CHAMPIONS } from "../app/share-champion-ids";
 import { applyDraftSelection, completeFearlessGame, DRAFT_MODEL_VERSION, fearlessLocks, nextDraftTurn, type DraftSelection, type DraftGame, type DraftSide } from "../app/draft-agent";
@@ -19,6 +19,11 @@ export class RoomError extends Error {
 type Listener = (snapshot: RoomSnapshot | null) => void;
 type Entry = {
   snapshot: RoomSnapshot; host: string; guest: string | null; invite: string; view: string;
+  /**
+   * SHA-256 (hex) of the room id and the join retry key the RED seat was taken with, or null (empty seat or a
+   * legacy join without a key). Only an invite holder presenting the same key gets the same RED token back.
+   */
+  guestRetry: string | null;
   actions: Map<string, string>; listeners: Set<Listener>;
   /** The validated public report this room was created with; it never changes for the room. */
   report: RadarReport;
@@ -27,6 +32,10 @@ type Entry = {
 };
 const canonical = new Map(SHARE_CHAMPIONS.flatMap(([name, id]) => [[championAssetId(name).toLowerCase(), id], [id.toLowerCase(), id]] as [string, string][]));
 const secret = () => randomBytes(24).toString("base64url");
+/** Client-generated join retry key: 24 random bytes as 32 base64url characters. */
+const RETRY_KEY = /^[A-Za-z0-9_-]{32}$/;
+/** Domain-separated digest bound to the room, so a key never identifies a seat in another room. Server-side only. */
+export const joinRetryDigest = (id: string, key: string) => createHash("sha256").update(`draft-room-join-retry\0${id}\0${key}`).digest("hex");
 const same = (a: string, b: string) => {
   const left = Buffer.from(a), right = Buffer.from(b);
   return left.length === right.length && timingSafeEqual(left, right);
@@ -67,13 +76,13 @@ export class DraftRoomStore {
     let restoredActive: string | null = null;
     if (text !== null) {
       const restored = decodeState(text, { report: this.report, identity: this.identity, now: this.now(), ttlMs: this.ttl(), maxRooms: options.maxRooms ?? 200 });
-      for (const { report_sha256: sha, ...room } of restored.rooms) {
+      for (const { report_sha256: sha, guest_retry_sha256: guestRetry, ...room } of restored.rooms) {
         // Rooms on the same content share one report object (the starting one when the hash matches).
         const source = sha === start.identity.sha256 ? start : restored.reports.get(sha)!;
         this.stored.set(sha, source);
-        this.rooms.set(room.snapshot.id, { ...room, actions: new Map(room.actions), listeners: new Set(), report: source.report, reportSha: sha });
+        this.rooms.set(room.snapshot.id, { ...room, guestRetry, actions: new Map(room.actions), listeners: new Set(), report: source.report, reportSha: sha });
       }
-      if (restored.version === 2) restoredActive = restored.active;
+      if (restored.version !== 1) restoredActive = restored.active;
     }
     if (options.persistence) {
       this.stored.set(start.identity.sha256, start);
@@ -120,7 +129,7 @@ export class DraftRoomStore {
     for (const entry of entries.values()) {
       if (Date.parse(entry.snapshot.expiresAt) <= now) continue;
       keep(entry.report, entry.reportSha);
-      rooms.push({ report_sha256: entry.reportSha, snapshot: entry.snapshot, host: entry.host, guest: entry.guest, invite: entry.invite, view: entry.view, actions: [...entry.actions] });
+      rooms.push({ report_sha256: entry.reportSha, snapshot: entry.snapshot, host: entry.host, guest: entry.guest, invite: entry.invite, view: entry.view, actions: [...entry.actions], guest_retry_sha256: entry.guestRetry });
     }
     try { persistence.save(encodeState(current.identity, [...reports.values()], rooms, now)); }
     catch { throw new RoomError(503, "STORAGE_UNAVAILABLE", "방 상태를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요."); }
@@ -175,21 +184,35 @@ export class DraftRoomStore {
         firstPickSide: session.firstPickSide, selections: session.selections, games: session.games,
         seats: { BLUE: true, RED: false }, status: "WAITING",
         expiresAt: new Date(this.now() + this.ttl()).toISOString() },
-      host: secret(), guest: null, invite: secret(), view: secret(), actions: new Map(), listeners: new Set(), report: this.report, reportSha: this.identity.sha256,
+      host: secret(), guest: null, guestRetry: null, invite: secret(), view: secret(), actions: new Map(), listeners: new Set(), report: this.report, reportSha: this.identity.sha256,
     };
     this.persist(entry);
     this.rooms.set(id, entry);
     return { id, role: "BLUE" as const, token: entry.host, snapshot: this.snapshot(entry), invite: entry.invite, view: entry.view, report_sha256: entry.reportSha };
   }
+  /**
+   * `{ view }` returns the read-only spectator credential. `{ invite }` (legacy) or `{ invite, retryKey }` takes the
+   * empty RED seat. A retry with the same valid invite and the same key gets the same RED token and the current
+   * snapshot back without changing the room (no revision, expiry or notification), so a browser whose join response
+   * was lost recovers its seat. A key alone grants nothing, a different or missing key on a taken seat stays 409,
+   * and a legacy seat (taken without a key) can never be claimed by a later key.
+   */
   join(id: string, body: unknown) {
     const entry = this.entry(id), value = object(body);
+    const has = (key: string) => Object.hasOwn(value, key);
+    if (has("view") && (has("invite") || has("retryKey"))) throw new RoomError(400, "BAD_REQUEST", "요청을 읽을 수 없습니다.");
+    if (has("retryKey") && (typeof value.retryKey !== "string" || !RETRY_KEY.test(value.retryKey))) throw new RoomError(400, "BAD_REQUEST", "요청을 읽을 수 없습니다.");
     if (typeof value.view === "string" && same(value.view, entry.view)) return { id, role: "SPECTATOR" as const, token: entry.view, snapshot: this.snapshot(entry), report_sha256: entry.reportSha };
     if (typeof value.invite !== "string" || !same(value.invite, entry.invite)) throw new RoomError(401, "INVALID_INVITE", "초대 링크가 올바르지 않습니다.");
-    if (entry.guest) throw new RoomError(409, "SEAT_TAKEN", "레드 자리는 이미 참여했습니다. 참여했던 창에서 다시 연결해 주세요.");
+    const retry = typeof value.retryKey === "string" ? joinRetryDigest(id, value.retryKey) : null;
+    if (entry.guest) {
+      if (retry && entry.guestRetry && same(retry, entry.guestRetry)) return { id, role: "RED" as const, token: entry.guest, snapshot: this.snapshot(entry), report_sha256: entry.reportSha };
+      throw new RoomError(409, "SEAT_TAKEN", "레드 자리는 이미 참여했습니다. 참여했던 창에서 다시 연결해 주세요.");
+    }
     const guest = secret(), snapshot = structuredClone(entry.snapshot);
     snapshot.seats.RED = true; snapshot.revision++; snapshot.status = statusOf(snapshot);
-    this.persist({ ...entry, guest, snapshot });
-    entry.guest = guest; entry.snapshot = snapshot;
+    this.persist({ ...entry, guest, guestRetry: retry, snapshot });
+    entry.guest = guest; entry.guestRetry = retry; entry.snapshot = snapshot;
     this.notify(entry);
     return { id, role: "RED" as const, token: entry.guest, snapshot: this.snapshot(entry), report_sha256: entry.reportSha };
   }

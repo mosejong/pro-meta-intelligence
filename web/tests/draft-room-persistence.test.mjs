@@ -87,7 +87,7 @@ test("corrupt, schema, feed, draft, credential and expiry tampering fail closed 
   const original = await readFile(path, "utf8");
   const cases = [
     ["STATE_CORRUPT", () => "{not json"],
-    ["STATE_SCHEMA", s => ({ ...s, version: 3 })],
+    ["STATE_SCHEMA", s => ({ ...s, version: 4 })],
     ["FEED_MISMATCH", s => ({ ...s, feed: { ...s.feed, sha256: "0".repeat(64) } })],
     ["ILLEGAL_DRAFT", s => { s.rooms[0].snapshot.selections[0].champion_id = "Garen"; s.rooms[0].snapshot.selections.push({ ...s.rooms[0].snapshot.selections[0], turn: 2 }); return s; }],
     ["ILLEGAL_DRAFT", s => { s.rooms[0].snapshot.selections[0].side = "RED"; return s; }],

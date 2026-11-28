@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test";
 import { enterDraftForReview } from "./enter-draft-review.mjs";
 import { enterDraftWorkspace } from "./studio-panels.mjs";
+import { fileURLToPath } from "node:url";
+
+const joinCaptures = new URL("../../../docs/captures/2026-11-28-join-recovery/", import.meta.url);
 
 // Parent runner supplies a real room endpoint through VITE_DRAFT_ROOM_ENDPOINT
 // and serves the existing application. These tests never fake room broadcasts.
@@ -186,4 +189,57 @@ test("a pick change in progress does not revive after creating and leaving a roo
   await expect(room(page)).not.toContainText("블루 · 방장");
   await expect(page.locator(".draft-pick-change")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "원래 밴픽으로 돌아가기" })).toHaveCount(0);
+});
+
+test("a red join whose response is lost after the server took the seat recovers the same seat from the screen", async ({ browser }, testInfo) => {
+  test.setTimeout(120000);
+  const { viewport, isMobile, hasTouch, baseURL } = testInfo.project.use;
+  const options = { ...(baseURL ? { baseURL } : {}), ...(viewport !== undefined ? { viewport } : {}), ...(isMobile !== undefined ? { isMobile } : {}), ...(hasTouch !== undefined ? { hasTouch } : {}) };
+  const blueContext = await browser.newContext(options), redContext = await browser.newContext(options), otherContext = await browser.newContext(options);
+  try {
+    await Promise.all([prepare(blueContext), prepare(redContext), prepare(otherContext)]);
+    const blue = await blueContext.newPage(), red = await redContext.newPage(), other = await otherContext.newPage();
+    await create(blue);
+    const invite = await copy(blue, "레드 초대 링크 복사");
+    const roomId = JSON.parse(Buffer.from(new URL(invite).hash.slice(6), "base64url")).id;
+    // The real join request reaches the real server (which commits the seat), then the browser connection is cut
+    // before any response byte is delivered: the browser sees a plain network failure.
+    let committed = 0, sentKey = null;
+    await red.route("**/v1/rooms/*/join", async route => {
+      if (route.request().method() !== "POST" || committed > 0) return route.continue();
+      sentKey = JSON.parse(route.request().postData()).retryKey;
+      const response = await route.fetch();
+      committed = response.status();
+      await route.abort("connectionreset");
+    });
+    await red.goto(invite); await ready(red);
+    await room(red).getByRole("button", { name: "레드로 참가", exact: true }).click();
+    await expect(room(red)).toContainText("방에 참여하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.");
+    expect(committed).toBe(200);
+    expect(sentKey).toMatch(/^[A-Za-z0-9_-]{32}$/);
+    await expect(room(blue)).toContainText("밴픽 진행 중"); // the server did take the red seat
+    const pending = await red.evaluate(id => JSON.parse(sessionStorage.getItem("draft-room-join:" + id)), roomId);
+    expect(pending.key).toBe(sentKey);
+    expect(red.url()).not.toContain(sentKey);
+    // Another browser holding the same invite link cannot take that seat.
+    await other.goto(invite); await ready(other);
+    await room(other).getByRole("button", { name: "레드로 참가", exact: true }).click();
+    await expect(room(other)).toContainText("방에 참여하지 못했습니다");
+    expect(await other.evaluate(id => sessionStorage.getItem("draft-room:" + id), roomId)).toBeNull();
+    // The same browser retries in place and gets the same red seat back.
+    await red.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-1-lost-join.png`, joinCaptures)) });
+    await room(red).getByRole("button", { name: "다시 참여 시도", exact: true }).click();
+    await expect(room(red)).toContainText("레드");
+    await expect(room(red)).toContainText("밴픽 진행 중");
+    const credential = await red.evaluate(id => JSON.parse(sessionStorage.getItem("draft-room:" + id)), roomId);
+    expect(credential.role).toBe("RED");
+    expect(await red.evaluate(id => sessionStorage.getItem("draft-room-join:" + id), roomId)).toBeNull();
+    // It is the real seat: red can play its turn once blue has banned.
+    await pick(blue);
+    await expect(progress(red)).toHaveAttribute("value", "1");
+    await pick(red);
+    await expect(progress(blue)).toHaveAttribute("value", "2");
+    await room(red).scrollIntoViewIfNeeded();
+    await red.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-2-recovered.png`, joinCaptures)) });
+  } finally { await Promise.all([blueContext.close(), redContext.close(), otherContext.close()]); }
 });
