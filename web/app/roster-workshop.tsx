@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DraftSide } from "./draft-agent";
 import type { OpponentTeam, RadarReport } from "./radar-types";
 import {
@@ -137,6 +137,14 @@ function RosterWorkshopBody({ basis, report, patchId, teams, blueTeam, redTeam, 
   const [publishTick, setPublishTick] = useState(0);
   // Explicit practice restore of an observation context; set in the same commit as the restored roster.
   const [observationRestore, setObservationRestore] = useState<ObservationRestore | null>(null);
+  // Which restore token the observation panel already handled. Kept here (not in the panel) because the panel unmounts
+  // when this section is collapsed; reopening it must not re-run a restore that was handled or withdrawn since.
+  const observationRestoreClaimed = useRef(0);
+  const claimObservationRestore = useCallback((token: number) => {
+    if (token <= observationRestoreClaimed.current) return false;
+    observationRestoreClaimed.current = token;
+    return true;
+  }, []);
   const restoreDone = useRef(false);
   const mounted = useRef(false);
 
@@ -324,7 +332,7 @@ function RosterWorkshopBody({ basis, report, patchId, teams, blueTeam, redTeam, 
     {open && <div className="roster-workshop-body">
       <GuestClubPanel publicationRoot={publicationRoot} basis={basis} index={index} rosters={rosters} seasonLineups={seasonLineups} seasonCatalog={seasonCatalog} onSeasonApply={(teamId, slots) => setSeasonLineups(current => ({ ...current, [teamId]: slots }))} blueTeamId={blueTeam.team_id} redTeamId={redTeam.team_id} disabled={disabled || reading || !restored} onApply={(next) => { commit(next); setEditStatus("저장한 구단의 선수 구성을 적용했습니다."); }} />
       <RosterObservationPanel ownerKey={`${basisKey(basis)}|${pairKey(teamIds)}`} report={report} catalog={seasonCatalog} teamIds={teamIds} teamName={teamName} index={index}
-        rosters={rosters} seasonLineups={seasonLineups} blocked={disabled || reading || !restored || observationBlocked} restore={observationRestore} onPublish={onObservation} />
+        rosters={rosters} seasonLineups={seasonLineups} blocked={disabled || reading || !restored || observationBlocked} restore={observationRestore} claimRestore={claimObservationRestore} onPublish={onObservation} />
       <SeasonLineupPanel catalog={seasonCatalog} onCatalog={setSeasonCatalog} lineups={seasonLineups} teams={[{ id: blueTeam.team_id, name: blueTeam.team_name, side: "BLUE" }, { id: redTeam.team_id, name: redTeam.team_name, side: "RED" }]} publicationRoot={publicationRoot} disabled={disabled || reading || !restored} onChoose={chooseSeason} onApplyPreset={applySeasonPreset} selections={selections} previousPicks={previousPicks} focusChampionId={focusChampionId} analysis={seasonAnalysis} />
       <p className="roster-workshop-note" role="note"><b>기존 추천 순위·예측/시뮬레이션에는 로스터 변경이 아직 반영되지 않습니다.</b> 변경은 아래 선수 근거·남은 관측 챔프 표시와 A/B 비교의 현재 B 로스터에만 반영되며, 이미 고정된 기준 A는 소급 변경되지 않습니다. 같은 공개 스냅샷에서 관측된 선수만 고를 수 있으며, CURRENT는 자료상의 관측 표시일 뿐 공식 최신 소속이 아닙니다. 역할 관측이 하나로 정해지지 않으면 빈칸으로 둡니다.</p>
       <div className="roster-workshop-teams">

@@ -163,6 +163,9 @@ export function DraftPracticeLibraryPanel({ scenario, roster = null, season = nu
   async function save() {
     if (!canSave || scenario === null) return;
     const token = begin();
+    // Board, roster/season, observation flag/preparation and room lock at the click: the save goes ahead only if
+    // none of them changed while the observation was being verified (a withdrawn preparation is never attached).
+    const ticket = gate.current!.ticket();
     setStatus(null);
     try {
       // The prepared context is attached only when it matches this exact draft report/roster/season.
@@ -170,13 +173,18 @@ export function DraftPracticeLibraryPanel({ scenario, roster = null, season = nu
         ? await practiceObservationForSave({ enabled: observationEnabled, prepared: observation, scenario, roster, season })
         : null;
       if (!current(token)) return;
-      const entry = await library.save(name, scenario, includeRoster ? roster : null, includeSeason ? season : null, attach);
-      if (!current(token)) return;
-      setName("");
-      // Shown only after the transaction completed.
-      const observationText = entryHasObservation(entry) ? " 준비한 관측 문맥(선수 참조·자료 기준)도 함께 저장했습니다."
-        : includeObservation ? " 준비한 관측 문맥은 지금 밴픽·선수 구성과 맞지 않아 포함하지 않았습니다." : "";
-      setStatus({ tone: "ok", text: `“${entry.name}” 연습을 이 기기에 저장했습니다.${entryHasSeason(entry) ? " 현재 선수 구성과 시즌 선수 선택(자료 버전 포함)도 함께 저장했습니다." : entryHasRoster(entry) ? " 현재 선수 구성도 함께 저장했습니다." : " 선수 구성은 포함하지 않았습니다."}${observationText}` });
+      if (gate.current!.check(ticket) !== "OK") {
+        // Nothing is saved; the list refresh below still runs and releases the busy state.
+        setStatus({ tone: "error", text: "저장하는 사이 밴픽·선수 구성·관측 준비 또는 친구 방 상태가 바뀌어 저장하지 않았습니다. 다시 저장해 주세요." });
+      } else {
+        const entry = await library.save(name, scenario, includeRoster ? roster : null, includeSeason ? season : null, attach);
+        if (!current(token)) return;
+        setName("");
+        // Shown only after the transaction completed.
+        const observationText = entryHasObservation(entry) ? " 준비한 관측 문맥(선수 참조·자료 기준)도 함께 저장했습니다."
+          : includeObservation ? " 준비한 관측 문맥은 지금 밴픽·선수 구성과 맞지 않아 포함하지 않았습니다." : "";
+        setStatus({ tone: "ok", text: `“${entry.name}” 연습을 이 기기에 저장했습니다.${entryHasSeason(entry) ? " 현재 선수 구성과 시즌 선수 선택(자료 버전 포함)도 함께 저장했습니다." : entryHasRoster(entry) ? " 현재 선수 구성도 함께 저장했습니다." : " 선수 구성은 포함하지 않았습니다."}${observationText}` });
+      }
     } catch (error) {
       if (current(token)) setStatus({ tone: "error", text: practiceErrorText(error) });
     }

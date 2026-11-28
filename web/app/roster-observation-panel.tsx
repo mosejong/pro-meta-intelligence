@@ -29,7 +29,7 @@ const short = (hash: string) => `${hash.slice(0, 12)}…`;
  * result is discarded. It never edits the roster, never computes ability/effect/win-rate values and
  * never becomes an experiment or simulation input.
  */
-export function RosterObservationPanel({ ownerKey, report, catalog, teamIds, teamName, index, rosters, seasonLineups, blocked, restore = null, onPublish }: {
+export function RosterObservationPanel({ ownerKey, report, catalog, teamIds, teamName, index, rosters, seasonLineups, blocked, restore = null, claimRestore, onPublish }: {
   ownerKey: string;
   report: RadarReport;
   catalog: SeasonCardCatalog | null;
@@ -41,6 +41,11 @@ export function RosterObservationPanel({ ownerKey, report, catalog, teamIds, tea
   /** The owner's room/disabled/reading/restore block. */
   blocked: boolean;
   restore?: ObservationRestore | null;
+  /**
+   * Owned by the parent so it survives this panel unmounting (a collapsed section): returns true exactly once per
+   * restore token. A remounted panel therefore never re-runs a restore it already handled.
+   */
+  claimRestore: (token: number) => boolean;
   /** Ready value or null on withdrawal. Must be stable or tolerate being read through a ref. */
   onPublish: (value: ObservationPreparation | null) => void;
 }) {
@@ -48,7 +53,6 @@ export function RosterObservationPanel({ ownerKey, report, catalog, teamIds, tea
   const [status, setStatus] = useState<ObservationPreparationStatus>(OBSERVATION_PREPARATION_IDLE);
   const sessionRef = useRef<ObservationPreparationSession | null>(null);
   const publishRef = useRef(onPublish);
-  const restoreToken = useRef(0);
   useLayoutEffect(() => { publishRef.current = onPublish; }, [onPublish]);
   useEffect(() => {
     const session = createObservationPreparationSession({ onPublish: (value) => publishRef.current(value), onStatus: setStatus });
@@ -61,15 +65,14 @@ export function RosterObservationPanel({ ownerKey, report, catalog, teamIds, tea
   useEffect(() => {
     const session = sessionRef.current;
     if (!session) return;
-    if (restore && restore.token > restoreToken.current) {
-      restoreToken.current = restore.token;
+    if (restore && claimRestore(restore.token)) {
       if (restore.expected && enabled) {
         void session.prepare({ ownerKey, report, catalog, teamIds, rosters, seasonLineups, analysisAsOf: restore.expected.analysis_as_of, blocked, expected: restore.expected });
         return;
       }
     }
     session.invalidate();
-  }, [ownerKey, report, catalog, teamIds, rosters, seasonLineups, blocked, enabled, restore]);
+  }, [ownerKey, report, catalog, teamIds, rosters, seasonLineups, blocked, enabled, restore, claimRestore]);
 
   function prepareNow() {
     const session = sessionRef.current;

@@ -186,6 +186,9 @@ export function createObservationPreparationSession(options: ObservationPreparat
     });
     const status: ObservationPreparationStatus = Object.freeze({ phase: "READY", generation: token, ready });
     setStatus(status);
+    // setStatus calls the owner's onStatus synchronously; a callback that disposed or invalidated the session (or
+    // started another preparation) has already moved on, so this READY must not be published afterwards.
+    if (disposed || token !== generation || current !== status) return null;
     published = true;
     options.onPublish(ready);
     return status;
