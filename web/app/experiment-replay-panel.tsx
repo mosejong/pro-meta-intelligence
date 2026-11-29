@@ -29,6 +29,7 @@ import { ExperimentInputLinkPanel } from "./experiment-input-link-panel";
 import { ExperimentResourceHistoryPanel } from "./experiment-resource-history-panel";
 import { ExperimentEventLogPanel } from "./experiment-event-log-panel";
 import "./experiment-replay-panel.css";
+import { ExperimentFixedInput } from "./experiment-fixed-input";
 
 type ExperimentReplayPanelProps = {
   /** Parent's current validated readiness snapshot (detached), or null when not ready. */
@@ -177,6 +178,7 @@ export function ExperimentReplayPanel({ readyInput, blocked, nameOf }: Experimen
           return <li key={core}><b>{team.name}</b> ({sideLabel(team.sideAtRun)}) 라인 {team.assumptions.lane} · 운영 {team.assumptions.tempo} · 한타 {team.assumptions.teamfight}
             <small>참고 고정 맥락(모델 미사용): {ROSTER_ROLES.map((role) => `${roleLabels[role]} ${nameOf(run.snapshot.roles[team.sourceId][role])}`).join(" · ")}</small></li>;
         })}</ul>
+        <ExperimentFixedInput snapshot={run.snapshot} nameOf={nameOf} />
       </details>
 
       <div className="experiment-replay-controls" role="group" aria-label="재생 조작">
