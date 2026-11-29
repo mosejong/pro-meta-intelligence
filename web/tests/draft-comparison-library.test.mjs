@@ -57,7 +57,15 @@ function fakeIDB() {
             if (finished) return;
             const next = queue.shift();
             if (!next) { finished = true; if (mode === "readwrite") for (const [n, d] of staged) db.stores.get(n).data = d; tx.oncomplete?.(); return; }
-            try { next(); } catch (error) { finished = true; tx.error = error; later(() => tx.onabort?.()); return; }
+            try { next(); } catch (error) {
+              finished = true;
+              if (factory.bubbleErrors) {
+                // Like real IndexedDB: the request error reaches tx.onerror first (tx.error not yet set), then abort.
+                tx.error = null;
+                later(() => { tx.onerror?.({ target: { error } }); tx.error = error; later(() => tx.onabort?.()); });
+              } else { tx.error = error; later(() => tx.onabort?.()); }
+              return;
+            }
             later(step);
           });
           return tx;
@@ -71,6 +79,20 @@ function fakeIDB() {
   return { factory, databases };
 }
 let seq = 0;
+async function textWithTeamName(name) {
+  const R2 = R, A = agent;
+  const custom = structuredClone(report);
+  const [blue, red] = custom.opponent_prep.teams;
+  blue.team_name = name;
+  const teamIds = [blue.team_id, red.team_id].sort();
+  const roster = { basis: R2.rosterBasis(custom), teamIds, rosters: R2.observedRosters(custom.opponent_prep.teams, teamIds, R2.buildRosterIndex(custom.opponent_prep.teams)) };
+  const draft = prefix => Array.from({ length: 20 }, (_, i) => i).reduce((all, i) => A.applyDraftSelection(all, `${prefix}${i}`, [], "BLUE"), []);
+  const snap = selections => { const r = C.buildDraftComparisonSnapshot({ report: custom, blueTeam: blue, redTeam: red, selections, games: [], firstPickSide: "BLUE", roster }); assert.equal(r.ok, true, r.message); return r.snapshot; };
+  const built = C.serializeDraftComparison(custom, snap(draft("champ")), snap(draft("champ").map((x, i) => i === 7 ? { ...x, champion_id: "other7" } : x)));
+  assert.equal(built.ok, true, built.message);
+  assert.equal(C.replayDraftComparison(built.text).ok, true, "the existing replay accepts this file");
+  return built.text;
+}
 const make = idb => L.createComparisonLibrary({ indexedDB: () => idb.factory, timeoutMs: 500,
   newId: () => `cmp-${String(++seq).padStart(6, "0")}`, now: () => new Date(Date.UTC(2026, 10, 29, 1, 0, seq)) });
 const code = c => e => e instanceof L.ComparisonLibraryError && e.code === c;
@@ -137,4 +159,27 @@ test("damaged entries and tampered bodies are never opened; they stay listed unt
   assert.equal(db(idb).stores.get("bodies").data.has(tampered.id), false, "entry and body are deleted together");
   assert.equal(db(idb).stores.get("entries").data.has(tampered.id), false);
   await assert.rejects(lib.open("missing-0001"), code("NOT_FOUND"));
+});
+
+test("a quota error reported through tx.onerror before the abort is classified as QUOTA (Codex finding 3)", async () => {
+  const idb = fakeIDB(); const lib = make(idb);
+  const kept = await lib.save("기존", exportText);
+  idb.factory.failAdd = true; idb.factory.bubbleErrors = true;
+  await assert.rejects(lib.save("용량 초과", otherText), code("QUOTA"));
+  idb.factory.failAdd = false; idb.factory.bubbleErrors = false;
+  assert.deepEqual((await lib.list()).entries.map(e => e.id), [kept.id]);
+});
+
+test("whatever save writes, list/open accept; summaries the reader would refuse are refused before writing (Codex finding 4)", async () => {
+  const idb = fakeIDB(); const lib = make(idb);
+  const long = "L".repeat(201);
+  const saved = await lib.save("긴 팀 이름", await textWithTeamName(long));
+  assert.equal(saved.summary.blue, long);
+  const listed = await lib.list();
+  assert.deepEqual(listed.damaged, []); assert.deepEqual(listed.entries.map(e => e.id), [saved.id]);
+  assert.equal((await lib.open(saved.id)).replay.a.teams.BLUE.name, long);
+  const tooLong = await textWithTeamName("T".repeat(L.SUMMARY_TEXT_MAX + 1));
+  await assert.rejects(lib.save("너무 긴 이름", tooLong), code("INVALID"));
+  assert.equal((await lib.list()).entries.length, 1, "nothing written for the refused save");
+  assert.equal(db(idb).stores.get("bodies").data.size, 1);
 });

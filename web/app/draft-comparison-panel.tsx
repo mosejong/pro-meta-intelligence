@@ -138,6 +138,9 @@ export function DraftComparisonPanel({ report, blueTeam, redTeam, selections, ga
   const [reading, setReading] = useState(false);
   // Synchronous guard: a second change event can arrive before `reading` re-renders.
   const readingRef = useRef(false);
+  // One generation for everything that shows or clears the replay view (file read, saved-comparison open, close):
+  // only the latest request may fill the view, so a late result never reappears after a close or a newer request.
+  const replayGeneration = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
   // Inputs are immutable studio state; timer/status re-renders reuse this result.
   const structural = useMemo(
@@ -189,10 +192,12 @@ export function DraftComparisonPanel({ report, blueTeam, redTeam, selections, ga
     const file = input.files?.[0];
     if (!file || readingRef.current) { input.value = ""; return; }
     readingRef.current = true;
+    const token = ++replayGeneration.current;
     setReading(true);
     setReplayMessage({ tone: "status", text: "비교 파일을 확인하는 중입니다…" });
     try {
       const result = await replayDraftComparisonFile(file);
+      if (token !== replayGeneration.current) return;
       if (result.ok) {
         setReplay({ fileName: file.name, schema: result.schema, a: result.a, b: result.b, comparison: result.comparison });
         setReplayMessage({ tone: "status", text: `"${file.name}" 파일을 다시 계산했고 기록된 결과와 일치합니다. 읽기 전용으로 표시합니다.` });
@@ -211,6 +216,7 @@ export function DraftComparisonPanel({ report, blueTeam, redTeam, selections, ga
 
   function resetReplay() {
     if (readingRef.current) return;
+    replayGeneration.current++;
     setReplay(null);
     setReplayMessage(null);
     if (fileInput.current) fileInput.current.value = "";
@@ -244,11 +250,14 @@ export function DraftComparisonPanel({ report, blueTeam, redTeam, selections, ga
     </div>
     <DraftComparisonLibraryPanel canSave={Boolean(baseline && current.ok && diff?.ok)}
       exportText={() => baseline && current.ok ? serializeDraftComparison(report, baseline, current.snapshot) : null}
-      onOpen={(label, result) => {
-        // Same read-only view as a replayed JSON file; nothing in the studio changes.
-        if (readingRef.current) return;
+      beginOpen={() => readingRef.current ? null : ++replayGeneration.current}
+      onOpen={(ticket, label, result) => {
+        // Same read-only view as a replayed JSON file; nothing in the studio changes. Refused when a file read, a
+        // close or a newer open happened after this open started.
+        if (readingRef.current || ticket !== replayGeneration.current) return false;
         setReplay({ fileName: label, schema: result.schema, a: result.a, b: result.b, comparison: result.comparison });
         setReplayMessage({ tone: "status", text: `"${label}"을(를) 저장된 분석 데이터로 다시 계산했고 기록된 결과와 일치합니다. 읽기 전용으로 표시합니다.` });
+        return true;
       }} />
     <section className="draft-comparison-replay" aria-labelledby="draft-comparison-replay-title">
       <h3 id="draft-comparison-replay-title">저장한 비교 파일 재현</h3>

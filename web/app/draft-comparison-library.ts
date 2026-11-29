@@ -56,7 +56,9 @@ const record = (value: unknown): value is Record<string, unknown> => value !== n
 const exactKeys = (value: Record<string, unknown>, keys: readonly string[]) => Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 const ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
 const SUMMARY_KEYS = ["patch_id", "cutoff", "blue", "red", "game_number", "comparison_schema"] as const;
-const shortText = (value: unknown) => typeof value === "string" && value.length > 0 && value.length <= 200;
+/** Summary text limit. Anything the replay accepts but that exceeds it is refused at save time (never written). */
+export const SUMMARY_TEXT_MAX = 1000;
+const shortText = (value: unknown) => typeof value === "string" && value.length > 0 && value.length <= SUMMARY_TEXT_MAX;
 
 function nameCheck(raw: unknown, existing: readonly string[] = []) {
   const checked = validatePracticeName(raw, existing);
@@ -147,9 +149,12 @@ export function createComparisonLibrary(options: LibraryOptions = {}) {
         const timer = setTimeout(() => { finish(() => reject(new ComparisonLibraryError("TIMEOUT"))); try { tx?.abort(); } catch { /* already finished */ } }, timeoutMs);
         try { tx = db.transaction([ENTRIES, BODIES], mode); }
         catch (error) { finish(() => reject(new ComparisonLibraryError(storageCode(error)))); return; }
+        // A failing request's error bubbles to tx.onerror before the transaction aborts (tx.error can still be null
+        // then). Keep that error and settle on abort, so e.g. QuotaExceededError is reported as QUOTA, not FAILED.
+        let requestError: unknown = null;
         tx.oncomplete = () => finish(() => failure ? reject(new ComparisonLibraryError(failure)) : resolve(value as T));
-        tx.onerror = () => finish(() => reject(new ComparisonLibraryError(failure ?? storageCode(tx.error))));
-        tx.onabort = () => finish(() => reject(new ComparisonLibraryError(failure ?? storageCode(tx.error))));
+        tx.onerror = (event: Event) => { requestError ??= (event?.target as { error?: unknown } | null)?.error ?? tx.error; };
+        tx.onabort = () => finish(() => reject(new ComparisonLibraryError(failure ?? storageCode(tx.error ?? requestError))));
         try { work(tx, (next) => { value = next; }, (code) => { failure = code; try { tx.abort(); } catch { /* already finished */ } }); }
         catch (error) { failure = storageCode(error); try { tx.abort(); } catch { /* already finished */ } }
       });
@@ -184,6 +189,9 @@ export function createComparisonLibrary(options: LibraryOptions = {}) {
     const id = newId();
     if (!ID_PATTERN.test(id)) throw new ComparisonLibraryError("FAILED");
     const entry: ComparisonEntry = { schema_version: COMPARISON_ENTRY_VERSION, id, name: name.name, created_at: now().toISOString(), summary: summaryOf(replay) };
+    // The entry must pass the same validator that list/open use; otherwise it would be saved but never openable.
+    const readable = parseComparisonEntry(structuredClone(entry));
+    if (!readable || JSON.stringify(readable) !== JSON.stringify(entry)) throw new ComparisonLibraryError("INVALID", "팀 이름 등 요약 정보가 보관함 형식을 벗어납니다. JSON 저장을 이용하세요.");
     return run<ComparisonEntry>("readwrite", (tx, set, abort) => {
       const entries = tx.objectStore(ENTRIES);
       const request = entries.getAll();
