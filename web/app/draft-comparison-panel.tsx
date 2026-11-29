@@ -14,6 +14,7 @@ import {
 } from "./draft-comparison";
 import type { LiveRoster, RosterSlotRecord } from "./roster-comparison";
 import { ComparisonPlayerEvidence } from "./comparison-player-evidence-panel";
+import { DraftComparisonLibraryPanel } from "./draft-comparison-library-panel";
 import { rosterBasis } from "./roster-scenario";
 import type { SimulationInputSnapshot } from "./simulation-scenario";
 
@@ -241,6 +242,14 @@ export function DraftComparisonPanel({ report, blueTeam, redTeam, selections, ga
       {exportMessage && <p role="status">{exportMessage}</p>}
       <p className="draft-comparison-boundary">픽·밴·진영·잠금·로스터 슬롯·사용자 역할 배정의 차이만 보여 줍니다. 로스터 근거는 현재 분석 데이터의 선수 관측뿐이며 시즌 전체 선수 기록은 포함하지 않습니다. 선수·챔피언 경험 차이의 연간 자료는 펼칠 때 불러오는 현재 추가 참고이며 비교 JSON에 포함되지 않습니다. 선수 효과·승률·시너지·카운터 평가나 경기 시뮬레이션은 계산하지 않습니다.</p>
     </div>
+    <DraftComparisonLibraryPanel canSave={Boolean(baseline && current.ok && diff?.ok)}
+      exportText={() => baseline && current.ok ? serializeDraftComparison(report, baseline, current.snapshot) : null}
+      onOpen={(label, result) => {
+        // Same read-only view as a replayed JSON file; nothing in the studio changes.
+        if (readingRef.current) return;
+        setReplay({ fileName: label, schema: result.schema, a: result.a, b: result.b, comparison: result.comparison });
+        setReplayMessage({ tone: "status", text: `"${label}"을(를) 저장된 분석 데이터로 다시 계산했고 기록된 결과와 일치합니다. 읽기 전용으로 표시합니다.` });
+      }} />
     <section className="draft-comparison-replay" aria-labelledby="draft-comparison-replay-title">
       <h3 id="draft-comparison-replay-title">저장한 비교 파일 재현</h3>
       <p>저장한 A/B 비교 JSON을 열면 파일 안의 분석 데이터와 입력으로 결과를 다시 계산해 기록과 대조합니다. 결과는 읽기 전용이며 진행 중인 밴픽·가상 로스터·자동 저장·기준 A는 바뀌지 않습니다. 16MB 이하 파일만 엽니다.</p>
