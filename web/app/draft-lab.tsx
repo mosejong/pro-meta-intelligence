@@ -39,7 +39,7 @@ import { PartnershipPlacement } from "./partnership-placement";
 import { TesterFeedbackPanel } from "./tester-feedback-panel";
 import { CloudSavePanel } from "./cloud-save-panel";
 import { RosterWorkshop, type RosterMeta, type RosterRestoreRequest } from "./roster-workshop";
-import { SimulationReadinessPanel } from "./simulation-readiness-panel";
+import { SimulationReadinessPanel, type PositionSuggestion } from "./simulation-readiness-panel";
 import { SimulationExamplePanel } from "./simulation-example-panel";
 import { buildSimulationExample, exampleBlockReason } from "./simulation-example";
 import { ExperimentReplayPanel } from "./experiment-replay-panel";
@@ -329,6 +329,19 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     const team = side === "BLUE" ? blueTeam : redTeam;
     if (!team || room.active || !sessionReady || importing || step !== "DRAFT") return;
     setPositionState(current => ({ context: positionContext, unassigned: { ...(current.context === positionContext ? current.unassigned : {}), [team.team_id]: [...(current.context === positionContext ? current.unassigned?.[team.team_id] ?? [] : []).filter(value => championKey(value) !== championKey(id)), ...(role === null ? [id] : [])] }, roles: { ...(current.context === positionContext ? current.roles : {}), [team.team_id]: moveChampionRole(current.context === positionContext ? current.roles[team.team_id] ?? emptyChampionRoles() : emptyChampionRoles(), id, role, teamPicks(selections, side)) } }));
+  }
+  // Observation-based position suggestions the draft board shows but has not assigned yet (per team). The simulation
+  // input uses only assigned roles, so it offers to take these over with one explicit click.
+  const positionSuggestions: Record<string, PositionSuggestion[]> = {};
+  if (selections.length === 20) for (const [side, team] of [["BLUE", blueTeam], ["RED", redTeam]] as const) {
+    if (!team) continue;
+    const board = buildDraftPositionBoard({ team, side, selections, assignments: positionRoles[team.team_id], unassigned: positionUnassigned[team.team_id] });
+    positionSuggestions[team.team_id] = board.positions.flatMap(position => position.source === "SUGGESTED" && position.champion_id ? [{ role: position.role, championId: position.champion_id }] : []);
+  }
+  function applySuggestedPositions(teamId: string) {
+    const side = teamId === blueTeam?.team_id ? "BLUE" : teamId === redTeam?.team_id ? "RED" : null;
+    if (!side) return;
+    for (const { role, championId } of positionSuggestions[teamId] ?? []) assignPosition(side, championId, role);
   }
   function confirmPositions(side: DraftSide) {
     const team = side === "BLUE" ? blueTeam : redTeam;
@@ -1155,7 +1168,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     {/* Simulation input gate (with assigned-champion season records): explicit champion roles +
         current rosters; no outcome is computed. */}
     <SimulationExamplePanel report={report} blueTeam={blueTeam} redTeam={redTeam} firstPickSide={firstPickSide} roster={liveRoster} hasHistoricalPlayers={historicalPlayers} nameOf={nameOf} blockReason={exampleGuard} onApply={applySimulationExample} />
-    <SimulationReadinessPanel key={`sim-${comparisonEpoch}`} report={report} blueTeam={blueTeam} redTeam={redTeam} selections={selections} games={games} firstPickSide={firstPickSide} roster={liveRoster} nameOf={nameOf} publicationRoot={productRootHref(currentSpace)} defaultOpen disabled={!canSelect || room.active} roleAssignments={positionRoles} onRoleAssign={(teamId, role, id) => {
+    <SimulationReadinessPanel key={`sim-${comparisonEpoch}`} report={report} blueTeam={blueTeam} redTeam={redTeam} selections={selections} games={games} firstPickSide={firstPickSide} roster={liveRoster} nameOf={nameOf} publicationRoot={productRootHref(currentSpace)} defaultOpen disabled={!canSelect || room.active} roleAssignments={positionRoles} positionSuggestions={positionSuggestions} onUsePositionSuggestions={applySuggestedPositions} onRoleAssign={(teamId, role, id) => {
       const side = teamId === blueTeamId ? "BLUE" : "RED";
       if (id) assignPosition(side, id, role);
       else { const current = positionRoles[teamId]?.[role]; if (current) assignPosition(side, current, null); }

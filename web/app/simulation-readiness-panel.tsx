@@ -19,8 +19,15 @@ import {
 import { SimulationPlayerEvidence } from "./simulation-player-evidence-panel";
 import "./simulation-readiness-panel.css";
 
+/** A role the draft position board suggests from observed records but that is not assigned yet. */
+export type PositionSuggestion = { role: RosterRole; championId: string };
+
 type SimulationReadinessPanelProps = {
   roleAssignments?: Record<string, ChampionRoles>;
+  /** Per team: the draft board's unassigned observation suggestions (shown, applied only by an explicit click). */
+  positionSuggestions?: Record<string, PositionSuggestion[]>;
+  /** Assigns exactly those suggestions for the team (the same as choosing them on the draft board). */
+  onUsePositionSuggestions?: (teamId: string) => void;
   onRoleAssign?: (teamId: string, role: RosterRole, championId: string) => void;
   report: RadarReport;
   blueTeam: OpponentTeam | null;
@@ -89,7 +96,7 @@ function FixedInputView({ snapshot, nameOf }: { snapshot: SimulationInputSnapsho
  * the fixed input lives in memory only. Replaying a file is display-only: it never changes the
  * draft, rosters, the A/B baseline or device storage. No outcome or winner is computed here.
  */
-export function SimulationReadinessPanel({ report, blueTeam, redTeam, selections, games, firstPickSide, roster, nameOf, publicationRoot = "./", disabled = false, defaultOpen = false, onReadyInputChange, roleAssignments, onRoleAssign, hasHistoricalPlayers = false, onOpenRoster }: SimulationReadinessPanelProps) {
+export function SimulationReadinessPanel({ report, blueTeam, redTeam, selections, games, firstPickSide, roster, nameOf, publicationRoot = "./", disabled = false, defaultOpen = false, onReadyInputChange, roleAssignments, onRoleAssign, positionSuggestions, onUsePositionSuggestions, hasHistoricalPlayers = false, onOpenRoster }: SimulationReadinessPanelProps) {
   const [roleDraft, setRoleDraft] = useState<RoleDraft>({});
   const [open, setOpen] = useState(defaultOpen);
   const [fixed, setFixed] = useState<SimulationInputSnapshot | null>(null);
@@ -233,6 +240,15 @@ export function SimulationReadinessPanel({ report, blueTeam, redTeam, selections
         const roles = rolesOf(team.team_id);
         return <fieldset key={side} className={`simulation-readiness-team ${side.toLowerCase()}`} disabled={disabled}>
           <legend>{sideLabel(side)} {team.team_name} · 이번 세트 픽 5개</legend>
+          {(() => {
+            const suggested = positionSuggestions?.[team.team_id] ?? [];
+            if (!suggested.length || !onUsePositionSuggestions) return null;
+            return <div className="simulation-readiness-suggestion">
+              <p>밴픽 화면 포지션 제안: {suggested.map(({ role, championId }) => `${roleLabels[role]} ${nameOf(championId)}`).join(" · ")}</p>
+              <button type="button" onClick={() => onUsePositionSuggestions(team.team_id)}>제안 {suggested.length}개 그대로 쓰기</button>
+              <small>공개 기록에서 한 역할로만 관측된 픽을 그 역할에 둔 제안입니다. 실력·효과 판단이 아니며 아래에서 바꿀 수 있어요.</small>
+            </div>;
+          })()}
           <ol>{ROSTER_ROLES.map((role) => {
             const value = roles[role] && picks.some((id) => championKey(id) === championKey(roles[role]!)) ? roles[role]! : "";
             return <li key={role} data-role={role}>

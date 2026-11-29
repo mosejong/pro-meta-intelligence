@@ -43,3 +43,8 @@ main.draft-lab.draft-studio .simulation-evidence-counts { display: flex; flex-wr
   main.draft-lab.draft-studio .simulation-readiness-teams { grid-template-columns: minmax(0, 1fr); }
   main.draft-lab.draft-studio .simulation-evidence-teams { grid-template-columns: minmax(0, 1fr); }
 }
+
+main.draft-lab.draft-studio .simulation-readiness-suggestion { display: grid; gap: 6px; margin: 0 0 10px; }
+main.draft-lab.draft-studio .simulation-readiness-suggestion p { margin: 0; color: var(--studio-text); }
+main.draft-lab.draft-studio .simulation-readiness-suggestion button { justify-self: start; min-height: 44px; padding: 6px 12px; font-size: 12px; }
+main.draft-lab.draft-studio .simulation-readiness-suggestion small { color: var(--studio-muted); }
