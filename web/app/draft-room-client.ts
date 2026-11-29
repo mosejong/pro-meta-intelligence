@@ -221,6 +221,9 @@ export class DraftRoomClient {
   }
   async enter(input: { share: string } | RoomLink) {
     this.leave(); const generation = this.generation; this.update({ active: true, sending: true, roomId: "id" in input ? input.id : undefined, message: "방에 참여하는 중" });
+    // A join with a link (no stored seat) that the server rejects with 401 only says THIS link was not accepted (wrong
+    // invite/view); the room and a seat taken earlier (recoverable by the pending key) may still exist.
+    let joining = false;
     try {
       if ("share" in input) { if (typeof input.share !== "string" || !input.share.startsWith("#draft=") || input.share.length > 12000) throw invalid(); }
       else { parseRoomLink("https://room.invalid/#room=" + encode(input)); }
@@ -228,6 +231,7 @@ export class DraftRoomClient {
       if (!("share" in input) && !existing && !input.invite && !input.view) throw invalid();
       // An invite join carries this browser's pending retry key (stored before the request), so retrying after a lost
       // response returns the same RED seat instead of "seat taken".
+      joining = !("share" in input) && !existing;
       const retryKey = !("share" in input) && !existing && input.invite ? this.store.pendingKey(this.endpoint, input.id) : undefined;
       const data = "share" in input ? await this.http("/v1/rooms", "POST", input) : existing ? await this.http(`/v1/rooms/${input.id}`, "GET", undefined, existing) : await this.http(`/v1/rooms/${input.id}/join`, "POST", input.invite ? { invite: input.invite, retryKey } : { view: input.view });
       const credential = existing ?? { id: data.id, role: data.role, token: data.token } as Credential;
@@ -257,7 +261,8 @@ export class DraftRoomClient {
       const roomId = "id" in input ? input.id : this.credential?.id;
       if ((error instanceof RoomRequestError && error.terminal) || error instanceof RoomDataUnavailableError) {
         // An ended/expired room (or one whose data cannot be verified) is closed here: forget its seat so it is not offered again.
-        const closed = error instanceof RoomRequestError;
+        // A rejected link on join is not proof the room is gone: keep any pending join key and do not mark it closed.
+        const closed = error instanceof RoomRequestError && !(joining && error.status === 401);
         if (roomId && closed) this.store.delete(roomId);
         this.update({ sending: false, connected: false, ended: true, closed, roomId, message: error.message });
       } else this.update({ sending: false, connected: false, warning: this.store.warning, message: "방에 참여하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요." });
