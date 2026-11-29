@@ -1,8 +1,8 @@
 {
   "artifact_type": "pro-schedule-snapshot",
-  "available_at": "2026-11-29T07:19:16.136935+00:00",
+  "available_at": "2026-11-29T16:55:04.087782+00:00",
   "boundary": "Official public schedule facts only. Times and participants may change at the source; no match outcome, roster, or private team intent is inferred.",
-  "content_hash": "sha256:29339412a728fbe261ba45ae0399f7dec32b6f7389f581dce38e107ae4edc826",
+  "content_hash": "sha256:0646b6e8de3b70ebf204b8ac0d4fc99710f92eff0ed84096f66fba8c18f454dc",
   "events": [],
   "league_slugs": [
     "lck",
@@ -17,7 +17,7 @@
     "event_count": 0,
     "tbd_participant_count": 0
   },
-  "retrieved_at": "2026-11-29T07:19:16.136935+00:00",
+  "retrieved_at": "2026-11-29T16:55:04.087782+00:00",
   "schema_version": "1",
   "source_id": "lol-esports-schedule",
   "source_url": "https://lolesports.com/en-US/leagues/lck%2Clec%2Clpl%2Clcs%2Cmsi%2Cworlds"
