@@ -44,7 +44,7 @@ import { SimulationExamplePanel } from "./simulation-example-panel";
 import { buildSimulationExample, exampleBlockReason } from "./simulation-example";
 import { ExperimentReplayPanel } from "./experiment-replay-panel";
 import type { LiveRoster } from "./roster-comparison";
-import type { SimulationInputSnapshot } from "./simulation-scenario";
+import { MIXED_SEASON_SCOPE, type SimulationInputSnapshot } from "./simulation-scenario";
 import { DEFAULT_LOCALE, LanguageSelector, useLocale, type Locale, type MessageKey } from "./locale";
 import "./draft-workspace.css";
 import "./draft-studio.css";
@@ -318,7 +318,10 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
   const [readyInput, setReadyInput] = useState<SimulationInputSnapshot | null>(null);
   // Past-season players: practice/saving/observation only, never assumption-experiment input.
   const historicalPlayers = rosterMeta?.seasonPlayers ?? false;
-  const experimentReadyInput = historicalPlayers ? null : readyInput;
+  // Current-only inputs feed everything as before; a mixed CURRENT/SEASON input (explicitly confirmed in the readiness
+  // panel) feeds only the assumption experiment, and only while the lineup still has season players.
+  const experimentReadyInput = historicalPlayers ? (readyInput?.scope === MIXED_SEASON_SCOPE ? readyInput : null) : (readyInput?.scope === undefined ? readyInput : null);
+  const draftComparisonReadyInput = experimentReadyInput?.scope === undefined ? experimentReadyInput : null;
   const blueTeam = teams.find((team) => team.team_id === blueTeamId) ?? null;
   const redTeam = teams.find((team) => team.team_id === redTeamId) ?? null;
   const positionContext = positionContextKey(report, blueTeamId, redTeamId, firstPickSide, games, room.active);
@@ -518,6 +521,12 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
   const practiceSeason = practiceRoster !== null ? rosterMeta?.season ?? null : null;
   // A friend room never carries or attaches a preparation; it is summary/save metadata only, never experiment input.
   const preparedObservation = room.active ? null : observationPrep;
+  // Stable references for the readiness panel's mixed-input request (it rebuilds only when these really change).
+  const mixedSeasonLineups = rosterMeta?.season?.lineups ?? null;
+  const mixedReadiness = useMemo(() => ({
+    preparation: preparedObservation ? { context: preparedObservation.context, catalog: preparedObservation.catalog } : null,
+    seasonLineups: mixedSeasonLineups,
+  }), [preparedObservation, mixedSeasonLineups]);
   const practiceRosterBlocked = rosterMeta?.seasonPlayers && !rosterMeta.season
     ? "시즌 선수 자료가 불러와지지 않았거나 저장된 시즌 선수를 현재 자료에서 확인하지 못해 선수 구성은 함께 저장할 수 없습니다. 밴픽만 저장하거나 시즌 자료를 다시 불러와 주세요."
     : null;
@@ -1160,7 +1169,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
 
     <div id={panelOf("COMPARISON")} className="studio-comparison-panel" role="tabpanel" aria-labelledby={`${panelOf("COMPARISON")}-tab`} hidden={studioTab !== "COMPARISON"}>
     <DraftComparisonPanel key={comparisonEpoch} report={report} blueTeam={blueTeam} redTeam={redTeam} selections={selections} games={games} firstPickSide={firstPickSide} roster={liveRoster} nameOf={nameOf}
-      readyInput={experimentReadyInput} publicationRoot={productRootHref(currentSpace)}
+      readyInput={draftComparisonReadyInput} publicationRoot={productRootHref(currentSpace)}
       onOpenRoleAssignment={openSimulationReadiness} />
     </div>
 
@@ -1173,6 +1182,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
       if (id) assignPosition(side, id, role);
       else { const current = positionRoles[teamId]?.[role]; if (current) assignPosition(side, current, null); }
     }} onReadyInputChange={setReadyInput} hasHistoricalPlayers={historicalPlayers}
+      mixed={mixedReadiness}
       onOpenRoster={() => showStudioTab("ROSTER", () => {
         const target = document.getElementById(`${panelOf("ROSTER")}-tab`);
         target?.focus();

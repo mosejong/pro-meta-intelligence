@@ -13,6 +13,7 @@ import { MAX_DRAFT_FILE_BYTES } from "./draft-session";
 import { isRadarReport, type OpponentTeam, type RadarReport } from "./radar-types";
 import { parseRosterExport, rosterExport, ROSTER_EVIDENCE_SCOPE, type RosterCapture } from "./roster-comparison";
 import { basisKey, rosterBasis, ROSTER_ROLES, type RosterRole } from "./roster-scenario";
+import { canonicalText, type RosterObservationContext } from "./roster-observation-context";
 
 /**
  * Simulation input readiness (manager-scenario v1), before any outcome is computed.
@@ -35,7 +36,20 @@ const BOUNDARY = "Simulation input readiness only. Champion roles are assigned b
 export { championKey, emptyChampionRoles, teamPicks, validateRoles };
 export type { ChampionRoles, RoleAssignments };
 
+/** Scope of a mixed CURRENT/SEASON input (fixed reference context only; the model never reads players or seasons). */
+export const MIXED_SEASON_SCOPE = "MIXED_SEASON_V1";
+/** Display data of a SEASON slot, captured from the verified catalog when the input was fixed. */
+export type MixedSeasonCard = { team_id: string; role: RosterRole; card_id: string; player_id: string; player_name: string; season: number; team_names: string[] };
+export type MixedSeasonContext = {
+  /** The verified observation context (canonical, re-verified against the current report and catalog at capture). */
+  context: RosterObservationContext;
+  cards: MixedSeasonCard[];
+};
 export type SimulationInputSnapshot = {
+  /** Absent for current-only inputs (their key bytes are unchanged). Any other value is refused. */
+  scope?: typeof MIXED_SEASON_SCOPE;
+  /** Present exactly when `scope` is MIXED_SEASON_V1. */
+  mixed?: MixedSeasonContext;
   evidenceIdentity: string;
   model: string;
   patch: string;
@@ -134,7 +148,15 @@ export function buildSimulationReadiness(input: SimulationReadinessInput): Simul
 export function simulationInputKey(snapshot: SimulationInputSnapshot) {
   const { draft } = snapshot;
   const ids = draft.roster.team_ids;
+  // Current-only inputs keep their exact historical key bytes; a mixed input has its own identity domain that
+  // includes the whole verified observation context. Unknown scopes are refused (throw).
+  const scope = (snapshot as { scope?: unknown }).scope;
+  if (scope !== undefined && scope !== MIXED_SEASON_SCOPE) throw new Error("UNKNOWN_SIMULATION_SCOPE");
+  if (scope === undefined && (snapshot as { mixed?: unknown }).mixed !== undefined) throw new Error("UNEXPECTED_MIXED_CONTEXT");
+  const mixed = scope === MIXED_SEASON_SCOPE ? snapshot.mixed : undefined;
+  if (scope === MIXED_SEASON_SCOPE && !mixed?.context) throw new Error("MISSING_MIXED_CONTEXT");
   return JSON.stringify({
+    ...(mixed ? { domain: "mixed-season-v1" } : {}),
     model: snapshot.model, patch: snapshot.patch, cutoff: snapshot.cutoff, sources: snapshot.sourceVersions,
     blue: draft.teams.BLUE.id, red: draft.teams.RED.id, first: draft.firstPickSide,
     games: draft.games.map((game) => [game.blue_team_id, game.red_team_id,
@@ -142,6 +164,7 @@ export function simulationInputKey(snapshot: SimulationInputSnapshot) {
     selections: draft.selections.map((item) => [item.side, item.kind, item.slot, championKey(item.champion_id)]),
     roster: ids.map((id) => ROSTER_ROLES.map((role) => { const slot = draft.roster.teams[id][role]; return slot ? [slot.source_team_id, slot.player_id] : null; })),
     roles: ids.map((id) => ROSTER_ROLES.map((role) => championKey(snapshot.roles[id][role]))),
+    ...(mixed ? { context: canonicalText(mixed.context) } : {}),
   });
 }
 

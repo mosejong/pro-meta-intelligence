@@ -23,7 +23,7 @@ import { sameSimulationInput, simulationInputKey } from "./simulation-scenario";
  * teams, estimates win rate, contribution or causal effect.
  */
 
-export type ComparisonRefusalCode = "UNTRUSTED" | "RULESET" | "SEED" | "EVIDENCE" | "TEAMS" | "DRAFT" | "ROSTER" | "ROLES" | "INPUT";
+export type ComparisonRefusalCode = "UNTRUSTED" | "RULESET" | "SEED" | "SCOPE" | "CONTEXT" | "EVIDENCE" | "TEAMS" | "DRAFT" | "ROSTER" | "ROLES" | "INPUT";
 export type ComparisonRefusal = { code: ComparisonRefusalCode; message: string };
 
 export type AssumptionChange = { sourceId: string; field: AssumptionField; a: number; b: number };
@@ -108,7 +108,15 @@ export function freezeBaseline(run: unknown, shownMinute: number): FreezeResult 
   return baseline ? { ok: true, baseline } : { ok: false, message: UNTRUSTED };
 }
 
-type InputKey = { model: string; patch: string; cutoff: string; sources: string[]; blue: string; red: string; first: string; games: unknown; selections: unknown; roster: unknown; roles: unknown };
+type InputKey = { domain?: string; context?: string; model: string; patch: string; cutoff: string; sources: string[]; blue: string; red: string; first: string; games: unknown; selections: unknown; roster: unknown; roles: unknown };
+/** Parts of a mixed context that are not the ten slot references (those are reported as ROSTER). */
+function contextParts(text: string | undefined) {
+  if (!text) return { basis: null as unknown, slots: null as unknown };
+  const value = JSON.parse(text) as Record<string, unknown>;
+  const { teams, context_key: _key, ...basis } = value;
+  void _key;
+  return { basis, slots: teams };
+}
 
 /** Why the two fixed inputs differ, by the parts of the shared canonical input key. */
 function inputRefusals(a: ExperimentRun, b: ExperimentRun): ComparisonRefusal[] {
@@ -116,6 +124,15 @@ function inputRefusals(a: ExperimentRun, b: ExperimentRun): ComparisonRefusal[] 
   const ka = JSON.parse(simulationInputKey(a.snapshot)) as InputKey;
   const kb = JSON.parse(simulationInputKey(b.snapshot)) as InputKey;
   const orderA = sourceTeamOrder(a.snapshot)!, orderB = sourceTeamOrder(b.snapshot)!;
+  // A current-only and a mixed CURRENT/SEASON input are different identity domains: never compared further.
+  if ((ka.domain ?? null) !== (kb.domain ?? null)) {
+    refusals.push({ code: "SCOPE", message: "한쪽은 현재 선수만, 다른 쪽은 시즌 선수가 섞인 실행이라 비교하지 않습니다." });
+    return refusals;
+  }
+  const ca = contextParts(ka.context), cb = contextParts(kb.context);
+  if (!sameValue(ca.basis, cb.basis)) {
+    refusals.push({ code: "CONTEXT", message: "고정 참고 문맥(분석 자료·시즌 자료 버전·기준 시각)이 다릅니다. 같은 준비 입력으로 A와 B를 실행하세요." });
+  }
   if (a.snapshot.evidenceIdentity !== b.snapshot.evidenceIdentity || !sameValue([ka.model, ka.patch, ka.cutoff, ka.sources], [kb.model, kb.patch, kb.cutoff, kb.sources])) {
     refusals.push({ code: "EVIDENCE", message: "분석 자료(패치·기준 시점·출처 버전)가 다릅니다." });
   }
@@ -126,7 +143,7 @@ function inputRefusals(a: ExperimentRun, b: ExperimentRun): ComparisonRefusal[] 
   if (!sameValue([ka.blue, ka.red, ka.first, ka.games, ka.selections], [kb.blue, kb.red, kb.first, kb.games, kb.selections])) {
     refusals.push({ code: "DRAFT", message: "밴픽(진영·선픽·이전 세트·선택 순서)이 다릅니다." });
   }
-  if (!sameValue(ka.roster, kb.roster)) refusals.push({ code: "ROSTER", message: "가상 로스터 선수가 다릅니다." });
+  if (!sameValue(ka.roster, kb.roster) || !sameValue(ca.slots, cb.slots)) refusals.push({ code: "ROSTER", message: "가상 로스터 선수(시즌 선수 포함)가 다릅니다." });
   if (!sameValue(ka.roles, kb.roles)) refusals.push({ code: "ROLES", message: "챔피언 역할 배정이 다릅니다." });
   return refusals;
 }

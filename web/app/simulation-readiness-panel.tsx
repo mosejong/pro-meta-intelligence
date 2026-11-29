@@ -17,6 +17,10 @@ import {
   type SimulationInputSnapshot,
 } from "./simulation-scenario";
 import { SimulationPlayerEvidence } from "./simulation-player-evidence-panel";
+import { ExperimentFixedInput, MIXED_SCOPE_NOTICE } from "./experiment-fixed-input";
+import { buildMixedSimulationInput } from "./mixed-simulation-input";
+import type { RosterObservationContext } from "./roster-observation-context";
+import type { SeasonCardCatalog, TeamSeasonSlots } from "./season-player-cards";
 import "./simulation-readiness-panel.css";
 
 /** A role the draft position board suggests from observed records but that is not assigned yet. */
@@ -56,6 +60,11 @@ type SimulationReadinessPanelProps = {
   hasHistoricalPlayers?: boolean;
   /** Moves to the roster tab only; never edits the roster or the draft. */
   onOpenRoster?: () => void;
+  /**
+   * Mixed CURRENT/SEASON lineup (only used while `hasHistoricalPlayers`): the owner's prepared observation context
+   * with its catalog, and the owner's season lineup. A mixed input is built only after an explicit confirmation.
+   */
+  mixed?: { preparation: { context: RosterObservationContext; catalog: SeasonCardCatalog } | null; seasonLineups: TeamSeasonSlots | null };
 };
 
 const roleLabels: Record<RosterRole, string> = { TOP: "탑", JUNGLE: "정글", MID: "미드", BOTTOM: "바텀", SUPPORT: "서포터" };
@@ -96,7 +105,7 @@ function FixedInputView({ snapshot, nameOf }: { snapshot: SimulationInputSnapsho
  * the fixed input lives in memory only. Replaying a file is display-only: it never changes the
  * draft, rosters, the A/B baseline or device storage. No outcome or winner is computed here.
  */
-export function SimulationReadinessPanel({ report, blueTeam, redTeam, selections, games, firstPickSide, roster, nameOf, publicationRoot = "./", disabled = false, defaultOpen = false, onReadyInputChange, roleAssignments, onRoleAssign, positionSuggestions, onUsePositionSuggestions, hasHistoricalPlayers = false, onOpenRoster }: SimulationReadinessPanelProps) {
+export function SimulationReadinessPanel({ report, blueTeam, redTeam, selections, games, firstPickSide, roster, nameOf, publicationRoot = "./", disabled = false, defaultOpen = false, onReadyInputChange, roleAssignments, onRoleAssign, positionSuggestions, onUsePositionSuggestions, hasHistoricalPlayers = false, onOpenRoster, mixed }: SimulationReadinessPanelProps) {
   const [roleDraft, setRoleDraft] = useState<RoleDraft>({});
   const [open, setOpen] = useState(defaultOpen);
   const [fixed, setFixed] = useState<SimulationInputSnapshot | null>(null);
@@ -141,9 +150,29 @@ export function SimulationReadinessPanel({ report, blueTeam, redTeam, selections
   const readyCallback = useRef(onReadyInputChange);
   useEffect(() => { readyCallback.current = onReadyInputChange; });
   const notified = useRef<SimulationInputSnapshot | null>(null);
-  // Past-season players are not experiment input: the readiness result is never published while present.
+  // Past-season players are not current-only experiment input: that readiness result is never published while present.
   const usable = readiness.ok && !hasHistoricalPlayers;
-  const readySnapshot = usable && readiness.ok ? readiness.snapshot : null;
+  // Mixed CURRENT/SEASON input: explicit confirmation, built asynchronously; only the latest request may publish.
+  const [mixedConfirmed, setMixedConfirmed] = useState(false);
+  const [mixedResult, setMixedResult] = useState<{ request: number; snapshot: SimulationInputSnapshot | null; message: string } | null>(null);
+  const mixedRequest = useRef(0);
+  const preparation = mixed?.preparation ?? null;
+  const seasonLineups = mixed?.seasonLineups ?? null;
+  const [mixedTicket, setMixedTicket] = useState(0);
+  useEffect(() => {
+    const request = ++mixedRequest.current;
+    setMixedTicket(request);
+    if (!hasHistoricalPlayers || !mixedConfirmed || !preparation) return;
+    void buildMixedSimulationInput({ confirmed: mixedConfirmed, report, blueTeam, redTeam, selections, games, firstPickSide, roster, seasonLineups, preparation, roles: JSON.parse(rolesKey) })
+      .then((result) => {
+        if (request !== mixedRequest.current) return; // superseded by an edit, opt-out, room, restore or unmount
+        setMixedResult({ request, snapshot: result.ok ? result.snapshot : null, message: result.ok ? "" : result.message });
+      });
+  }, [hasHistoricalPlayers, mixedConfirmed, preparation, seasonLineups, report, blueTeam, redTeam, selections, games, firstPickSide, roster, rolesKey]);
+  useEffect(() => () => { mixedRequest.current++; }, []);
+  const mixedCurrent = mixedResult && mixedResult.request === mixedTicket ? mixedResult : null;
+  const mixedSnapshot = hasHistoricalPlayers && mixedConfirmed && preparation ? mixedCurrent?.snapshot ?? null : null;
+  const readySnapshot = usable && readiness.ok ? readiness.snapshot : mixedSnapshot;
   useEffect(() => {
     const previous = notified.current;
     if (previous === readySnapshot) return;
@@ -263,10 +292,21 @@ export function SimulationReadinessPanel({ report, blueTeam, redTeam, selections
           })}</ol>
         </fieldset>;
       })}</div>}
-      {hasHistoricalPlayers && <div className="simulation-readiness-issues" role="status">
-        <p><b>과거 시즌 선수가 선수 구성에 있어 가정 실험 입력을 만들지 않습니다.</b> 과거 시즌 선수 구성은 연습·보관·밴픽 관측 참고용이며 현재 가정 실험 입력에는 연결되지 않습니다. 선수가 사라지거나 저장에 실패한 것이 아니며, 선수 구성은 그대로 유지됩니다.</p>
+      {hasHistoricalPlayers && <div className="simulation-readiness-issues simulation-readiness-mixed" role="status">
+        <p><b>현재·시즌 선수가 섞인 선수 구성입니다.</b> 현재 선수만의 입력은 만들지 않습니다. 선수·로스터 탭에서 관측 문맥을 준비한 뒤 아래 확인란을 선택하면, 이 명단을 고정 참고 문맥으로 둔 가정 실험 입력을 만들 수 있습니다. 선수 구성은 그대로 유지됩니다.</p>
+        {!preparation && <p>관측 문맥이 준비되지 않았습니다(사용 켜기 → 관측 문맥 준비). 사용을 켠 것만으로는 실행 입력을 만들지 않습니다.</p>}
+        {preparation && <label className="simulation-readiness-mixed-confirm">
+          <input type="checkbox" checked={mixedConfirmed} disabled={disabled} onChange={(event) => setMixedConfirmed(event.currentTarget.checked)} />
+          <span>혼합 명단을 고정 참고 문맥으로 가정 실험에 사용</span>
+        </label>}
+        <p className="simulation-readiness-mixed-notice">{MIXED_SCOPE_NOTICE}</p>
+        {preparation && mixedConfirmed && !mixedSnapshot && <p role={mixedCurrent?.message ? "alert" : "status"}>{mixedCurrent?.message || "혼합 실행 입력을 확인하는 중입니다…"}</p>}
         {onOpenRoster && <button type="button" onClick={onOpenRoster}>선수 구성 확인</button>}
       </div>}
+      {mixedSnapshot && <section className="simulation-readiness-mixed-ready" aria-label="혼합 실행 입력">
+        <p role="status">혼합 실행 입력 준비 완료: 두 팀 10명(현재·시즌)과 역할 10개를 준비 시각의 자료 기준으로 고정했습니다. 파일 저장·입력 고정은 현재 선수만의 입력에서만 지원합니다.</p>
+        <ExperimentFixedInput snapshot={mixedSnapshot} nameOf={nameOf} />
+      </section>}
       {complete && !readiness.ok && !hasHistoricalPlayers && <ul className="simulation-readiness-issues" aria-label="준비 미충족 항목">{readiness.issues.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul>}
       {usable && <p role="status">입력 준비 완료: 두 팀의 역할 10개와 로스터 10명이 현재 밴픽·분석 데이터와 맞습니다.</p>}
       <SimulationPlayerEvidence snapshot={readySnapshot} basis={reportBasis} publicationRoot={publicationRoot} nameOf={nameOf} />

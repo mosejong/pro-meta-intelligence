@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ROSTER_ROLES, type RosterRole } from "./roster-scenario";
-import { sameSimulationInput, type SimulationInputSnapshot } from "./simulation-scenario";
+import { MIXED_SEASON_SCOPE, sameSimulationInput, type SimulationInputSnapshot } from "./simulation-scenario";
 import {
   ASSUMPTION_FIELDS,
   BASE_MINUTE_MS,
@@ -126,7 +126,9 @@ export function ExperimentReplayPanel({ readyInput, blocked, nameOf }: Experimen
       <summary>모델 설명</summary>
       <p>각 팀의 라인·운영·한타 가정(-1~1, 기본 0 중립)과 시드로 작성된 규칙(assumption-manager-v1)을 한 번 실행합니다. 계수는 작성자 규칙이며 학습된 효과가 아닙니다. 모델 자원은 실제 경기 골드가 아니고, 오브젝트는 추상 진행 단계입니다. 같은 입력·시드는 항상 같은 결과를 냅니다. 실행 원본과 재생 입력은 이 브라우저 화면에만 있고 저장되지 않아 페이지를 떠나면 사라집니다. 끝까지 재생한 실행은 요약 글과, 아래 &apos;가정값만 공유&apos;의 가정값·시드만 담은 링크를 복사할 수 있습니다. 실행 원본·밴픽·선수·역할·분석자료는 링크에 들어가지 않습니다.</p>
     </details>
-    <ExperimentInputLinkPanel run={run} shownMinute={frame ? frame.minute : null} readyInput={readyInput} blocked={blocked} onApply={applyAssumptionInputs} />
+    {run?.snapshot.scope === MIXED_SEASON_SCOPE
+      ? <p className="experiment-mixed-unsupported" role="note">현재·시즌 선수 혼합 실행은 가정값 링크를 만들지 않습니다. 링크는 명단·시즌 문맥을 담지 않아 받는 쪽에서 같은 조건을 재현할 수 없습니다.</p>
+      : <ExperimentInputLinkPanel run={run} shownMinute={frame ? frame.minute : null} readyInput={readyInput} blocked={blocked} onApply={applyAssumptionInputs} />}
 
     {/* The parser is the single authority; native constraint checks must never silently block a valid run. */}
     <form className="experiment-replay-inputs" noValidate onSubmit={(event) => { event.preventDefault(); execute(); }} aria-label="실험 가정 입력">
@@ -227,7 +229,9 @@ export function ExperimentReplayPanel({ readyInput, blocked, nameOf }: Experimen
       {frame.outcome ? <p className="experiment-replay-outcome" role="status">
         <b>모델 내부 결과:</b> {teamOf(frame.outcome.winner).name} · {frame.outcome.minute}분 · {reasonLabel[frame.outcome.reason]}. 사용자 가정과 작성 규칙의 결과이며 실제 승패·승률 예측이 아닙니다.
       </p> : <p className="experiment-replay-pending">재생이 끝나면 모델 내부 결과를 표시합니다.</p>}
-      <ExperimentResultSharePanel run={run} shownMinute={frame.minute} />
+      {run.snapshot.scope === MIXED_SEASON_SCOPE
+        ? <p className="experiment-mixed-unsupported" role="note">혼합 명단 실행은 결과 문구 복사를 지원하지 않습니다(문구에 시즌 선수 문맥을 담지 않음).</p>
+        : <ExperimentResultSharePanel run={run} shownMinute={frame.minute} />}
     </section>}
     {run && frame && <ExperimentComparisonPanel run={run} shownMinute={frame.minute} readyInput={readyInput}
       blocked={blocked} onLoadBaselineInputs={applyAssumptionInputs} />}

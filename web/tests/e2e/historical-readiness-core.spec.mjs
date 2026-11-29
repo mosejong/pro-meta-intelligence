@@ -59,7 +59,8 @@ test("past-season assignment blocks experiment input clearly and current-player 
   const marin = await historical.locator("option").evaluateAll(options => options.find(o => o.textContent.includes("2015 MaRin"))?.value);
   expect(marin).toBeTruthy(); await historical.selectOption(marin);
   await showPanel(page, "SIMULATION");
-  await expect(readiness(page)).toContainText("과거 시즌 선수가 선수 구성에 있어 가정 실험 입력을 만들지 않습니다");
+  // Season players: no current-only input; a mixed input needs a prepared context AND an explicit confirmation.
+  await expect(readiness(page)).toContainText("현재·시즌 선수가 섞인 선수 구성입니다. 현재 선수만의 입력은 만들지 않습니다.");
   await expect(run).toBeDisabled();
   await expect(readiness(page).getByRole("button", { name: "준비된 입력 고정", exact: true })).toBeDisabled();
   await readiness(page).getByRole("button", { name: "선수 구성 확인", exact: true }).click();
