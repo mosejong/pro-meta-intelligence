@@ -229,9 +229,7 @@ export function ExperimentReplayPanel({ readyInput, blocked, nameOf }: Experimen
       {frame.outcome ? <p className="experiment-replay-outcome" role="status">
         <b>모델 내부 결과:</b> {teamOf(frame.outcome.winner).name} · {frame.outcome.minute}분 · {reasonLabel[frame.outcome.reason]}. 사용자 가정과 작성 규칙의 결과이며 실제 승패·승률 예측이 아닙니다.
       </p> : <p className="experiment-replay-pending">재생이 끝나면 모델 내부 결과를 표시합니다.</p>}
-      {run.snapshot.scope === MIXED_SEASON_SCOPE
-        ? <p className="experiment-mixed-unsupported" role="note">혼합 명단 실행은 결과 문구 복사를 지원하지 않습니다(문구에 시즌 선수 문맥을 담지 않음).</p>
-        : <ExperimentResultSharePanel run={run} shownMinute={frame.minute} />}
+      <ExperimentResultSharePanel run={run} shownMinute={frame.minute} nameOf={nameOf} />
     </section>}
     {run && frame && <ExperimentComparisonPanel run={run} shownMinute={frame.minute} readyInput={readyInput}
       blocked={blocked} onLoadBaselineInputs={applyAssumptionInputs} />}
