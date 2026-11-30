@@ -81,7 +81,9 @@ test("a finished mixed run copies its full frozen context; seek back hides it; l
   const cardText = await fixed.locator('.experiment-fixed-input table.blue tr[data-role="TOP"] [data-player-id]').innerText();
   const cardId = cardText.match(/카드 ([0-9a-f]{12})/)[1];
   expect(copied).toContain("[혼합 명단 · 고정 참고 문맥]");
-  expect(copied).toContain("시즌 선수 Nuguri (2022 시즌 · 카드 ID " + cardId);
+  // Season card line: season, the card's fixed observed team(s), then the whole card ID.
+  expect(copied).toMatch(new RegExp(`시즌 선수 Nuguri \\(2022 시즌 · 관측 팀 [^·()\\n]+(·[^·()\\n]+)* · 카드 ID ${cardId}[0-9a-f]{52} · 선수 ID `));
+  expect(copied).toMatch(/분석 자료 출처 버전 \S+@\S+/);
   expect(copied).toMatch(/카드 ID [0-9a-f]{64}/);
   expect(copied).toMatch(/관측 문맥 키 [0-9a-f]{64}/);
   expect(copied).toMatch(/시즌 자료 provenance [0-9a-f]{64}/);

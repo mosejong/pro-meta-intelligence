@@ -82,6 +82,12 @@ test("mixed text carries the whole frozen context: ten players, season card, cha
     assert.ok(t.includes(`챔피언 이름-${champion} [${champion}]`));
   }
   assert.ok(t.includes("고정 시드 4242") && t.includes("팀 가정") && t.includes("모델 내부 승자"));
+  // Human-readable provenance (Codex #172 finding 2): source versions and the season card's fixed observed team(s).
+  for (const source of mixed.snapshot.sourceVersions) assert.ok(t.includes(source), `source version printed whole: ${source}`);
+  assert.ok(t.includes(`분석 자료 출처 버전 ${mixed.snapshot.sourceVersions.join(" · ")}`));
+  const card = mixed.snapshot.mixed.cards[0];
+  assert.ok(card.team_names.length > 0);
+  assert.ok(t.includes(`(2022 시즌 · 관측 팀 ${card.team_names.join("·")} · 카드 ID ${card.card_id}`));
   assert.ok(t.includes(T.MIXED_RESULT_TEXT_BOUNDARY) && t.includes("실행을 복원하는 링크가 아닙니다"));
   assert.ok(t.length > T.MAX_RESULT_TEXT_CHARS && t.length <= T.MAX_MIXED_RESULT_TEXT_CHARS, `mixed cap is its own (${t.length})`);
 });
@@ -116,10 +122,47 @@ test("any inconsistency refuses the whole mixed text; display names are cleaned 
     const out = text(r);
     assert.equal(out.ok, false, name);
   }
-  const r = editable(mixed);
-  r.snapshot.mixed.cards[0].player_name = "Nu‮guri\n가짜 줄";
-  const out = text(r);
-  assert.equal(out.ok, true);
-  assert.ok(!/[‮]/.test(out.text) && out.text.includes("시즌 선수 Nu guri 가짜 줄"));
-  assert.ok(out.text.includes(`카드 ID ${r.snapshot.mixed.cards[0].card_id}`));
+});
+
+test("only the in-page trusted mixed run is accepted (Codex #172 finding 1): copies, JSON round trips and edits refuse", async () => {
+  const { mixed, current } = await runs();
+  assert.equal(X.isTrustedRun(mixed), true);
+  assert.equal(text(mixed).ok, true);
+  assert.equal(text(structuredClone(mixed)).ok, false, "an unmodified copy is not the run");
+  assert.equal(text(JSON.parse(JSON.stringify(mixed))).ok, false);
+  const tampered = structuredClone(mixed);
+  tampered.snapshot.mixed.cards[0].season = 2099;
+  tampered.snapshot.mixed.context.catalog_provenance_digest = "0".repeat(64);
+  assert.equal(text(tampered).ok, false);
+  // Current-only keeps its existing acceptance (copies of current-only runs are still formatted as before).
+  assert.equal(T.buildExperimentResultText(structuredClone(current), current.endMinute).ok, true);
+});
+
+test("display names in a trusted mixed run are cleaned; IDs stay whole", async () => {
+  // Build everything from a report whose current player name contains bidi/newline characters.
+  const myReport = structuredClone(report);
+  const redTeam = myReport.opponent_prep.teams.find(t => t.team_id === red.team_id);
+  const profile = redTeam.player_profiles.find(p => p.role === "MID") ?? redTeam.player_profiles[0];
+  const realName = profile.player_name;
+  profile.player_name = `${realName}‮\n가짜`;
+  const index = R.buildRosterIndex(myReport.opponent_prep.teams);
+  const rosters = R.observedRosters(myReport.opponent_prep.teams, teamIds, index);
+  rosters[blue.team_id].TOP = null;
+  const lineups = { [blue.team_id]: { ...P.emptySeasonSlots(), TOP: { catalog_id: catalog.catalog_id, card_id: nuguri.id, player_id: nuguri.player_id } }, [red.team_id]: P.emptySeasonSlots() };
+  const slots = OS.observationSlotsOf(teamIds, rosters, lineups, catalog.catalog_id);
+  const built = await O.buildRosterObservationContext({ report: myReport, catalog, analysis_as_of: AS_OF(), teams: slots.teams });
+  assert.equal(built.ok, true, built.message);
+  const [myBlue, myRed] = [myReport.opponent_prep.teams.find(t => t.team_id === blue.team_id), redTeam];
+  const snap = await M.buildMixedSimulationInput({ confirmed: true, report: myReport, blueTeam: myBlue, redTeam: myRed, selections, games: [], firstPickSide: "BLUE",
+    roster: { basis: R.rosterBasis(myReport), teamIds, rosters }, seasonLineups: lineups, preparation: { context: built.context, catalog }, roles });
+  assert.equal(snap.ok, true, snap.message);
+  const run = X.buildExperimentRun(7, snap.snapshot, "4242", drafts());
+  const out = text(run.run);
+  assert.equal(out.ok, true, out.reason);
+  assert.ok(!/‮/.test(out.text));
+  const line = out.text.split("\n").find(l => l.includes(`${realName} 가짜`));
+  assert.ok(line, "name cleaned onto one line");
+  const slot = run.run.snapshot.mixed.context.teams[red.team_id];
+  const player = Object.values(slot).find(x => x.kind === "CURRENT" && line.includes(x.player_id));
+  assert.ok(player, "the whole player ID is on the same line");
 });

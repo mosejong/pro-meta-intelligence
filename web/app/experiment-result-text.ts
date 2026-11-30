@@ -1,5 +1,5 @@
 import { isManagerInput, SIMULATION_RULESET, type ManagerAssumptions, type ManagerState } from "./simulation-core";
-import { ASSUMPTION_FIELDS, CORE_TEAM_IDS, MAX_MINUTE, type CoreTeamId, type ExperimentRun } from "./experiment-replay";
+import { ASSUMPTION_FIELDS, CORE_TEAM_IDS, isTrustedRun, MAX_MINUTE, type CoreTeamId, type ExperimentRun } from "./experiment-replay";
 import { parseRosterObservationShape } from "./roster-observation-context";
 import { ROSTER_ROLES, type RosterRole } from "./roster-scenario";
 import { MIXED_SEASON_SCOPE, simulationInputKey } from "./simulation-scenario";
@@ -68,6 +68,8 @@ const sameAssumptions = (a: unknown, b: ManagerAssumptions) =>
 const roleLabels: Record<RosterRole, string> = { TOP: "탑", JUNGLE: "정글", MID: "미드", BOTTOM: "바텀", SUPPORT: "서포터" };
 const ID_TEXT = /^[A-Za-z0-9:_.@#-]{1,160}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
+/** `source_id@version#hash` entries of the frozen basis; printed whole. */
+const SOURCE_VERSION = /^[A-Za-z0-9:_.@#-]{1,256}$/;
 /** An identifier printed whole: never cleaned or shortened, so it cannot look like another context. */
 function exactId(value: unknown): string {
   return typeof value === "string" && ID_TEXT.test(value) ? value : refuse("INVALID_TEXT");
@@ -90,6 +92,8 @@ function mixedLines(snapshot: Record<string, unknown>, fixed: { side: "BLUE" | "
   if (context.report_cutoff !== snapshot.cutoff) return refuse("INVALID_RUN");
   const cards = mixed.cards as unknown[];
   const usedCards = new Set<number>();
+  const sources = snapshot.sourceVersions;
+  if (!Array.isArray(sources) || sources.length === 0 || !sources.every((source) => typeof source === "string" && SOURCE_VERSION.test(source))) return refuse("INVALID_TEXT");
   const lines = [
     "",
     "[혼합 명단 · 고정 참고 문맥]",
@@ -99,6 +103,7 @@ function mixedLines(snapshot: Record<string, unknown>, fixed: { side: "BLUE" | "
     `시즌 자료 ID ${context.catalog_id}`,
     `시즌 자료 provenance ${context.catalog_provenance_digest}`,
     `관측 문맥 키 ${context.context_key}`,
+    `분석 자료 출처 버전 ${(sources as string[]).join(" · ")}`,
   ];
   for (const digest of [context.report_evidence_digest, context.catalog_id, context.catalog_provenance_digest, context.context_key]) if (!HEX64.test(digest)) return refuse("INVALID_TEXT");
   for (const team of fixed) {
@@ -120,8 +125,11 @@ function mixedLines(snapshot: Record<string, unknown>, fixed: { side: "BLUE" | "
         if (matches.length !== 1) return refuse("INVALID_RUN");
         const [card, index] = matches[0] as [Record<string, unknown>, number];
         if (card.card_id !== slot.card_id || card.player_id !== slot.player_id || typeof card.season !== "number" || !Number.isInteger(card.season)) return refuse("INVALID_RUN");
+        // The fixed observed team(s) of the card, as frozen with the run; empty or malformed refuses.
+        if (!Array.isArray(card.team_names) || card.team_names.length === 0) return refuse("INVALID_TEXT");
+        const teamsOfCard = (card.team_names as unknown[]).map(cleanField).join("·");
         usedCards.add(index);
-        lines.push(`- ${roleLabels[role]}: 시즌 선수 ${cleanField(card.player_name)} (${card.season} 시즌 · 카드 ID ${exactId(slot.card_id)} · 선수 ID ${exactId(slot.player_id)}) · ${champion}`);
+        lines.push(`- ${roleLabels[role]}: 시즌 선수 ${cleanField(card.player_name)} (${card.season} 시즌 · 관측 팀 ${teamsOfCard} · 카드 ID ${exactId(slot.card_id)} · 선수 ID ${exactId(slot.player_id)}) · ${champion}`);
       }
     }
   }
@@ -144,6 +152,10 @@ function build(run: ExperimentRun, shownMinute: number, options: ResultTextOptio
   // Scope consistency (same canonical check as runs and comparisons): unknown or contradictory scopes refuse.
   try { simulationInputKey(snapshot as unknown as ExperimentRun["snapshot"]); } catch { return refuse("INVALID_RUN"); }
   const mixedScope = snapshot.scope === MIXED_SEASON_SCOPE;
+  // A mixed text claims the run's frozen reference context, so only an in-page run made (and frozen) by the explicit
+  // run itself is accepted: a copy, JSON round trip or edited object is refused. Nothing is registered or restored here.
+  // Current-only text keeps its existing acceptance unchanged.
+  if (mixedScope && !isTrustedRun(run)) return refuse("INVALID_RUN");
   const draftTeams = snapshot.draft.teams;
 
   const fixed = CORE_TEAM_IDS.map((core, i) => {
