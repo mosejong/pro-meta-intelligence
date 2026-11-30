@@ -1,0 +1,168 @@
+{
+  "project": "desktop",
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "log": [
+    {
+      "step": "teams",
+      "blue": "Anubis Gaming"
+    },
+    {
+      "step": "roster",
+      "changed": "SUPPORT",
+      "virtual": true
+    },
+    {
+      "step": "stage",
+      "turn": 1,
+      "kind": "BAN",
+      "source": "FULL_SEARCH",
+      "champion": "그라가스",
+      "confirmInViewportAfterStaging": true
+    },
+    {
+      "step": "stage",
+      "turn": 3,
+      "kind": "BAN",
+      "source": "FULL_SEARCH",
+      "champion": "나르",
+      "confirmInViewportAfterStaging": true
+    },
+    {
+      "step": "stage",
+      "turn": 5,
+      "kind": "BAN",
+      "source": "FULL_SEARCH",
+      "champion": "나피리",
+      "confirmInViewportAfterStaging": true
+    },
+    {
+      "step": "stage",
+      "turn": 7,
+      "kind": "PICK",
+      "source": "OBSERVED_LIST",
+      "champion": "카밀",
+      "confirmInViewportAfterStaging": true
+    },
+    {
+      "step": "stage",
+      "turn": 10,
+      "kind": "PICK",
+      "source": "OBSERVED_LIST",
+      "champion": "카직스",
+      "confirmInViewportAfterStaging": true
+    },
+    {
+      "step": "stage",
+      "turn": 11,
+      "kind": "PICK",
+      "source": "OBSERVED_LIST",
+      "champion": "갈리오",
+      "confirmInViewportAfterStaging": true
+    },
+    {
+      "step": "stage",
+      "turn": 14,
+      "kind": "BAN",
+      "source": "FULL_SEARCH",
+      "champion": "람머스",
+      "confirmInViewportAfterStaging": true
+    },
+    {
+      "step": "stage",
+      "turn": 16,
+      "kind": "BAN",
+      "source": "FULL_SEARCH",
+      "champion": "레나타 글라스크",
+      "confirmInViewportAfterStaging": true
+    },
+    {
+      "step": "stage",
+      "turn": 18,
+      "kind": "PICK",
+      "source": "OBSERVED_LIST",
+      "champion": "징크스",
+      "confirmInViewportAfterStaging": true
+    },
+    {
+      "step": "stage",
+      "turn": 19,
+      "kind": "PICK",
+      "source": "OBSERVED_LIST",
+      "champion": "레오나",
+      "confirmInViewportAfterStaging": true
+    },
+    {
+      "step": "positions",
+      "side": "블루",
+      "roles": [
+        "TOP",
+        "JUNGLE",
+        "MID",
+        "BOTTOM",
+        "SUPPORT"
+      ]
+    },
+    {
+      "step": "positions",
+      "side": "레드",
+      "roles": [
+        "TOP",
+        "JUNGLE",
+        "MID",
+        "BOTTOM",
+        "SUPPORT"
+      ]
+    },
+    {
+      "step": "stage",
+      "turn": 11,
+      "kind": "PICK",
+      "source": "OBSERVED_LIST",
+      "champion": "오리아나",
+      "confirmInViewportAfterStaging": true
+    },
+    {
+      "step": "stage",
+      "turn": 14,
+      "kind": "BAN",
+      "source": "FULL_SEARCH",
+      "champion": "라칸",
+      "confirmInViewportAfterStaging": true
+    },
+    {
+      "step": "stage",
+      "turn": 16,
+      "kind": "BAN",
+      "source": "FULL_SEARCH",
+      "champion": "럼블",
+      "confirmInViewportAfterStaging": true
+    },
+    {
+      "step": "stage",
+      "turn": 18,
+      "kind": "PICK",
+      "source": "OBSERVED_LIST",
+      "champion": "징크스",
+      "confirmInViewportAfterStaging": true
+    },
+    {
+      "step": "stage",
+      "turn": 19,
+      "kind": "PICK",
+      "source": "OBSERVED_LIST",
+      "champion": "레오나",
+      "confirmInViewportAfterStaging": true
+    },
+    {
+      "step": "compare",
+      "changedSlots": 5
+    },
+    {
+      "step": "end",
+      "action": "adopt"
+    }
+  ]
+}
