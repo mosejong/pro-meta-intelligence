@@ -150,3 +150,43 @@ test("A/B on the same mixed snapshot compares; scope, context (as-of), season ca
   assert.ok(codes(run(5, swappedCard, drafts("0.5"))).includes("ROSTER"));
   assert.ok(codes(run(6, snap, drafts("0.5"), "7")).includes("SEED"));
 });
+
+test("one capture (Codex 79a0963 finding 1): mutating the caller's objects after the call never reaches the snapshot", async () => {
+  const state = owner();
+  const myReport = structuredClone(report), myCatalog = P.parseSeasonCardCatalog(rawCatalog), myRoles = structuredClone(roles);
+  const [myBlue, myRed] = myReport.opponent_prep.teams;
+  const slots = OS.observationSlotsOf(teamIds, state.rosters, state.lineups, myCatalog.catalog_id);
+  const built = await O.buildRosterObservationContext({ report: myReport, catalog: myCatalog, analysis_as_of: AS_OF(), teams: slots.teams });
+  const card = myCatalog.cards.find(c => c.id === nuguri.id);
+  const pending = M.buildMixedSimulationInput({ ...request(state, { context: built.context, catalog: myCatalog }), report: myReport, blueTeam: myBlue, redTeam: myRed, roles: myRoles });
+  card.player_name = "UNVERIFIED AFTER CALL"; card.season = 2099;
+  myReport.cutoff = "2099-01-01T00:00:00Z";
+  const row = myRoles[blue.team_id]; [row.TOP, row.JUNGLE] = [row.JUNGLE, row.TOP];
+  const result = await pending;
+  assert.equal(result.ok, true, result.message);
+  assert.equal(result.snapshot.mixed.cards[0].player_name, "Nuguri");
+  assert.equal(result.snapshot.mixed.cards[0].season, 2022);
+  assert.equal(result.snapshot.cutoff, report.cutoff);
+  assert.equal(result.snapshot.cutoff, result.snapshot.mixed.context.report_cutoff);
+  assert.deepEqual(result.snapshot.roles, roles, "roles as they were at the call");
+});
+
+test("scope consistency before running (Codex 79a0963 finding 2): unknown or contradictory scopes never run or become trusted", async () => {
+  const state = owner();
+  const mixed = (await M.buildMixedSimulationInput(request(state, await prepare(state)))).snapshot;
+  const current = S.buildSimulationReadiness({ report, blueTeam: blue, redTeam: red, selections, games: [], firstPickSide: "BLUE",
+    roster: { basis: R.rosterBasis(report), teamIds, rosters: state.fullRosters }, roles }).snapshot;
+  const bad = [
+    { ...structuredClone(mixed), scope: "UNKNOWN_SCOPE" },
+    (() => { const x = structuredClone(mixed); delete x.mixed; return x; })(),
+    (() => { const x = structuredClone(mixed); delete x.scope; return x; })(),
+    { ...structuredClone(current), mixed: structuredClone(mixed.mixed) },
+  ];
+  for (const snapshot of bad) {
+    assert.equal(X.validateRunInputs(snapshot, "4242", drafts()).ok, false);
+    const run = X.buildExperimentRun(900, snapshot, "4242", drafts());
+    assert.equal(run.ok, false);
+    assert.equal(run.run, undefined);
+  }
+  for (const snapshot of [mixed, current]) assert.equal(X.buildExperimentRun(901, snapshot, "4242", drafts()).ok, true, "valid scopes still run");
+});

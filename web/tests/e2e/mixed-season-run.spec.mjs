@@ -96,6 +96,11 @@ test("mixed CURRENT/SEASON lineup: explicit confirmation → run A → same-snap
   await expect(compare.getByTestId("experiment-comparison-outcome")).toBeVisible();
   await compare.scrollIntoViewIfNeeded();
   await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-2-ab.png`, captures)) });
+  // Multi-seed batch works on the same comparable mixed A/B, but its summary text is not offered (Codex 79a0963 #3).
+  const batch = compare.locator("section.experiment-batch");
+  await batch.getByRole("button", { name: "여러 재현 번호로 실행", exact: true }).click();
+  await expect(batch.locator(".experiment-mixed-unsupported")).toContainText("요약 글 복사를 지원하지 않습니다");
+  await expect(batch.getByRole("button", { name: "비교 요약을 쉬운 글로 복사", exact: true })).toHaveCount(0);
 
   // Edit the lineup: the ready input is withdrawn, but run #2 and A keep their frozen mixed context.
   await showPanel(page, "ROSTER");

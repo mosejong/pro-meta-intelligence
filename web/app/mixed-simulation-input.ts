@@ -44,8 +44,12 @@ export type MixedInputResult = { ok: true; snapshot: SimulationInputSnapshot } |
 
 const refuse = (message: string): MixedInputResult => ({ ok: false, message });
 
-export async function buildMixedSimulationInput(request: MixedInputRequest): Promise<MixedInputResult> {
+export async function buildMixedSimulationInput(input: MixedInputRequest): Promise<MixedInputResult> {
   try {
+    // One capture: the whole request is detached before the first await, and the verifier, the snapshot metadata,
+    // the season cards and the roles all read this same copy. Later mutation of the caller's objects cannot reach it.
+    let request: MixedInputRequest;
+    try { request = structuredClone(input); } catch { return refuse("입력을 복사하지 못했습니다."); }
     if (!request.confirmed) return refuse("혼합 명단으로 실행하려면 먼저 확인란을 선택하세요.");
     const { report, blueTeam, redTeam, selections, games, firstPickSide, roster, seasonLineups, preparation } = request;
     if (!blueTeam || !redTeam) return refuse("블루·레드 팀을 선택하세요.");

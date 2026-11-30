@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ExperimentRun } from "./experiment-replay";
+import { MIXED_SEASON_SCOPE } from "./simulation-scenario";
 import {
   BATCH_DEFAULT_PAIRS,
   BATCH_MAX_PAIRS,
@@ -59,8 +60,10 @@ export function ExperimentBatchPanel({ baseline, run, shownMinute, ready, label 
   const shownCopy = copy && result && matches && copy.result === result
     && copy.baselineRunId === baseline.runId && copy.candidateRunId === run.runId ? copy : null;
 
+  // The summary text cannot carry the mixed CURRENT/SEASON context, so it is not offered for mixed runs.
+  const mixedScope = baseline.snapshot.scope === MIXED_SEASON_SCOPE || run.snapshot.scope === MIXED_SEASON_SCOPE;
   async function copySummary() {
-    if (!result || !matches) return;
+    if (!result || !matches || mixedScope) return;
     const text = buildBatchSummaryText(result, label);
     const token = ++copyToken.current;
     const base = { result, baselineRunId: baseline.runId, candidateRunId: run.runId, text };
@@ -105,11 +108,12 @@ export function ExperimentBatchPanel({ baseline, run, shownMinute, ready, label 
         </li>)}
         <li>모델 종료 분 B−A {spread(result.summary.minute)}</li>
       </ul>
-      <div className="experiment-batch-actions">
+      {mixedScope ? <p className="experiment-batch-hint experiment-mixed-unsupported" role="note">혼합 명단 실행의 여러 재현 번호 결과는 요약 글 복사를 지원하지 않습니다(글에 시즌 선수 문맥을 담지 않음). 결과는 이 화면에서만 확인하세요.</p>
+        : <div className="experiment-batch-actions">
         <button type="button" disabled={!matches || shownCopy?.status === "copying"} onClick={copySummary}
           aria-describedby={!matches ? "experiment-batch-copy-reason" : undefined}>비교 요약을 쉬운 글로 복사</button>
-      </div>
-      {!matches && <p id="experiment-batch-copy-reason" className="experiment-batch-hint">현재 A/B와 다른 이전 결과라서 복사할 수 없습니다. 현재 A/B로 다시 실행하면 복사할 수 있습니다.</p>}
+      </div>}
+      {!matches && !mixedScope && <p id="experiment-batch-copy-reason" className="experiment-batch-hint">현재 A/B와 다른 이전 결과라서 복사할 수 없습니다. 현재 A/B로 다시 실행하면 복사할 수 있습니다.</p>}
       <p className="experiment-batch-status" role="status">
         {shownCopy?.status === "copying" ? "복사하는 중…" : shownCopy?.status === "copied" ? "비교 요약을 클립보드에 복사했습니다." : shownCopy?.status === "manual" ? "자동 복사를 할 수 없습니다. 아래 글을 직접 선택해 복사하세요." : ""}
       </p>

@@ -8,7 +8,7 @@ import {
   type ManagerResult,
   type ManagerState,
 } from "./simulation-core";
-import type { SimulationInputSnapshot } from "./simulation-scenario";
+import { simulationInputKey, type SimulationInputSnapshot } from "./simulation-scenario";
 
 /**
  * Fixed-draft assumption experiment and replay (pure adapter).
@@ -100,6 +100,9 @@ export function validateRunInputs(snapshot: SimulationInputSnapshot | null, seed
   { ok: true; seed: number; assumptions: Record<string, ManagerAssumptions> } | { ok: false; issues: RunIssue[] } {
   const issues: RunIssue[] = [];
   if (!snapshot) return { ok: false, issues: [{ field: "team", message: "준비된 시뮬레이션 입력이 없습니다." }] };
+  // Scope consistency before anything runs: an unknown scope, or a scope that contradicts its context, is refused
+  // here (the same canonical key check the comparison layer uses), so such an input is never run or trusted.
+  try { simulationInputKey(snapshot); } catch { return { ok: false, issues: [{ field: "team", message: "지원하지 않는 실행 입력 범위입니다." }] }; }
   const order = sourceTeamOrder(snapshot);
   if (!order) return { ok: false, issues: [{ field: "team", message: "두 팀 ID가 올바르지 않습니다." }] };
   const seed = parseSeed(seedText);
