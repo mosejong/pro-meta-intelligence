@@ -2,10 +2,10 @@
   "artifact_type": "pro-schedule-change-log",
   "boundary": "Tracks exact normalized schedule differences for the watched team. SAME_SLOT links events only when start time, league, and block match; SAME_CONFIRMED_OPPONENT links time changes only when the confirmed opponent and league match. Correlation is not an official provider series ID, and bracket participants are never inferred.",
   "current_snapshot": {
-    "content_hash": "sha256:0646b6e8de3b70ebf204b8ac0d4fc99710f92eff0ed84096f66fba8c18f454dc",
-    "retrieved_at": "2026-11-29T16:55:04.087782+00:00"
+    "content_hash": "sha256:e1798c7fc0ca249fea74a9399df194b0adb304e00cfc3ce6207fe13ebcc33c82",
+    "retrieved_at": "2026-11-30T08:10:25.237880+00:00"
   },
-  "generated_at": "2026-11-29T16:55:04.087782+00:00",
+  "generated_at": "2026-11-30T08:10:25.237880+00:00",
   "history": [
     {
       "change_id": "schedule-change:166567ed5ab2e6d50bb0",
@@ -668,8 +668,8 @@
     "status": "UNCHANGED"
   },
   "previous_snapshot": {
-    "content_hash": "sha256:29339412a728fbe261ba45ae0399f7dec32b6f7389f581dce38e107ae4edc826",
-    "retrieved_at": "2026-11-29T07:19:16.136935+00:00"
+    "content_hash": "sha256:0646b6e8de3b70ebf204b8ac0d4fc99710f92eff0ed84096f66fba8c18f454dc",
+    "retrieved_at": "2026-11-29T16:55:04.087782+00:00"
   },
   "schema_version": "1",
   "source_id": "lol-esports-schedule",
