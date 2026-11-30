@@ -319,6 +319,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
   const setupHeading = useRef<HTMLHeadingElement>(null);
   const draftHeading = useRef<HTMLHeadingElement>(null);
   const controlRoom = useRef<HTMLElement>(null);
+  const lockInArea = useRef<HTMLDivElement>(null);
   // Set only by an explicit start/back click, so restores and deep links never steal focus.
   const stepFocus = useRef<DraftFlowStep | null>(null);
   // Read-only viewing of an already-confirmed slot. Separate from pendingChampion: it never stages or confirms.
@@ -1162,7 +1163,9 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
           <div className="draft-pool-toggle" lang="ko"><label><input type="checkbox" checked={poolSearch && !room.active} disabled={room.active} onChange={(event) => setPoolSearch(event.target.checked)} />내 배정 선수의 관측 목록 보기</label>{room.active && <small>친구 방에서는 지원하지 않아요.</small>}</div>
           {poolView && turn && blueTeam && redTeam && <DraftPoolCandidatesPanel view={poolView} teamName={turn.side === "BLUE" ? blueTeam.team_name : redTeam.team_name}
             sideLabel={turn.side === "BLUE" ? "블루" : "레드"} kindLabel={turn.kind === "BAN" ? "밴" : "픽"} role={poolRole} onRole={setPoolRole} nameOf={nameOf}
-            pending={pendingChampion} disabled={!roomCanAct || !boardActive || !turn} onChoose={chooseChampion}
+            pending={pendingChampion} disabled={!roomCanAct || !boardActive || !turn}
+            // The confirm sits below the full champion grid: bring it into view after staging (no focus move, no confirm).
+            onChoose={(id) => { chooseChampion(id); requestAnimationFrame(() => scrollIntoViewGently(lockInArea.current, "nearest")); }}
             onClose={() => { setPoolSearch(false); document.getElementById("draft-search")?.focus(); }} solo={soloEnabled} />}
                     <div className="draft-picker-grid">{visibleChampions.map((championId) => {
             const fearless = isChampionLocked([], championId, previousPicks);
@@ -1171,7 +1174,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
           })}</div>
           {!visibleChampions.length && <p className="draft-search-empty" role="status">{championPool.length ? t("draft.empty.locked") : t("draft.empty.none")}</p>}
           </div>
-          <div className="draft-lock-in" aria-live="polite" lang={lang.ui}>
+          <div className="draft-lock-in" ref={lockInArea} aria-live="polite" lang={lang.ui}>
             <div>{pendingChampion && <img src={championImageUrl(pendingChampion)} alt="" />}<span lang={lockInNameLang}><small lang={lockInLabelLang}>{pendingChampion ? t("draft.stagedPending") : t("draft.selectThenConfirm")}</small>{pendingChampion ? nameOf(pendingChampion) : turn ? t("draft.chooseChampion") : t("draft.complete")}</span></div>
             {pendingChampion && <button className="draft-cancel-stage" type="button" onClick={() => setPendingChampion(null)}>{t("draft.cancelStage")}</button>}
             <button type="button" onClick={confirmChampion} disabled={!roomCanAct || !turn || !pendingChampion || !blueTeam || !redTeam}>{turn?.kind === "BAN" ? t("draft.confirm.BAN") : t("draft.confirm.PICK")}</button>
