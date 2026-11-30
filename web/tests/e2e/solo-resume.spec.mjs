@@ -169,3 +169,32 @@ test("loading an external shared draft link replaces the board and removes the o
   await expect(offer(page)).toHaveCount(0);
   await expect(autoToggle(page)).not.toBeChecked();
 });
+
+test("a card staged on my turn (not locked) survives autosave, reload and the explicit resume, and can be confirmed", async ({ page }) => {
+  const turns = await start(page, "BLUE");
+  // My turn (5): stage a card without locking it in.
+  const card = page.locator(".draft-picker-grid button:not(:disabled)").nth(2);
+  const staged = await card.locator("img").getAttribute("src");
+  await card.click();
+  await expect(page.locator(`.draft-picker-grid button[aria-pressed="true"] img[src="${staged}"]`)).toHaveCount(1);
+  // Wait until the staged card is in the local autosave.
+  await expect.poll(() => page.evaluate(() => new Promise((resolve) => {
+    const open = indexedDB.open("pro-meta-draft", 1);
+    open.onsuccess = () => { const db = open.result; const r = db.transaction("sessions").objectStore("sessions").get("current");
+      r.onsuccess = () => { db.close(); resolve(typeof r.result === "string" && r.result.length > 0 ? r.result : null); }; };
+    open.onerror = () => resolve(null);
+  }))).not.toBeNull();
+  await page.waitForTimeout(800);
+  await reload(page);
+  await expect(page.locator(`.draft-picker-grid button[aria-pressed="true"] img[src="${staged}"]`)).toHaveCount(1);
+  await expect(offer(page)).toBeVisible();
+  await resume(page).click();
+  await expect(autoToggle(page)).toBeChecked();
+  // The staged card is still there and can be confirmed; the opponent then plays automatically.
+  await expect(page.locator(`.draft-picker-grid button[aria-pressed="true"] img[src="${staged}"]`)).toHaveCount(1);
+  await expect(review(page).locator(":scope > summary")).toContainText(`(${turns.length})`);
+  await page.locator(".draft-lock-in").getByRole("button", { name: /^(밴|픽) 확정$/ }).click();
+  await expect(progress(page)).toHaveAttribute("value", "6");
+  await expect(page.locator(`.draft-ban-row img[src="${staged}"], .draft-pick-stack img[src="${staged}"]`).first()).toBeVisible();
+  await expect(review(page).locator(":scope > summary")).toContainText(`(${turns.length + 1})`);
+});

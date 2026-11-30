@@ -367,7 +367,10 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     if (!soloResumeAvailable(soloResume) || room.active || !canSelect) return;
     setSoloResume(null);
     setSoloEnabled(true);
-    setPendingChampion(null);
+    // A card staged on my own turn (restored with the board, or staged while the offer was shown) is kept so it can
+    // still be confirmed; only on the opponent's turn is a staged card dropped, since that turn is now played automatically.
+    const now = nextDraftTurn(selections, firstPickSide);
+    if (now && now.side !== manualSide) setPendingChampion(null);
     setTimerRunning(false);
   }
 
