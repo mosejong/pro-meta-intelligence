@@ -35,6 +35,8 @@ import { TeamChooser } from "./team-chooser";
 import { defaultDraftMatchup } from "./team-defaults";
 import { DraftChampionInfo, type ChampionFocus } from "./draft-champion-info";
 import { DraftComparisonPanel } from "./draft-comparison-panel";
+import { PickChangeComparisonPanel } from "./pick-change-comparison-panel";
+import { capturePickChangeOrigin, type PickChangeOrigin } from "./pick-change-comparison";
 import { PartnershipPlacement } from "./partnership-placement";
 import { TesterFeedbackPanel } from "./tester-feedback-panel";
 import { CloudSavePanel } from "./cloud-save-panel";
@@ -134,6 +136,8 @@ function samePrefix(current: DraftSelection[], backup: DraftSelection[], count: 
 
 type PickChange = {
   turn: number; champion_id: string; side: DraftSide; blueTeamId: string; redTeamId: string; gameCount: number;
+  /** Frozen original (원안) captured when the change started; null when it could not be captured. */
+  origin: PickChangeOrigin | null;
   backup: { selections: DraftSelection[]; positionState: { context: string; roles: RoleAssignments; unassigned?: Record<string, string[]> }; autoHistory: SoloAutoHistory; lastAuto: SoloAutoRecord | null };
 };
 const sessionErrorKey = (code: DraftSessionErrorCode): MessageKey => `session.error.${code}`;
@@ -874,7 +878,11 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     const index = selections.findIndex(item => item.kind === "PICK" && item.side === side && item.champion_id === championId);
     if (index < 0) return;
     const target = selections[index];
+    // The original is captured now, detached: later report/roster/role edits never change it.
+    const captured = selections.length === STANDARD_DRAFT_SEQUENCE.length
+      ? capturePickChangeOrigin({ report, blueTeam, redTeam, selections, games, firstPickSide, positions: positionRecord }) : null;
     setPickChange({ turn: target.turn, champion_id: target.champion_id, side, blueTeamId, redTeamId, gameCount: games.length,
+      origin: captured?.ok ? captured.origin : null,
       backup: { selections, positionState, autoHistory, lastAuto } });
     setPositionState({ context: "", roles: {} });
     setSelections(selections.slice(0, index));
@@ -1129,7 +1137,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
       <section className="draft-control-room" ref={controlRoom}>
         {activePickChange && <div className="draft-pick-change" role="status" lang="ko">
           <p>{changedTo && selections.length === STANDARD_DRAFT_SEQUENCE.length
-            ? <>{activePickChange.turn}턴 픽을 <b>{nameOf(activePickChange.champion_id)}</b> → <b>{nameOf(changedTo)}</b>(으)로 바꾼 밴픽이에요.</>
+            ? <>{activePickChange.turn}턴 픽을 <b>{nameOf(activePickChange.champion_id)}</b> → <b>{nameOf(changedTo)}</b>(으)로 바꾼 밴픽이에요.{activePickChange.origin ? " 아래 ‘원안과 수정안 비교’에서 바뀐 슬롯을 나란히 볼 수 있어요." : ""}</>
             : <>{activePickChange.turn}턴 <b>{nameOf(activePickChange.champion_id)}</b> 픽을 바꾸는 중이에요. {changedTo ? "이후 차례를 이어서 진행하세요." : "다른 챔피언을 고르면 이후 차례가 다시 진행돼요."}</>}</p>
           <div><button type="button" onClick={restorePickChange}>원래 밴픽으로 돌아가기</button>
             {selections.length === STANDARD_DRAFT_SEQUENCE.length && <button type="button" onClick={() => setPickChange(null)}>이대로 두기</button>}</div>
@@ -1163,6 +1171,9 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
       <TeamDraftColumn unassigned={redTeam ? positionUnassigned[redTeam.team_id] ?? [] : []} assignments={redTeam ? positionRoles[redTeam.team_id] : emptyChampionRoles()} positionDisabled={!canSelect || room.active} onAssign={(id, role) => assignPosition("RED", id, role)} onConfirm={() => confirmPositions("RED")} side="RED" team={redTeam} selections={selections} staged={staged} active={turn?.side === "RED"} nameOf={nameOf} inspected={inspectedSelection} onInspect={inspectSlot} />
     </section>
     {selections.length === 20 && <DraftResultPanel onChangePick={room.active ? undefined : changePick} changeableSides={soloEnabled ? [manualSide] : ["BLUE", "RED"]} shareUrl={room.active ? undefined : () => { try { return createDraftShareUrl(window.location.href, shareSession); } catch { return null; } }} report={report} blueTeam={blueTeam} redTeam={redTeam} selections={selections} previousPicks={previousPicks} firstPickSide={firstPickSide} nameOf={nameOf} autoReveal={soloEnabled && studioTab === "DRAFT" && step === "DRAFT" && !room.active} disabled={!canSelect || room.active} onReplay={() => setPendingReset("GAME")} onNext={nextGame} positionRecord={positionRecord} onOpenSimulation={room.active ? undefined : openSimulationReadiness} />}
+    {activePickChange?.origin && selections.length === STANDARD_DRAFT_SEQUENCE.length && <PickChangeComparisonPanel origin={activePickChange.origin}
+      current={{ report, blueTeam, redTeam, selections, games, firstPickSide, positions: positionRecord }} nameOf={nameOf}
+      onAdopt={() => setPickChange(null)} onRestore={restorePickChange} />}
     {selections.length === 20 && !room.active && <TesterFeedbackPanel context={feedbackContext} prompt="한 세트 끝! 써보니 어땠나요?" />}
     {!room.active && (games.length > 0 || selections.length === 20) && <DraftSeriesRecapPanel report={report} games={games} current={recapCurrent} nameOf={nameOf} positionHistory={alignedHistory(gamePositions, games.length)} currentPositions={recapCurrent ? positionRecord : null} />}
     {!room.active && <section className="solo-draft solo-draft-review" lang="ko" aria-label="혼자 연습 선택 기록">
