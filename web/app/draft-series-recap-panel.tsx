@@ -4,6 +4,8 @@ import type { DraftGame } from "./draft-agent";
 import { buildSeriesRecap, type SeriesRecap, type SeriesRecapSide, type SeriesRecapUnsupported } from "./draft-series-recap";
 import { buildSeriesRecapText, type SeriesRecapTextRefusal } from "./draft-series-recap-text";
 import type { RadarReport } from "./radar-types";
+import type { DraftPositionRecord } from "./draft-position-session";
+import { ROSTER_ROLES } from "./roster-scenario";
 import "./draft-series-recap.css";
 
 const reasonText: Record<SeriesRecapUnsupported, string> = {
@@ -24,8 +26,28 @@ const shareRefusalText: Record<SeriesRecapTextRefusal, string> = {
 type CopyState = { recap: SeriesRecap; nameOf: (id: string) => string; patchId: string; cutoff: string; text: string; status: "copying" | "copied" | "manual" };
 
 /** Collapsed, read-only recap of finished Fearless games. No winners, rates, scores or auto-choice reasons. */
-export function DraftSeriesRecapPanel({ report, games, current, nameOf }: {
+const roleLabels: Record<string, string> = { TOP: "탑", JUNGLE: "정글", MID: "미드", BOTTOM: "바텀", SUPPORT: "서포터" };
+
+/**
+ * Read-only roles the user had explicitly assigned when a game was finished: complete (all ten) or partial, or
+ * "no record" for games without one (older saves, or no position work). Never inferred from picks or suggestions.
+ */
+function RecordedRoles({ game, record, nameOf }: { game: DraftGame; record: DraftPositionRecord | null | undefined; nameOf: (id: string) => string }) {
+  if (!record) return <p className="draft-series-recap-roles" data-roles="none">당시 역할 기록 없음 · 픽에서 역할을 추정하지 않아요.</p>;
+  const teams = [["블루", game.blue_team_id], ["레드", game.red_team_id]] as const;
+  const assigned = teams.reduce((sum, [, id]) => sum + ROSTER_ROLES.filter((role) => record[id]?.roles[role]).length, 0);
+  return <div className="draft-series-recap-roles" data-roles={assigned === 10 ? "complete" : "partial"}>
+    <p>{assigned === 10 ? "이 세트를 마칠 때 직접 배정한 역할 10/10" : `이 세트를 마칠 때 직접 배정한 역할 ${assigned}/10 · 부분 배정(나머지는 미배정)`}</p>
+    <ul>{teams.map(([label, id]) => <li key={id}>{label}: {ROSTER_ROLES.map((role) => `${roleLabels[role]} ${record[id]?.roles[role] ? nameOf(record[id]!.roles[role]!) : "미배정"}`).join(" · ")}</li>)}</ul>
+  </div>;
+}
+
+export function DraftSeriesRecapPanel({ report, games, current, nameOf, positionHistory = [], currentPositions = null }: {
   report: RadarReport; games: DraftGame[]; current: DraftGame | null; nameOf: (id: string) => string;
+  /** Recorded roles of each previous game (aligned with `games`; null = no record). Local practice only. */
+  positionHistory?: readonly (DraftPositionRecord | null)[];
+  /** Explicit roles of the just-finished current game (shown read-only; edited only on the draft board). */
+  currentPositions?: DraftPositionRecord | null;
 }) {
   const recap = useMemo(() => buildSeriesRecap({ report, games, current }), [report, games, current]);
   const patchId = report?.opponent_prep?.patch_id ?? "";
@@ -75,6 +97,12 @@ export function DraftSeriesRecapPanel({ report, games, current, nameOf }: {
           <div className="draft-series-recap-teams">{game.sides.map(side)}</div>
           <p>다음 세트부터 잠기는 픽: {names(game.new_locks)}</p>
         </> : <p role="status">확인하지 못함 · {reasonText[game.reason]}</p>}
+        {(() => {
+          const source = game.current ? current : games[game.game - 1];
+          if (!source) return null;
+          const record = game.current ? currentPositions : positionHistory.length === games.length ? positionHistory[game.game - 1] : null;
+          return <RecordedRoles game={source} record={record} nameOf={nameOf} />;
+        })()}
       </section>)}
       <p>{recap.total_locks ? `지금까지 잠긴 챔피언 ${recap.total_locks.length}개` : "확인하지 못한 세트가 있어 전체 잠금 수는 미확인이에요."}</p>
       <p>현재 공개 자료의 우선 픽 요약과 대조한 기록일 뿐이에요. 기록에 없으면 0회가 아니라 미확인이며, 경기 승패·승률·픽의 가치나 자동 상대가 고른 이유를 나타내지 않아요.</p>

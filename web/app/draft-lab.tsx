@@ -60,7 +60,7 @@ import { SoloDraftExplanationPanel, soloAutoContext, soloAutoRecordMatches, type
 import { DraftPositionStack } from "./draft-position-stack";
 import { emptyChampionRoles, championKey, teamPicks, type ChampionRoles, type RoleAssignments } from "./champion-roles";
 import { buildDraftPositionBoard, reconcileChampionRoles, moveChampionRole } from "./draft-position-board";
-import { normalizeDraftPositions } from "./draft-position-session";
+import { normalizeDraftPositions, type DraftPositionRecord } from "./draft-position-session";
 import { DraftPracticeLibraryPanel } from "./draft-practice-library-panel";
 import { RosterObservationSummary, type ObservationExperimentLink } from "./roster-observation-panel";
 import type { ObservationPreparation } from "./roster-observation-session";
@@ -240,6 +240,11 @@ function TeamDraftColumn({
 }
 
 /** Position work is valid only for this exact basis, matchup, first-pick side, series and room mode. */
+/** The recorded-roles history only when it is aligned with the games; otherwise (e.g. after a room) no records. */
+function alignedHistory(history: readonly (DraftPositionRecord | null)[], gameCount: number): (DraftPositionRecord | null)[] {
+  return history.length === gameCount ? [...history] : Array.from({ length: gameCount }, () => null);
+}
+
 function positionContextKey(report: RadarReport, blueTeamId: string, redTeamId: string, firstPickSide: DraftSide, games: DraftGame[], roomActive: boolean) {
   return JSON.stringify([basisKey(rosterBasis(report)), blueTeamId, redTeamId, firstPickSide, games, roomActive]);
 }
@@ -249,6 +254,9 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
   const [seriesReport, setSeriesReport] = useState<RadarReport | null>(null);
   const report = seriesReport ?? liveReport;
   const [games, setGames] = useState<DraftGame[]>([]);
+  // Local practice only: the explicit roles recorded when each previous game was finished (aligned with `games`,
+  // null = no record). Read-only history for the recap; never shared, never part of a room.
+  const [gamePositions, setGamePositions] = useState<(DraftPositionRecord | null)[]>([]);
   const previousPicks = useMemo(() => fearlessLocks(games), [games]);
   const { catalog, matches, nameOf } = useChampionNames();
   const { locale, t, format } = useLocale();
@@ -484,6 +492,8 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     setBlueTeamId(session.blueTeamId);
     setRedTeamId(session.redTeamId);
     setGames(session.games);
+    // v5 files bring their recorded roles; older files (v2–v4) had none for previous games: never inferred.
+    setGamePositions(session.previousPositions ?? session.games.map(() => null));
     setSelections(session.selections);
     // A replaced board never inherits an in-progress pick change (its backup belongs to the old board).
     setPickChange(null);
@@ -532,8 +542,8 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
   }, [room.active, positionState, positionContext, blueTeamId, redTeamId, selections]);
   const saveSnapshot = useMemo(() => {
     if (!sessionReady || !seriesReport || !blueTeam || !redTeam || importing || room.active) return null;
-    return serializeDraftScenario(seriesReport, blueTeam, redTeam, selections, games, pendingChampion, firstPickSide, positionRecord);
-  }, [sessionReady, seriesReport, blueTeam, redTeam, selections, games, pendingChampion, importing, firstPickSide, room.active, positionRecord]);
+    return serializeDraftScenario(seriesReport, blueTeam, redTeam, selections, games, pendingChampion, firstPickSide, positionRecord, alignedHistory(gamePositions, games.length));
+  }, [sessionReady, seriesReport, blueTeam, redTeam, selections, games, pendingChampion, importing, firstPickSide, room.active, positionRecord, gamePositions]);
   // Current-player roster for the practice library: only when the editor's live roster belongs to this
   // exact frozen basis and pair. Season players are never saved as current players: they travel as
   // separate catalog references, and only when every reference still resolves in the loaded catalog.
@@ -894,6 +904,8 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     const next = completeFearlessGame(games, { blue_team_id: blueTeamId, red_team_id: redTeamId, selections });
     if (next === games) return;
     setGames(next);
+    // Record this game's explicit roles (validated, possibly partial) with the finished game; no work → no record.
+    setGamePositions([...alignedHistory(gamePositions, games.length), positionRecord ?? null]);
     resetDraft();
   }
 
@@ -901,24 +913,34 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     if (room.active) return;
     const last = games.at(-1);
     if (!last) return;
+    const history = alignedHistory(gamePositions, games.length);
+    const recorded = history.at(-1) ?? null;
     setGames(games.slice(0, -1));
+    setGamePositions(history.slice(0, -1));
     setBlueTeamId(last.blue_team_id);
     setRedTeamId(last.red_team_id);
     resetDraft();
     setSelections(last.selections);
     setFirstPickSide(last.selections[0].side);
+    // Its recorded roles come back only when that game has a record; finishing it again records the new state.
+    if (recorded) setPositionState({
+      context: positionContextKey(report, last.blue_team_id, last.red_team_id, last.selections[0].side, games.slice(0, -1), false),
+      roles: Object.fromEntries(Object.entries(recorded).map(([id, team]) => [id, { ...team.roles }])),
+      unassigned: Object.fromEntries(Object.entries(recorded).map(([id, team]) => [id, [...team.unassigned]])),
+    });
   }
 
   function resetSeries() {
     if (room.active) return;
     setGames([]);
+    setGamePositions([]);
     resetDraft();
     // Keep the captured data: starting the same draft again reproduces its output.
   }
 
   function downloadScenario() {
     if (!blueTeam || !redTeam) return;
-    const blob = new Blob([serializeDraftScenario(report, blueTeam, redTeam, selections, games, pendingChampion, firstPickSide, positionRecord)], { type: "application/json" });
+    const blob = new Blob([serializeDraftScenario(report, blueTeam, redTeam, selections, games, pendingChampion, firstPickSide, positionRecord, alignedHistory(gamePositions, games.length))], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -1142,7 +1164,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     </section>
     {selections.length === 20 && <DraftResultPanel onChangePick={room.active ? undefined : changePick} changeableSides={soloEnabled ? [manualSide] : ["BLUE", "RED"]} shareUrl={room.active ? undefined : () => { try { return createDraftShareUrl(window.location.href, shareSession); } catch { return null; } }} report={report} blueTeam={blueTeam} redTeam={redTeam} selections={selections} previousPicks={previousPicks} firstPickSide={firstPickSide} nameOf={nameOf} autoReveal={soloEnabled && studioTab === "DRAFT" && step === "DRAFT" && !room.active} disabled={!canSelect || room.active} onReplay={() => setPendingReset("GAME")} onNext={nextGame} positionRecord={positionRecord} onOpenSimulation={room.active ? undefined : openSimulationReadiness} />}
     {selections.length === 20 && !room.active && <TesterFeedbackPanel context={feedbackContext} prompt="한 세트 끝! 써보니 어땠나요?" />}
-    {!room.active && (games.length > 0 || selections.length === 20) && <DraftSeriesRecapPanel report={report} games={games} current={recapCurrent} nameOf={nameOf} />}
+    {!room.active && (games.length > 0 || selections.length === 20) && <DraftSeriesRecapPanel report={report} games={games} current={recapCurrent} nameOf={nameOf} positionHistory={alignedHistory(gamePositions, games.length)} currentPositions={recapCurrent ? positionRecord : null} />}
     {!room.active && <section className="solo-draft solo-draft-review" lang="ko" aria-label="혼자 연습 선택 기록">
       <SoloDraftHistoryPanel history={prunedHistory} nameOf={nameOf} patchId={report.patch_id} cutoff={report.cutoff ?? ""}
         restored={restoredNotes.length > 0 && prunedHistory.some(record => restoredNotes.includes(record))} />
@@ -1153,7 +1175,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
         restoreGeneration.current += 1;
         if (reset) setComparisonEpoch(epoch => epoch + 1);
         setSeriesReport(session.report); setBlueTeamId(session.blueTeamId); setRedTeamId(session.redTeamId);
-        setGames(session.games); setSelections(session.selections); setFirstPickSide(session.firstPickSide); setPickChange(null);
+        setGames(session.games); setGamePositions([]); setSelections(session.selections); setFirstPickSide(session.firstPickSide); setPickChange(null);
         setPendingChampion(null); setInspected(null); setQuery(""); setTimer(30); setTimerRunning(false); setPendingReset(null);
         setStep("DRAFT");
       }} />
@@ -1171,7 +1193,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
           if (roster) { setLiveRoster(null); setRosterRequest({ token: ++rosterToken.current, roster, season, observation: observation ?? null }); }
         }} />
       <CloudSavePanel disabled={room.active || !sessionReady || importing}
-        getScenario={() => blueTeam && redTeam && (selections.length || games.length) ? serializeDraftScenario(report, blueTeam, redTeam, selections, games, pendingChampion, firstPickSide, positionRecord) : null}
+        getScenario={() => blueTeam && redTeam && (selections.length || games.length) ? serializeDraftScenario(report, blueTeam, redTeam, selections, games, pendingChampion, firstPickSide, positionRecord, alignedHistory(gamePositions, games.length)) : null}
         onLoad={async (text) => applyImportedText(text)} />
       <details className="draft-session-details"><summary lang="ko">고급 설정 · 파일 저장·불러오기</summary>
       <p>{format("draft.sessionInfo", { state: t(seriesReport ? "draft.sessionInfo.locked" : "draft.sessionInfo.pending"), patch: report.patch_id, cutoff: report.cutoff ?? "", model: DRAFT_MODEL_VERSION })}</p>

@@ -12,3 +12,7 @@
 .draft-series-recap dt { color: var(--studio-muted, #a7afb7); }
 .draft-series-recap dd { margin: 0; min-width: 0; }
 @media (max-width: 720px) { .draft-series-recap-teams { grid-template-columns: 1fr; } }
+.draft-series-recap-roles { margin-top: 6px; }
+.draft-series-recap-roles p { margin: 0; }
+.draft-series-recap-roles ul { margin: 4px 0 0; padding-left: 18px; }
+.draft-series-recap-roles[data-roles="none"] { opacity: 0.8; }

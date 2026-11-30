@@ -375,10 +375,19 @@ export function serializeDraftScenario(
    * Omitted/empty keeps the exact v3 output, so share links and rooms never carry roles.
    */
   positions: DraftPositionRecord | null = null,
+  /**
+   * Local-practice only: explicit roles recorded when each previous game was finished, aligned with `games`
+   * (null = no record for that game). With at least one record the output is schema v5; otherwise the exact v3/v4
+   * output is unchanged. Share links and rooms never pass this.
+   */
+  previousPositions: readonly (DraftPositionRecord | null)[] | null = null,
 ) {
   const withPositions = positions !== null && Object.keys(positions).length > 0;
+  const history = previousPositions && previousPositions.length === games.length
+    ? previousPositions.map((item) => item && Object.keys(item).length > 0 ? item : null) : null;
+  const withHistory = !!history && history.some((item) => item !== null);
   return JSON.stringify({
-    schema_version: withPositions ? "4" : "3",
+    schema_version: withHistory ? "5" : withPositions ? "4" : "3",
     first_pick_side: selections[0]?.side ?? firstPickSide,
     model_version: DRAFT_MODEL_VERSION,
     artifact_type: "public-draft-scenario",
@@ -395,6 +404,7 @@ export function serializeDraftScenario(
     selections,
     staged_champion: stagedChampion,
     ...(withPositions ? { current_game_positions: positions } : {}),
+    ...(withHistory ? { previous_game_positions: history } : {}),
     evidence: {
       match_ids: unique([...blueTeam.evidence.match_ids, ...redTeam.evidence.match_ids]),
       source_versions: report.opponent_prep?.evidence_index.source_versions ?? report.evidence_index.source_versions,
