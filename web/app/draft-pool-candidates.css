@@ -1,0 +1,19 @@
+.draft-pool-search { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--studio-action, #5aa1d6); border-radius: 6px; background: var(--studio-raised, #1f2327); color: var(--studio-text, inherit); overflow-wrap: anywhere; min-width: 0; }
+.draft-pool-search header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.draft-pool-search h3 { margin: 0; font-size: 14px; }
+.draft-pool-search label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.draft-pool-search select { min-height: 40px; }
+.draft-pool-source { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 8px; margin: 8px 0; font-size: 12px; }
+.draft-pool-source dt { color: var(--studio-muted, #a7afb7); }
+.draft-pool-source dd { margin: 0; min-width: 0; }
+.draft-pool-source dd[data-from-other="true"], .draft-pool-source dd[data-role-match="false"] { color: var(--studio-warning, #e0b15a); }
+.draft-pool-candidates { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+.draft-pool-candidates button { width: 100%; min-height: 44px; display: grid; gap: 2px; padding: 6px 8px; text-align: left; border: 1px solid var(--studio-line, #343a40); border-radius: 4px; background: var(--studio-panel, #16191c); color: inherit; cursor: pointer; }
+.draft-pool-candidates button[aria-pressed="true"] { border-color: var(--studio-action, #5aa1d6); outline: 2px solid var(--studio-action, #5aa1d6); }
+.draft-pool-candidates button:disabled { cursor: not-allowed; opacity: 0.6; }
+.draft-pool-candidates button:focus-visible { outline: 2px solid var(--studio-focus, #ffd166); outline-offset: 2px; }
+.draft-pool-candidates span, .draft-pool-candidates small { font-size: 12px; }
+.draft-pool-empty p { margin: 8px 0; font-size: 13px; }
+.draft-pool-back { min-height: 40px; padding: 6px 12px; border: 1px solid var(--studio-line, #343a40); border-radius: 4px; background: var(--studio-panel, #16191c); color: inherit; cursor: pointer; }
+.draft-pool-note { margin: 8px 0 0; font-size: 12px; color: var(--studio-muted, #a7afb7); }
+.draft-pool-toggle { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }

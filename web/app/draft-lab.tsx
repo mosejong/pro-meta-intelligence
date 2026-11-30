@@ -36,6 +36,8 @@ import { defaultDraftMatchup } from "./team-defaults";
 import { DraftChampionInfo, type ChampionFocus } from "./draft-champion-info";
 import { DraftComparisonPanel } from "./draft-comparison-panel";
 import { PickChangeComparisonPanel } from "./pick-change-comparison-panel";
+import { draftPoolCandidates } from "./draft-pool-candidates";
+import { DraftPoolCandidatesPanel } from "./draft-pool-candidates-panel";
 import { capturePickChangeOrigin, type PickChangeOrigin } from "./pick-change-comparison";
 import { PartnershipPlacement } from "./partnership-placement";
 import { TesterFeedbackPanel } from "./tester-feedback-panel";
@@ -275,6 +277,9 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
   const [firstPickSide, setFirstPickSide] = useState<DraftSide>("BLUE");
   const [query, setQuery] = useState("");
   const [availableOnly, setAvailableOnly] = useState(true);
+  // Optional view only: which roster slot's observed list is shown. Never part of the board, series or saves.
+  const [poolSearch, setPoolSearch] = useState(false);
+  const [poolRole, setPoolRole] = useState<RosterRole>("TOP");
   const [pendingReset, setPendingReset] = useState<"GAME" | "SERIES" | null>(null);
   const resetDialog = useRef<HTMLDialogElement>(null);
   const cancelReset = useRef<HTMLButtonElement>(null);
@@ -610,7 +615,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     return () => window.clearTimeout(restore);
   }, [blueTeamId, redTeamId, teams, defaultMatchup]);
 
-  const championPool = useMemo(() => {
+  const championCatalog = useMemo(() => {
     const champions = new Map<string, string>();
     const add = (championId: string) => {
       const canonical = championAssetId(championId).toLocaleLowerCase("en-US");
@@ -621,10 +626,14 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     }
     report.entries.forEach((entry) => add(entry.champion_id));
     Object.keys(catalog).forEach(add);
-    return Array.from(champions.values())
-      .filter((championId) => matches(championId, query))
-      .sort((left, right) => nameOf(left).localeCompare(nameOf(right), "ko-KR"));
-  }, [catalog, matches, nameOf, query, report.entries, teams]);
+    return champions;
+  }, [catalog, report.entries, teams]);
+  const championPool = useMemo(() => Array.from(championCatalog.values())
+    .filter((championId) => matches(championId, query))
+    .sort((left, right) => nameOf(left).localeCompare(nameOf(right), "ko-KR")), [championCatalog, matches, nameOf, query]);
+  const poolView = useMemo(() => poolSearch ? draftPoolCandidates({ report, roster: liveRoster, blueTeamId, redTeamId, turnSide: turn?.side ?? null,
+    role: poolRole, selections, previousPicks, roomActive: room.active, seasonLineups: rosterMeta?.season?.lineups ?? null, pickerIds: championCatalog }) : null,
+  [poolSearch, report, liveRoster, blueTeamId, redTeamId, turn, poolRole, selections, previousPicks, room.active, rosterMeta, championCatalog]);
   const visibleChampions = availableOnly
     ? championPool.filter((championId) => !isChampionLocked(selections, championId, previousPicks))
     : championPool;
@@ -1150,7 +1159,12 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
           <label htmlFor="draft-search">{t("draft.search")}</label>
           <div className="draft-search-field"><input id="draft-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("draft.searchPlaceholder")} /><button type="button" disabled={!query} onClick={() => setQuery("")} aria-label={t("draft.searchClearLabel")}>{t("draft.searchClear")}</button></div>
           <div className="draft-picker-filter"><label><input type="checkbox" checked={availableOnly} onChange={(event) => setAvailableOnly(event.target.checked)} />{t("draft.availableOnly")}</label><span role="status">{format("draft.championCount", { count: visibleChampions.length })}</span></div>
-          <div className="draft-picker-grid">{visibleChampions.map((championId) => {
+          <div className="draft-pool-toggle" lang="ko"><label><input type="checkbox" checked={poolSearch && !room.active} disabled={room.active} onChange={(event) => setPoolSearch(event.target.checked)} />내 배정 선수의 관측 목록 보기</label>{room.active && <small>친구 방에서는 지원하지 않아요.</small>}</div>
+          {poolView && turn && blueTeam && redTeam && <DraftPoolCandidatesPanel view={poolView} teamName={turn.side === "BLUE" ? blueTeam.team_name : redTeam.team_name}
+            sideLabel={turn.side === "BLUE" ? "블루" : "레드"} kindLabel={turn.kind === "BAN" ? "밴" : "픽"} role={poolRole} onRole={setPoolRole} nameOf={nameOf}
+            pending={pendingChampion} disabled={!roomCanAct || !boardActive || !turn} onChoose={chooseChampion}
+            onClose={() => { setPoolSearch(false); document.getElementById("draft-search")?.focus(); }} solo={soloEnabled} />}
+                    <div className="draft-picker-grid">{visibleChampions.map((championId) => {
             const fearless = isChampionLocked([], championId, previousPicks);
             const locked = isChampionLocked(selections, championId, previousPicks);
             return <button type="button" aria-pressed={pendingChampion === championId} disabled={!roomCanAct || locked || !turn} onClick={() => chooseChampion(championId)} key={championAssetId(championId)} title={fearless ? format("draft.lockReason.previous", { name: nameOf(championId) }) : locked ? format("draft.lockReason.taken", { name: nameOf(championId) }) : nameOf(championId)}><img src={championImageUrl(championId)} alt="" loading="lazy" /><span lang={lang.name}>{nameOf(championId)}</span>{locked && <b>{fearless ? t("draft.badge.fearless") : "LOCK"}</b>}</button>;
