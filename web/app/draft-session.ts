@@ -12,8 +12,13 @@ export type DraftSession = {
   selections: DraftSelection[];
   stagedChampion: string | null;
   firstPickSide: DraftSide;
-  /** Explicit current-game position work (schema v4, local practice only); absent when none. */
+  /** Explicit current-game position work (schema v4/v5, local practice only); absent when none. */
   positions?: DraftPositionRecord;
+  /**
+   * Schema v5 only (local practice): the explicit roles recorded when each previous game was finished, aligned with
+   * `games` (null = no record for that game). Absent for v2–v4 files: those games had no recorded roles.
+   */
+  previousPositions?: (DraftPositionRecord | null)[];
 };
 /**
  * Stable parse-failure codes. `error` keeps the existing Korean text for current callers;
@@ -74,8 +79,11 @@ export function parseDraftSession(text: string): DraftSessionResult {
   let value: unknown;
   try { value = JSON.parse(text); } catch { return fail("INVALID_JSON"); }
   // v2: blue first, no roles. v3: chosen first-pick side, no roles. v4: v3 + required current-game positions.
-  if (!record(value) || value.artifact_type !== "public-draft-scenario" || !["2", "3", "4"].includes(value.schema_version as string) || value.format !== "HARD_FEARLESS_5_BAN_5_PICK") return fail("UNSUPPORTED_FORMAT");
-  if (value.schema_version === "4" ? !record(value.current_game_positions) : Object.hasOwn(value, "current_game_positions")) return fail("UNSUPPORTED_FORMAT");
+  // v5: v3 + optional current-game positions + required per-previous-game recorded roles (at least one record).
+  if (!record(value) || value.artifact_type !== "public-draft-scenario" || !["2", "3", "4", "5"].includes(value.schema_version as string) || value.format !== "HARD_FEARLESS_5_BAN_5_PICK") return fail("UNSUPPORTED_FORMAT");
+  const v5 = value.schema_version === "5";
+  if (value.schema_version === "4" ? !record(value.current_game_positions) : v5 ? (Object.hasOwn(value, "current_game_positions") && !record(value.current_game_positions)) : Object.hasOwn(value, "current_game_positions")) return fail("UNSUPPORTED_FORMAT");
+  if (v5 ? !Array.isArray(value.previous_game_positions) : Object.hasOwn(value, "previous_game_positions")) return fail("UNSUPPORTED_FORMAT");
   const firstPickSide = value.schema_version === "2" ? "BLUE" : value.first_pick_side;
   if (firstPickSide !== "BLUE" && firstPickSide !== "RED") return fail("INVALID_FIRST_PICK_SIDE");
   if (value.model_version !== DRAFT_MODEL_VERSION) return fail("MODEL_VERSION_MISMATCH");
@@ -111,9 +119,27 @@ export function parseDraftSession(text: string): DraftSessionResult {
   const stagedChampion = value.staged_champion ?? null;
   if (stagedChampion !== null && (!validChampion(stagedChampion) || !nextDraftTurn(selections) || isChampionLocked(selections, stagedChampion, locks))) return fail("STAGED_CHAMPION");
   // Reuses CURRENT_GAME (existing translated text): positions belong to the current game record.
-  const positions = value.schema_version === "4" ? parseDraftPositions(value.current_game_positions, { blueTeamId: blue.team_id, redTeamId: red.team_id, selections }) : {};
+  const positions = value.schema_version === "4" || (v5 && Object.hasOwn(value, "current_game_positions")) ? parseDraftPositions(value.current_game_positions, { blueTeamId: blue.team_id, redTeamId: red.team_id, selections }) : {};
   if (!positions) return fail("CURRENT_GAME");
-  return { ok: true, session: { report, blueTeamId: blue.team_id, redTeamId: red.team_id, games, selections, stagedChampion, firstPickSide, ...(Object.keys(positions).length ? { positions } : {}) } };
+  // v5 history: one entry per previous game, each null or a non-empty record of that game's own teams and picks
+  // (the same validator as the current game). Reuses PREVIOUS_SELECTIONS (existing translated text).
+  let previousPositions: (DraftPositionRecord | null)[] | null = null;
+  if (v5) {
+    const raw = value.previous_game_positions as unknown[];
+    if (raw.length !== games.length) return fail("PREVIOUS_SELECTIONS");
+    previousPositions = [];
+    for (const [i, item] of raw.entries()) {
+      if (item === null) { previousPositions.push(null); continue; }
+      const game = games[i];
+      const parsed = parseDraftPositions(item, { blueTeamId: game.blue_team_id, redTeamId: game.red_team_id, selections: game.selections });
+      if (!parsed || !Object.keys(parsed).length) return fail("PREVIOUS_SELECTIONS");
+      previousPositions.push(parsed);
+    }
+    // A v5 file always carries at least one record; otherwise it would have been written as v3/v4.
+    if (!previousPositions.some((item) => item !== null)) return fail("UNSUPPORTED_FORMAT");
+  }
+  return { ok: true, session: { report, blueTeamId: blue.team_id, redTeamId: red.team_id, games, selections, stagedChampion, firstPickSide,
+    ...(Object.keys(positions).length ? { positions } : {}), ...(previousPositions ? { previousPositions } : {}) } };
 }
 
 // IndexedDB accommodates the complete public snapshot without localStorage's small quota.
