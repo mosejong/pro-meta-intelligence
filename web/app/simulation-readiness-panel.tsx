@@ -253,7 +253,7 @@ export function SimulationReadinessPanel({ report, blueTeam, redTeam, selections
 
   const fixedSame = fixed && usable && readiness.ok ? sameSimulationInput(fixed, readiness.snapshot) : false;
   const replaySame = replay && usable && readiness.ok ? sameSimulationInput(replay.snapshot, readiness.snapshot) : false;
-  const summaryState = hasHistoricalPlayers ? "과거 시즌 선수 · 실험 입력 미연결" : fixed ? "입력 고정됨" : readiness.ok ? "준비 가능" : complete ? "역할·로스터 확인 필요" : `미충족 · 밴픽 ${selections.length}/20`;
+  const summaryState = hasHistoricalPlayers ? (mixedSnapshot ? "현재·시즌 혼합 · 혼합 명단 준비 가능" : !preparation ? "현재·시즌 혼합 · 관측 문맥 준비 필요" : !mixedConfirmed ? "현재·시즌 혼합 · 사용 확인 필요" : "현재·시즌 혼합 · 확인 중") : fixed ? "입력 고정됨" : readiness.ok ? "준비 가능" : complete ? "역할·로스터 확인 필요" : `미충족 · 밴픽 ${selections.length}/20`;
   // An empty current slot may be a past-season player kept in the roster; never present it as a lost player.
   const slotLabel = (slot: RosterSlotRecord | null | undefined, teamId: string) =>
     !slot && hasHistoricalPlayers ? "현재 선수 입력 없음 (과거 시즌 선수 여부는 선수 구성에서 확인)" : playerLabel(slot, teamId);

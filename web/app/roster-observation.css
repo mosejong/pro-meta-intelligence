@@ -26,3 +26,7 @@
 .roster-observation-teams li small { grid-column: 2; font-size: 11px; color: var(--studio-muted, inherit); }
 .roster-observation-summary { display: grid; gap: 2px; margin: 8px 0; font-size: 12px; }
 .roster-observation-summary small { color: var(--studio-muted, inherit); }
+.roster-observation-continue { display: grid; gap: 4px; margin-top: 8px; }
+.roster-observation-continue button { justify-self: start; min-height: 44px; padding: 6px 14px; border: 1px solid var(--studio-line, currentColor); font-weight: 600; }
+.roster-observation-continue p { margin: 0; }
+.roster-observation-continue small { opacity: 0.8; }

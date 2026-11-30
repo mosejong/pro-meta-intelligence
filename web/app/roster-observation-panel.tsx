@@ -26,10 +26,14 @@ const short = (hash: string) => `${hash.slice(0, 12)}…`;
  * "관측 문맥 준비" inside the roster editor (the verified catalog owner). Opt-in (default off).
  * One explicit click captures the exact ten slots, report and loaded catalog and builds a verified
  * reference record; any lineup/source/lock change, cancel or newer request withdraws it, and a late
- * result is discarded. It never edits the roster, never computes ability/effect/win-rate values and
- * never becomes an experiment or simulation input.
+ * result is discarded. It never edits the roster and never computes ability/effect/win-rate values.
+ * A prepared context is not itself a run input: the readiness panel builds a mixed experiment input only after an
+ * explicit confirmation there. `experimentLink` only navigates to that step (no confirmation, run or edit).
  */
-export function RosterObservationPanel({ ownerKey, report, catalog, teamIds, teamName, index, rosters, seasonLineups, blocked, restore = null, claimRestore, onPublish }: {
+/** Whether a READY preparation can continue to the mixed experiment step now, and the navigation to run on click. */
+export type ObservationExperimentLink = { ready: true; onContinue: () => void } | { ready: false; reason: string };
+
+export function RosterObservationPanel({ ownerKey, report, catalog, teamIds, teamName, index, rosters, seasonLineups, blocked, restore = null, claimRestore, onPublish, experimentLink = null }: {
   ownerKey: string;
   report: RadarReport;
   catalog: SeasonCardCatalog | null;
@@ -40,6 +44,8 @@ export function RosterObservationPanel({ ownerKey, report, catalog, teamIds, tea
   seasonLineups: TeamSeasonSlots;
   /** The owner's room/disabled/reading/restore block. */
   blocked: boolean;
+  /** "Continue to mixed experiment preparation" for a READY preparation (navigation only). */
+  experimentLink?: ObservationExperimentLink | null;
   restore?: ObservationRestore | null;
   /**
    * Owned by the parent so it survives this panel unmounting (a collapsed section): returns true exactly once per
@@ -88,12 +94,18 @@ export function RosterObservationPanel({ ownerKey, report, catalog, teamIds, tea
       <label><input type="checkbox" checked={enabled} onChange={(event) => setObservationFlag(event.currentTarget.checked)} /> 사용(기본 꺼짐)</label>
     </header>
     {!enabled ? <p className="roster-observation-note">켜면 현재·시즌 선수로 채운 두 팀 10역할의 선수 참조와 자료 기준을 명시적으로 고정해 연습 보관함에 함께 보관할 수 있습니다. 꺼져 있으면 기존 저장 방식 그대로입니다.</p> : <>
-      <p className="roster-observation-note">버튼을 누른 시점의 10역할 선수 참조·분석 데이터·시즌 자료 버전을 검증해 고정합니다. 능력치·효과·승률은 만들지 않고, 실험·시뮬레이션 입력으로 쓰지 않습니다. 선수 구성을 바꾸면 준비는 철회됩니다.</p>
+      <p className="roster-observation-note">버튼을 누른 시점의 10역할 선수 참조·분석 데이터·시즌 자료 버전을 검증해 고정합니다. 능력치·효과·승률은 만들지 않습니다. 준비한 문맥은 시뮬레이션 탭에서 직접 확인하면 가정 실험의 <b>고정 참고 문맥</b>으로 쓸 수 있습니다(모델 입력 아님). 선수 구성을 바꾸면 준비는 철회됩니다.</p>
       <div className="roster-observation-actions">
         <button type="button" onClick={prepareNow} disabled={blocked || preparing}>관측 문맥 준비</button>
         {preparing && <button type="button" onClick={() => sessionRef.current?.invalidate()}>준비 취소</button>}
       </div>
       <ObservationStatus status={status} teamIds={teamIds} teamName={teamName} index={index} catalog={catalog} />
+      {status.phase === "READY" && experimentLink && <div className="roster-observation-continue">
+        {experimentLink.ready
+          ? <button type="button" onClick={experimentLink.onContinue}>혼합 실험 준비로 이어가기</button>
+          : <p role="note">혼합 실험 준비로 아직 이어갈 수 없습니다: {experimentLink.reason}</p>}
+        <small>이동만 합니다. 역할 배정·혼합 명단 사용 확인·실행은 시뮬레이션 탭에서 직접 합니다.</small>
+      </div>}
     </>}
   </section>;
 }
@@ -131,7 +143,7 @@ function ObservationStatus({ status, teamIds, teamName, index, catalog }: {
         })}</ol>
       </section>)}
     </div>
-    <p className="roster-observation-note">선수 참조와 자료 기준만 담은 기록입니다. 현재 실력·효과·승률이 아니며 실험 입력이 아닙니다.</p>
+    <p className="roster-observation-note">선수 참조와 자료 기준만 담은 기록입니다. 현재 실력·효과·승률이 아니며 모델 입력이 아닙니다. 시뮬레이션 탭에서 혼합 명단 사용을 확인하면 가정 실험의 고정 참고 문맥으로 쓸 수 있습니다.</p>
   </div>;
 }
 
@@ -143,6 +155,6 @@ export function RosterObservationSummary({ preparation }: { preparation: Observa
   for (const teamId of context.team_ids) for (const role of ROSTER_ROLES) { if (context.teams[teamId]?.[role]?.kind === "SEASON") season++; else current++; }
   return <aside className="roster-observation-summary" lang="ko" aria-label="검증된 관측 문맥 요약">
     <b>검증된 관측 문맥</b> · 현재 선수 {current} · 시즌 선수 {season} · 준비 시각 {context.analysis_as_of} · key <code title={context.context_key}>{short(context.context_key)}</code>
-    <small>요약 표시만 합니다. 실험 입력·기준 A·시뮬레이션에는 포함되지 않으며, 시즌 선수가 있는 구성의 실험 실행 차단은 그대로입니다.</small>
+    <small>요약입니다. 이 준비만으로는 실험 입력이 되지 않으며, 아래 시뮬레이션 입력 준비에서 혼합 명단 사용을 확인해야 고정 참고 문맥으로 실행할 수 있습니다. 선수·시즌 효과는 계산하지 않습니다.</small>
   </aside>;
 }
