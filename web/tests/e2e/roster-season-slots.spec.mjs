@@ -79,7 +79,7 @@ test("a season player's slot is named consistently in the summary, slot, evidenc
   const views = await slotViews(page);
   expectSeasonViews(views, observedName);
   // The existing boundaries stay: season choices are not in A/B, recommendation or simulation.
-  await expect(season(page)).toContainText("아직 밴픽 추천·A/B의 선수 효과·시뮬레이션에는 연결하지 않습니다");
+  await expect(season(page)).toContainText("시즌 선수의 실력·효과는 밴픽 추천·A/B·시뮬레이션 어디에서도 계산하지 않습니다");
   await expect(page.locator(".roster-workshop-note")).toContainText("기존 추천 순위·예측/시뮬레이션에는 로스터 변경이 아직 반영되지 않습니다");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.locator(".player-pool-team.blue").screenshot({ path: testInfo.outputPath("season-slot-evidence.png") });

@@ -55,7 +55,7 @@ export function SeasonLineupPanel({ catalog, onCatalog, lineups, teams, publicat
   }
   return <details className="season-lineup" lang="ko">
     <summary>과거 시즌 선수로 구성하기</summary>
-    <p>2014년 이후 자료를 순차 확보 중이며, 연도·대회별 수집 범위와 누락이 있을 수 있습니다. 시즌 선수는 내 구단에 저장하거나 밴픽과 함께 내 연습 보관함에 저장할 수 있으며, 현재 선수 자리와 구분합니다. 아직 밴픽 추천·A/B의 선수 효과·시뮬레이션에는 연결하지 않습니다.</p>
+    <p>2014년 이후 자료를 순차 확보 중이며, 연도·대회별 수집 범위와 누락이 있을 수 있습니다. 시즌 선수는 내 구단에 저장하거나 밴픽과 함께 내 연습 보관함에 저장할 수 있으며, 현재 선수 자리와 구분합니다. 시즌 선수의 실력·효과는 밴픽 추천·A/B·시뮬레이션 어디에서도 계산하지 않습니다. 관측 문맥을 준비하고 시뮬레이션 탭에서 확인하면, 이 명단을 가정 실험의 고정 참고 문맥으로 쓸 수 있습니다(직접 가정·seed만 사용).</p>
     {!catalog && <button type="button" disabled={busy || disabled} onClick={() => void load()}>{busy ? "시즌 자료 확인 중" : "시즌 선수 자료 불러오기"}</button>}
     {message && <p role="alert">{message}</p>}
     {catalog && <>

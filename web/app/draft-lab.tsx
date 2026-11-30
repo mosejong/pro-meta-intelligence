@@ -62,7 +62,7 @@ import { emptyChampionRoles, championKey, teamPicks, type ChampionRoles, type Ro
 import { buildDraftPositionBoard, reconcileChampionRoles, moveChampionRole } from "./draft-position-board";
 import { normalizeDraftPositions } from "./draft-position-session";
 import { DraftPracticeLibraryPanel } from "./draft-practice-library-panel";
-import { RosterObservationSummary } from "./roster-observation-panel";
+import { RosterObservationSummary, type ObservationExperimentLink } from "./roster-observation-panel";
 import type { ObservationPreparation } from "./roster-observation-session";
 import { loadPublishedSeasonCatalog } from "./season-catalog-loader";
 import { basisKey, buildRosterIndex, pairKey, rosterBasis, serializeRosterScenario, type RosterRole } from "./roster-scenario";
@@ -617,6 +617,37 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     });
   }
 
+  /**
+   * Navigation only, from a READY observation preparation: select SIMULATION and focus the first unassigned role
+   * select when roles are missing, otherwise the existing mixed-lineup confirmation checkbox. It never ticks the
+   * checkbox, runs anything or changes the draft, roster, roles, runs, baseline A or playback.
+   */
+  function continueToMixedExperiment() {
+    showStudioTab("SIMULATION", () => {
+      const panel = document.getElementById(panelOf("SIMULATION"));
+      const readiness = panel?.querySelector<HTMLDetailsElement>(".simulation-readiness") ?? null;
+      // A section the user collapsed is opened first (its toggle event updates the panel's own state), so the
+      // target below is visible. Opening it changes no data.
+      if (readiness && !readiness.open) readiness.open = true;
+      const emptyRole = readiness ? [...readiness.querySelectorAll<HTMLSelectElement>(".simulation-readiness-team select:not(:disabled)")].find((select) => select.value === "") ?? null : null;
+      const target: HTMLElement | null = emptyRole
+        ?? readiness?.querySelector<HTMLElement>(".simulation-readiness-mixed-confirm input:not(:disabled)")
+        ?? readiness?.querySelector<HTMLElement>(".simulation-readiness-mixed")
+        ?? readiness?.querySelector<HTMLElement>(":scope > summary") ?? null;
+      if (!target) return;
+      if (!target.matches("input, select, button, summary")) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      // Center it so a sticky header or bottom rail never covers the field that needs attention.
+      scrollIntoViewGently(target, "center");
+    });
+  }
+  const observationExperimentLink: ObservationExperimentLink = room.active
+    ? { ready: false, reason: "친구 방에서는 가정 실험을 실행하지 않습니다. 혼자 연습으로 돌아가면 이어갈 수 있습니다." }
+    : selections.length < 20
+      ? { ready: false, reason: `밴픽 20개를 완료하면 시뮬레이션 탭에서 이어갈 수 있습니다(현재 ${selections.length}/20).` }
+      : !canSelect ? { ready: false, reason: "다른 작업(불러오기·자료 확인) 중입니다. 끝난 뒤 이어갈 수 있습니다." }
+        : { ready: true, onContinue: continueToMixedExperiment };
+
   /** Rail selection: if the page is scrolled past the panel start, bring the new panel's top into view. */
   function selectStudioTab(tab: StudioTab) {
     setStudioTab(tab);
@@ -1130,7 +1161,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     <RosterWorkshop report={report} teams={teams} blueTeam={blueTeam} redTeam={redTeam} disabled={!canSelect}
       selections={selections} previousPicks={previousPicks} focusChampionId={championFocus?.champion_id ?? null}
       publicationRoot={productRootHref(currentSpace)} defaultOpen onRosterChange={setLiveRoster} restoreRequest={rosterRequest} onRosterMeta={setRosterMeta}
-      onObservation={setObservationPrep} observationBlocked={room.active} />
+      onObservation={setObservationPrep} observationBlocked={room.active} observationExperimentLink={observationExperimentLink} />
     </div>
 
     <div id={panelOf("DETAILS")} className="studio-details-panel" role="tabpanel" aria-labelledby={`${panelOf("DETAILS")}-tab`} hidden={studioTab !== "DETAILS"}>

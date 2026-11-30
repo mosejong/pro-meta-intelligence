@@ -33,7 +33,7 @@ import { SeasonLineupPanel } from "./season-lineup-panel";
 import { emptySeasonSlots, validateSeasonLineup, type SeasonCardCatalog, type TeamSeasonSlots, type SeasonCardRef, type SeasonSlots } from "./season-player-cards";
 import { poolBasis, type PoolBasis, type PoolSelection } from "./player-pool-evidence";
 import type { SeasonPracticePart } from "./practice-roster-bundle";
-import { RosterObservationPanel, type ObservationRestore } from "./roster-observation-panel";
+import { RosterObservationPanel, type ObservationExperimentLink, type ObservationRestore } from "./roster-observation-panel";
 import type { ObservationPreparation } from "./roster-observation-session";
 import type { RosterObservationContext } from "./roster-observation-context";
 import "./roster-workshop.css";
@@ -74,6 +74,8 @@ type RosterWorkshopProps = {
   onObservation?: (value: ObservationPreparation | null) => void;
   /** Extra block for observation preparation (e.g. a friend room); any change withdraws a preparation. */
   observationBlocked?: boolean;
+  /** Navigation from a READY observation preparation to the mixed experiment step (never edits anything). */
+  observationExperimentLink?: ObservationExperimentLink | null;
 };
 /** `season` (optional) was verified by the caller against the live catalog it carries; re-checked here. */
 export type RosterRestoreRequest = { token: number; roster: RosterScenario; season?: { catalog: SeasonCardCatalog; lineups: TeamSeasonSlots } | null; observation?: { expected: RosterObservationContext } | null };
@@ -95,7 +97,7 @@ const IGNORE_OBSERVATION = () => {};
  * its own observations. It never touches the draft or analysis; its live roster becomes the
  * A/B comparison's current B, and an already frozen A is never changed retroactively.
  */
-export function RosterWorkshop({ report, teams, blueTeam, redTeam, disabled, selections = NO_SELECTIONS, previousPicks = NO_PICKS, focusChampionId = null, publicationRoot = "./", defaultOpen = false, onRosterChange = IGNORE_ROSTER, restoreRequest = null, onRosterMeta = IGNORE_META, onObservation = IGNORE_OBSERVATION, observationBlocked = false }: RosterWorkshopProps) {
+export function RosterWorkshop({ report, teams, blueTeam, redTeam, disabled, selections = NO_SELECTIONS, previousPicks = NO_PICKS, focusChampionId = null, publicationRoot = "./", defaultOpen = false, onRosterChange = IGNORE_ROSTER, restoreRequest = null, onRosterMeta = IGNORE_META, onObservation = IGNORE_OBSERVATION, observationBlocked = false, observationExperimentLink = null }: RosterWorkshopProps) {
   const basis = useMemo(() => rosterBasis(report), [report]);
   const pool = useMemo(() => poolBasis(report), [report]);
   // Survives editor remounts, so one request is applied at most once.
@@ -105,17 +107,18 @@ export function RosterWorkshop({ report, teams, blueTeam, redTeam, disabled, sel
     basis={basis} report={report} patchId={report.patch_id} teams={teams} blueTeam={blueTeam} redTeam={redTeam} disabled={disabled}
     pool={pool} selections={selections} previousPicks={previousPicks} focusChampionId={focusChampionId} publicationRoot={publicationRoot}
     defaultOpen={defaultOpen} onRosterChange={onRosterChange} restoreRequest={restoreRequest} consumedRef={consumedRef} onRosterMeta={onRosterMeta}
-    onObservation={onObservation} observationBlocked={observationBlocked} />;
+    onObservation={onObservation} observationBlocked={observationBlocked} observationExperimentLink={observationExperimentLink} />;
 }
 
 type Status = { tone: "info" | "error"; text: string } | null;
 
-function RosterWorkshopBody({ basis, report, patchId, teams, blueTeam, redTeam, disabled, pool, selections, previousPicks, focusChampionId, publicationRoot, defaultOpen, onRosterChange, restoreRequest, consumedRef, onRosterMeta, onObservation, observationBlocked }: {
+function RosterWorkshopBody({ basis, report, patchId, teams, blueTeam, redTeam, disabled, pool, selections, previousPicks, focusChampionId, publicationRoot, defaultOpen, onRosterChange, restoreRequest, consumedRef, onRosterMeta, onObservation, observationBlocked, observationExperimentLink }: {
   basis: RosterBasis; report: RadarReport; patchId: string; teams: OpponentTeam[]; blueTeam: OpponentTeam; redTeam: OpponentTeam; disabled: boolean;
   pool: PoolBasis; selections: readonly PoolSelection[]; previousPicks: readonly string[]; focusChampionId: string | null; publicationRoot: string;
   onRosterChange: (roster: LiveRoster | null) => void;
   restoreRequest: RosterRestoreRequest | null; consumedRef: { current: number }; onRosterMeta: (meta: RosterMeta | null) => void;
   defaultOpen: boolean; onObservation: (value: ObservationPreparation | null) => void; observationBlocked: boolean;
+  observationExperimentLink: ObservationExperimentLink | null;
 }) {
   const season = useMemo(() => ({ basis, publicationRoot }), [basis, publicationRoot]);
   const seasonAnalysis = useMemo(() => ({ report, blueTeam, redTeam }), [report, blueTeam, redTeam]);
@@ -332,7 +335,7 @@ function RosterWorkshopBody({ basis, report, patchId, teams, blueTeam, redTeam, 
     {open && <div className="roster-workshop-body">
       <GuestClubPanel publicationRoot={publicationRoot} basis={basis} index={index} rosters={rosters} seasonLineups={seasonLineups} seasonCatalog={seasonCatalog} onSeasonApply={(teamId, slots) => setSeasonLineups(current => ({ ...current, [teamId]: slots }))} blueTeamId={blueTeam.team_id} redTeamId={redTeam.team_id} disabled={disabled || reading || !restored} onApply={(next) => { commit(next); setEditStatus("저장한 구단의 선수 구성을 적용했습니다."); }} />
       <RosterObservationPanel ownerKey={`${basisKey(basis)}|${pairKey(teamIds)}`} report={report} catalog={seasonCatalog} teamIds={teamIds} teamName={teamName} index={index}
-        rosters={rosters} seasonLineups={seasonLineups} blocked={disabled || reading || !restored || observationBlocked} restore={observationRestore} claimRestore={claimObservationRestore} onPublish={onObservation} />
+        rosters={rosters} seasonLineups={seasonLineups} blocked={disabled || reading || !restored || observationBlocked} restore={observationRestore} claimRestore={claimObservationRestore} onPublish={onObservation} experimentLink={observationExperimentLink} />
       <SeasonLineupPanel catalog={seasonCatalog} onCatalog={setSeasonCatalog} lineups={seasonLineups} teams={[{ id: blueTeam.team_id, name: blueTeam.team_name, side: "BLUE" }, { id: redTeam.team_id, name: redTeam.team_name, side: "RED" }]} publicationRoot={publicationRoot} disabled={disabled || reading || !restored} onChoose={chooseSeason} onApplyPreset={applySeasonPreset} selections={selections} previousPicks={previousPicks} focusChampionId={focusChampionId} analysis={seasonAnalysis} />
       <p className="roster-workshop-note" role="note"><b>기존 추천 순위·예측/시뮬레이션에는 로스터 변경이 아직 반영되지 않습니다.</b> 변경은 아래 선수 근거·남은 관측 챔프 표시와 A/B 비교의 현재 B 로스터에만 반영되며, 이미 고정된 기준 A는 소급 변경되지 않습니다. 같은 공개 스냅샷에서 관측된 선수만 고를 수 있으며, CURRENT는 자료상의 관측 표시일 뿐 공식 최신 소속이 아닙니다. 역할 관측이 하나로 정해지지 않으면 빈칸으로 둡니다.</p>
       <div className="roster-workshop-teams">
