@@ -80,6 +80,16 @@ function observeAll(report: RadarReport, snapshot: DraftComparisonSnapshot) {
   return observations;
 }
 
+/**
+ * One detached capture of the caller's input. The evidence identity is cached per report object, so identity and
+ * observations must both come from this same fresh copy: a caller object mutated in place after an earlier
+ * capture would otherwise keep its old cached identity while its counts changed.
+ */
+function detach(input: PickChangeInput): PickChangeInput {
+  return structuredClone({ report: input.report, blueTeam: input.blueTeam, redTeam: input.redTeam, selections: input.selections,
+    games: input.games, firstPickSide: input.firstPickSide, positions: input.positions });
+}
+
 /** Snapshot without roster/roles (roles are kept as the separate, possibly partial position record). */
 function snapshotOf(input: PickChangeInput) {
   const { report, blueTeam, redTeam, selections, games, firstPickSide } = input;
@@ -93,14 +103,15 @@ function snapshotOf(input: PickChangeInput) {
 
 export function capturePickChangeOrigin(input: PickChangeInput): { ok: true; origin: PickChangeOrigin } | { ok: false; message: string } {
   try {
+    input = detach(input);
     const built = snapshotOf(input);
     if (!built.ok) return built;
     const observations = observeAll(input.report, built.snapshot);
     if (!observations) return { ok: false, message: "원안의 관측 기록을 확인하지 못했습니다." };
     return { ok: true, origin: deepFreeze({
-      snapshot: structuredClone(built.snapshot),
+      snapshot: built.snapshot,
       observations,
-      positions: input.positions && Object.keys(input.positions).length ? structuredClone(input.positions) : null,
+      positions: input.positions && Object.keys(input.positions).length ? input.positions : null,
     }) };
   } catch {
     return { ok: false, message: "원안을 기록하지 못했습니다." };
@@ -119,6 +130,7 @@ export function comparePickChange(origin: PickChangeOrigin, current: PickChangeI
   if (!Array.isArray(current.selections) || current.selections.length !== 20) {
     return { ok: false, reason: "INCOMPLETE", message: "수정안을 끝까지 완료하면 원안과 비교할 수 있어요." };
   }
+  try { current = detach(current); } catch { return { ok: false, reason: "INVALID", message: "현재 밴픽을 확인하지 못했습니다." }; }
   const built = snapshotOf(current);
   if (!built.ok) return { ok: false, reason: "INVALID", message: built.message };
   const diff = compareDraftSnapshots(origin.snapshot, built.snapshot);

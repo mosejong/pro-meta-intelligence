@@ -140,3 +140,26 @@ test("a Fearless second game compares with its own locks", () => {
   assert.ok(result.ok); assert.ok(result.rows.length >= 1);
   assert.ok(result.rows.every(r => !locks.includes(r.b.champion_id)));
 });
+
+test("the same-data gate reads the actual current report: in-place or cloned changes are refused, unchanged data accepted", () => {
+  const a = original(), b = changed(a);
+  // The caller's own report object is reused for capture and compare (as the studio does with immutable state).
+  const live = structuredClone(report);
+  const { origin } = cmp.capturePickChangeOrigin(input(a, null, live));
+  const frozen = JSON.stringify(origin);
+  assert.ok(cmp.comparePickChange(origin, input(b, null, live)).ok, "unchanged real report is accepted");
+  const team = live.opponent_prep.teams.find(t => t.team_id === blue.team_id);
+  const n = team.game_count;
+  // Mutating the SAME object must not reuse an identity computed for its earlier content.
+  team.game_count = n + 7;
+  const sameObject = cmp.comparePickChange(origin, input(b, null, live));
+  assert.equal(sameObject.ok, false); assert.equal(sameObject.reason, "EVIDENCE");
+  const fresh = structuredClone(live);
+  const cloned = cmp.comparePickChange(origin, input(b, null, fresh));
+  assert.equal(cloned.ok, false); assert.equal(cloned.reason, "EVIDENCE");
+  assert.equal(JSON.stringify(origin), frozen, "the original is unchanged");
+  team.game_count = n;
+  const back = cmp.comparePickChange(origin, input(b, null, live));
+  assert.ok(back.ok, "the same content again compares");
+  for (const row of back.rows) if (row.side === "BLUE") assert.equal(row.b.observation.own_game_count, n);
+});
