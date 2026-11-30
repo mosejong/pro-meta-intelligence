@@ -18,9 +18,10 @@ const refusalText: Record<Exclude<ResultTextRefusal, "NOT_COMPLETE">, string> = 
  * comparison). Copy status belongs to one run at its end: a new run, seeking back before the end or
  * unmount invalidates it, and a clipboard write that finishes later is ignored (it is not undone).
  */
-export function ExperimentResultSharePanel({ run, shownMinute }: { run: ExperimentRun; shownMinute: number }) {
+export function ExperimentResultSharePanel({ run, shownMinute, nameOf }: { run: ExperimentRun; shownMinute: number; nameOf?: (championId: string) => string }) {
   const complete = Number.isFinite(shownMinute) && shownMinute >= run.endMinute;
-  const share = useMemo(() => complete ? buildExperimentResultText(run, shownMinute) : null, [run, shownMinute, complete]);
+  // `nameOf` only labels champions in a mixed run's text (IDs are always printed too); current-only text is unchanged.
+  const share = useMemo(() => complete ? buildExperimentResultText(run, shownMinute, { nameOf }) : null, [run, shownMinute, complete, nameOf]);
   const [copy, setCopy] = useState<CopyState | null>(null);
   // Leaving the end or switching runs drops any copy state, so returning later starts clean.
   if (copy && (copy.run !== run || !complete)) setCopy(null);
