@@ -626,6 +626,9 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     showStudioTab("SIMULATION", () => {
       const panel = document.getElementById(panelOf("SIMULATION"));
       const readiness = panel?.querySelector<HTMLDetailsElement>(".simulation-readiness") ?? null;
+      // A section the user collapsed is opened first (its toggle event updates the panel's own state), so the
+      // target below is visible. Opening it changes no data.
+      if (readiness && !readiness.open) readiness.open = true;
       const emptyRole = readiness ? [...readiness.querySelectorAll<HTMLSelectElement>(".simulation-readiness-team select:not(:disabled)")].find((select) => select.value === "") ?? null : null;
       const target: HTMLElement | null = emptyRole
         ?? readiness?.querySelector<HTMLElement>(".simulation-readiness-mixed-confirm input:not(:disabled)")

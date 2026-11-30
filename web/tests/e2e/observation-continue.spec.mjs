@@ -115,3 +115,54 @@ test("READY → one keyboard move to the missing roles, then to the explicit con
   for (const side of ["blue", "red"]) for (const role of ROLES) await expect(roleSlot(page, side, role)).toHaveValue(roles[`${side}.${role}`]);
   expect(errors).toEqual([]);
 });
+
+// Codex #171 finding 1: the readiness section was collapsed by the user before continuing.
+async function collapseReadiness(page) {
+  await showPanel(page, "SIMULATION");
+  const ready = readiness(page);
+  if ((await ready.getAttribute("open")) !== null) await ready.locator("> summary").click();
+  await expect(ready).not.toHaveAttribute("open", "");
+}
+
+test("collapsed readiness, roles missing: continuing opens it and focuses the first visible role", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.goto(root);
+  await enterDraftWorkspace(page);
+  await draftTurns(page, 20);
+  await collapseReadiness(page);
+  const observation = await prepareMixed(page);
+  await continueButton(observation).click();
+  const ready = readiness(page);
+  await expect(ready).toHaveAttribute("open", "");
+  const firstRole = roleSlot(page, "blue", "TOP");
+  await expect(firstRole).toBeFocused();
+  await expect(firstRole).toBeVisible();
+  await expect(firstRole).toBeInViewport({ ratio: 1 });
+  for (const side of ["blue", "red"]) for (const role of ROLES) await expect(roleSlot(page, side, role)).toHaveValue("");
+  await expect(ready.getByRole("checkbox", { name: "혼합 명단을 고정 참고 문맥으로 가정 실험에 사용" })).not.toBeChecked();
+  await expect(panel(page).locator(".experiment-replay-result")).toHaveCount(0);
+});
+
+test("collapsed readiness, roles complete: continuing opens it and focuses the unticked confirmation; nothing runs", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.goto(root);
+  await enterDraftWorkspace(page);
+  await draftTurns(page, 20);
+  await showPanel(page, "SIMULATION");
+  await openDetails(readiness(page));
+  for (const side of ["blue", "red"]) for (const [i, role] of ROLES.entries()) await roleSlot(page, side, role).selectOption({ index: i + 1 });
+  const roles = {};
+  for (const side of ["blue", "red"]) for (const role of ROLES) roles[`${side}.${role}`] = await roleSlot(page, side, role).inputValue();
+  await collapseReadiness(page);
+  const observation = await prepareMixed(page);
+  await continueButton(observation).click();
+  const ready = readiness(page);
+  await expect(ready).toHaveAttribute("open", "");
+  const confirm = ready.getByRole("checkbox", { name: "혼합 명단을 고정 참고 문맥으로 가정 실험에 사용" });
+  await expect(confirm).toBeFocused();
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  await expect(confirm).not.toBeChecked();
+  await expect(panel(page).locator('button[type="submit"]')).toBeDisabled();
+  await expect(panel(page).locator(".experiment-replay-result")).toHaveCount(0);
+  for (const side of ["blue", "red"]) for (const role of ROLES) await expect(roleSlot(page, side, role)).toHaveValue(roles[`${side}.${role}`]);
+});
