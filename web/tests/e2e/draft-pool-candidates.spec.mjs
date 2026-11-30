@@ -6,7 +6,6 @@ import { enterDraftWorkspace, showPanel } from "./studio-panels.mjs";
 // source and limits; a candidate only stages the pending card and the explicit confirm stays the only lock-in.
 const root = "/pro-meta-intelligence/";
 const captures = new URL("../../../docs/captures/2026-11-30-pool-candidates/", import.meta.url);
-const ROLES = ["탑", "정글", "미드", "바텀", "서포터"];
 const progress = page => page.locator(".draft-turn-progress");
 const toggle = page => page.getByRole("checkbox", { name: "내 배정 선수의 관측 목록 보기", exact: true });
 const panel = page => page.getByRole("region", { name: "내 배정 선수의 관측 목록", exact: true });
