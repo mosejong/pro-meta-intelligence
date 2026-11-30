@@ -73,7 +73,7 @@ export function DraftResultPanel({ report, blueTeam, redTeam, selections, previo
       <ol className="draft-result-picks">{team.picks.map(pick => <li key={pick.champion_id}><img src={championImageUrl(pick.champion_id)} alt="" /><div><strong>{nameOf(pick.champion_id)}</strong>{pick.own_games === null && pick.opponent_games === null && !pick.roles.length
         ? <small>두 팀 공개 기록·관측 역할 모두 미확인</small>
         : <><small>우리 기록 {pick.own_games === null ? "미확인" : `${pick.own_games}회`} · 상대 기록 {pick.opponent_games === null ? "미확인" : `${pick.opponent_games}회`}</small><small>{pick.roles.length ? `관측 역할 ${pick.roles.map(r => roleName[r] ?? r).join(" · ")}` : "관측 역할 미확인"}</small></>}</div>{onChangePick && changeableSides.includes(team.side) ? <button type="button" className="draft-result-change-pick" disabled={disabled} onClick={() => onChangePick(team.side, pick.champion_id)} aria-label={`${nameOf(pick.champion_id)} 픽 바꾸기`}>이 픽 바꾸기</button> : null}</li>)}</ol>
-      <h4>양 팀 기록에 겹치는 픽을 확보했어요</h4>
+      <h4>양 팀 기록에 겹치는 픽</h4>
       {team.contested_claims.length ? <ul>{team.contested_claims.map(item => <li key={item.champion_id}><b>{nameOf(item.champion_id)}</b> · 우리 {item.own_games}회 / 상대 {item.opponent_games}회 관측</li>)}</ul> : <p>양 팀의 우선 픽 요약에 함께 나온 카드를 확보한 기록은 없어요.</p>}
       <h4>상대 주력 기록에서 밴한 카드</h4>
       {team.target_bans.length ? <ul>{team.target_bans.map(item => <li key={item.champion_id}><b>{nameOf(item.champion_id)}</b> · 상대 {item.opponent_games}회 관측</li>)}</ul> : <p>이번 밴과 겹치는 상대 우선 픽 기록이 없어요. 밴이 나빴다는 뜻은 아니에요.</p>}

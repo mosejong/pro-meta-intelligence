@@ -39,17 +39,18 @@ import { PartnershipPlacement } from "./partnership-placement";
 import { TesterFeedbackPanel } from "./tester-feedback-panel";
 import { CloudSavePanel } from "./cloud-save-panel";
 import { RosterWorkshop, type RosterMeta, type RosterRestoreRequest } from "./roster-workshop";
-import { SimulationReadinessPanel } from "./simulation-readiness-panel";
+import { SimulationReadinessPanel, type PositionSuggestion } from "./simulation-readiness-panel";
 import { SimulationExamplePanel } from "./simulation-example-panel";
 import { buildSimulationExample, exampleBlockReason } from "./simulation-example";
 import { ExperimentReplayPanel } from "./experiment-replay-panel";
 import type { LiveRoster } from "./roster-comparison";
-import type { SimulationInputSnapshot } from "./simulation-scenario";
+import { MIXED_SEASON_SCOPE, type SimulationInputSnapshot } from "./simulation-scenario";
 import { DEFAULT_LOCALE, LanguageSelector, useLocale, type Locale, type MessageKey } from "./locale";
 import "./draft-workspace.css";
 import "./draft-studio.css";
 import { WorkspaceHeader } from "./workspace-header";
 import { DraftSharePanel } from "./draft-share-panel";
+import { ExperimentLinkNoticePanel } from "./experiment-link-notice-panel";
 import { DraftRoomPanel, type RoomControls } from "./draft-room-panel";
 import { useSoloSeasonHistory } from "./use-solo-season-history";
 import { explainSoloDraftTurn, suggestSoloDraftTurn } from "./solo-draft";
@@ -61,6 +62,8 @@ import { emptyChampionRoles, championKey, teamPicks, type ChampionRoles, type Ro
 import { buildDraftPositionBoard, reconcileChampionRoles, moveChampionRole } from "./draft-position-board";
 import { normalizeDraftPositions } from "./draft-position-session";
 import { DraftPracticeLibraryPanel } from "./draft-practice-library-panel";
+import { RosterObservationSummary } from "./roster-observation-panel";
+import type { ObservationPreparation } from "./roster-observation-session";
 import { loadPublishedSeasonCatalog } from "./season-catalog-loader";
 import { basisKey, buildRosterIndex, pairKey, rosterBasis, serializeRosterScenario, type RosterRole } from "./roster-scenario";
 import { DraftResultPanel } from "./draft-result-panel";
@@ -309,11 +312,16 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
   // Explicit roster restore from the practice library (token + validated payload).
   const [rosterRequest, setRosterRequest] = useState<RosterRestoreRequest | null>(null);
   const rosterToken = useRef(0);
+  // Explicitly prepared roster observation context published by the roster editor (withdrawn on any change).
+  const [observationPrep, setObservationPrep] = useState<ObservationPreparation | null>(null);
   /** Current ready simulation input (with explicit roles) reported by the readiness panel, or null. */
   const [readyInput, setReadyInput] = useState<SimulationInputSnapshot | null>(null);
   // Past-season players: practice/saving/observation only, never assumption-experiment input.
   const historicalPlayers = rosterMeta?.seasonPlayers ?? false;
-  const experimentReadyInput = historicalPlayers ? null : readyInput;
+  // Current-only inputs feed everything as before; a mixed CURRENT/SEASON input (explicitly confirmed in the readiness
+  // panel) feeds only the assumption experiment, and only while the lineup still has season players.
+  const experimentReadyInput = historicalPlayers ? (readyInput?.scope === MIXED_SEASON_SCOPE ? readyInput : null) : (readyInput?.scope === undefined ? readyInput : null);
+  const draftComparisonReadyInput = experimentReadyInput?.scope === undefined ? experimentReadyInput : null;
   const blueTeam = teams.find((team) => team.team_id === blueTeamId) ?? null;
   const redTeam = teams.find((team) => team.team_id === redTeamId) ?? null;
   const positionContext = positionContextKey(report, blueTeamId, redTeamId, firstPickSide, games, room.active);
@@ -324,6 +332,19 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     const team = side === "BLUE" ? blueTeam : redTeam;
     if (!team || room.active || !sessionReady || importing || step !== "DRAFT") return;
     setPositionState(current => ({ context: positionContext, unassigned: { ...(current.context === positionContext ? current.unassigned : {}), [team.team_id]: [...(current.context === positionContext ? current.unassigned?.[team.team_id] ?? [] : []).filter(value => championKey(value) !== championKey(id)), ...(role === null ? [id] : [])] }, roles: { ...(current.context === positionContext ? current.roles : {}), [team.team_id]: moveChampionRole(current.context === positionContext ? current.roles[team.team_id] ?? emptyChampionRoles() : emptyChampionRoles(), id, role, teamPicks(selections, side)) } }));
+  }
+  // Observation-based position suggestions the draft board shows but has not assigned yet (per team). The simulation
+  // input uses only assigned roles, so it offers to take these over with one explicit click.
+  const positionSuggestions: Record<string, PositionSuggestion[]> = {};
+  if (selections.length === 20) for (const [side, team] of [["BLUE", blueTeam], ["RED", redTeam]] as const) {
+    if (!team) continue;
+    const board = buildDraftPositionBoard({ team, side, selections, assignments: positionRoles[team.team_id], unassigned: positionUnassigned[team.team_id] });
+    positionSuggestions[team.team_id] = board.positions.flatMap(position => position.source === "SUGGESTED" && position.champion_id ? [{ role: position.role, championId: position.champion_id }] : []);
+  }
+  function applySuggestedPositions(teamId: string) {
+    const side = teamId === blueTeam?.team_id ? "BLUE" : teamId === redTeam?.team_id ? "RED" : null;
+    if (!side) return;
+    for (const { role, championId } of positionSuggestions[teamId] ?? []) assignPosition(side, championId, role);
   }
   function confirmPositions(side: DraftSide) {
     const team = side === "BLUE" ? blueTeam : redTeam;
@@ -498,6 +519,14 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     return serializeRosterScenario({ basis: liveRoster.basis, team_ids: teamIds, rosters: liveRoster.rosters }, buildRosterIndex(seriesReport.opponent_prep?.teams ?? []));
   }, [saveSnapshot, seriesReport, liveRoster, rosterMeta, blueTeamId, redTeamId]);
   const practiceSeason = practiceRoster !== null ? rosterMeta?.season ?? null : null;
+  // A friend room never carries or attaches a preparation; it is summary/save metadata only, never experiment input.
+  const preparedObservation = room.active ? null : observationPrep;
+  // Stable references for the readiness panel's mixed-input request (it rebuilds only when these really change).
+  const mixedSeasonLineups = rosterMeta?.season?.lineups ?? null;
+  const mixedReadiness = useMemo(() => ({
+    preparation: preparedObservation ? { context: preparedObservation.context, catalog: preparedObservation.catalog } : null,
+    seasonLineups: mixedSeasonLineups,
+  }), [preparedObservation, mixedSeasonLineups]);
   const practiceRosterBlocked = rosterMeta?.seasonPlayers && !rosterMeta.season
     ? "시즌 선수 자료가 불러와지지 않았거나 저장된 시즌 선수를 현재 자료에서 확인하지 못해 선수 구성은 함께 저장할 수 없습니다. 밴픽만 저장하거나 시즌 자료를 다시 불러와 주세요."
     : null;
@@ -692,6 +721,14 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
       setRedTeamId(teamId);
       if (teamId === blueTeamId) setBlueTeamId(teams.find((team) => team.team_id !== teamId)?.team_id ?? "");
     }
+    resetDraft();
+  }
+
+  /** Received #experiment= link: picks its two teams only on the user's click, only on an empty board and series. */
+  function chooseLinkTeams(nextBlue: string, nextRed: string) {
+    if (room.active || games.length || hasCurrentWork) return;
+    setBlueTeamId(nextBlue);
+    setRedTeamId(nextRed);
     resetDraft();
   }
 
@@ -909,6 +946,8 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
         <h2 id="draft-flow-setup-title" ref={setupHeading} tabIndex={-1}>{resuming ? "진행 중인 밴픽이 있어요" : "두 팀을 고르세요"}</h2>
       </header>
       {!resuming && <FirstVisitGuide />}
+      <ExperimentLinkNoticePanel teams={teams} patch={report.patch_id} blueTeamId={blueTeamId} redTeamId={redTeamId}
+        hasWork={resuming} roomActive={room.active} ready={sessionReady && !importing && feedLabel !== "FEED CONNECTING"} onChooseTeams={chooseLinkTeams} />
       <section className="draft-match-setup" aria-label={t("draft.setupLabel")} lang={lang.ui} inert={!canSelect}>
         <TeamChooser label="BLUE TEAM" teams={teams} value={blueTeamId} onChange={(id) => changeTeam("BLUE", id)} disabled={room.active || games.length > 0 || hasCurrentWork} locale={locale} />
         <button type="button" onClick={swapSides} disabled={room.active || hasCurrentWork} aria-label={t("draft.swapLabel")}>⇄<small>{t("draft.swap")}</small></button>
@@ -1060,14 +1099,15 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
       <DraftSharePanel nameOf={nameOf} outgoing={shareSession} liveReport={liveReport} ready={canSelect && !room.active} incomingReady={!room.active && sessionReady && !importing && feedLabel !== "FEED CONNECTING"} onAccept={(session) => { if (room.active) return; setComparisonEpoch((epoch) => epoch + 1); setPendingReset(null); restoreSession(session); setStep("DRAFT"); }} />
       <div className="draft-series-actions" inert={!sessionReady || importing}><button type="button" onClick={() => setPendingReset("SERIES")} disabled={room.active || (!games.length && !hasCurrentWork)}>{t("draft.resetSeries")}</button></div>
       {/* Named local practices: separate database; loading reuses the file-import reset path. */}
-      <DraftPracticeLibraryPanel scenario={saveSnapshot} roster={practiceRoster} season={practiceSeason} rosterBlocked={practiceRosterBlocked} boardKey={practiceBoardKey} hasWork={hasCurrentWork || games.length > 0} locked={room.active || !sessionReady || importing}
+      <DraftPracticeLibraryPanel scenario={saveSnapshot} roster={practiceRoster} season={practiceSeason} observation={preparedObservation?.context ?? null} rosterBlocked={practiceRosterBlocked} boardKey={practiceBoardKey} hasWork={hasCurrentWork || games.length > 0} locked={room.active || !sessionReady || importing}
         loadSeasonCatalog={loadSeasonCatalog}
-        onLoad={(session, roster, season) => {
+        onLoad={(session, roster, season, observation) => {
           if (room.active) return;
           setComparisonEpoch((epoch) => epoch + 1); setPendingReset(null); restoreSession(session); setStep("DRAFT");
           // Withdraw the old roster until the editor applies the saved one, so A/B and simulation never capture a mixed state.
           // Draft, current roster and season refs arrive together, already fully verified by the panel.
-          if (roster) { setLiveRoster(null); setRosterRequest({ token: ++rosterToken.current, roster, season }); }
+          setObservationPrep(null);
+          if (roster) { setLiveRoster(null); setRosterRequest({ token: ++rosterToken.current, roster, season, observation: observation ?? null }); }
         }} />
       <CloudSavePanel disabled={room.active || !sessionReady || importing}
         getScenario={() => blueTeam && redTeam && (selections.length || games.length) ? serializeDraftScenario(report, blueTeam, redTeam, selections, games, pendingChampion, firstPickSide, positionRecord) : null}
@@ -1089,7 +1129,8 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
         already frozen A is not changed retroactively. */}
     <RosterWorkshop report={report} teams={teams} blueTeam={blueTeam} redTeam={redTeam} disabled={!canSelect}
       selections={selections} previousPicks={previousPicks} focusChampionId={championFocus?.champion_id ?? null}
-      publicationRoot={productRootHref(currentSpace)} defaultOpen onRosterChange={setLiveRoster} restoreRequest={rosterRequest} onRosterMeta={setRosterMeta} />
+      publicationRoot={productRootHref(currentSpace)} defaultOpen onRosterChange={setLiveRoster} restoreRequest={rosterRequest} onRosterMeta={setRosterMeta}
+      onObservation={setObservationPrep} observationBlocked={room.active} />
     </div>
 
     <div id={panelOf("DETAILS")} className="studio-details-panel" role="tabpanel" aria-labelledby={`${panelOf("DETAILS")}-tab`} hidden={studioTab !== "DETAILS"}>
@@ -1128,7 +1169,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
 
     <div id={panelOf("COMPARISON")} className="studio-comparison-panel" role="tabpanel" aria-labelledby={`${panelOf("COMPARISON")}-tab`} hidden={studioTab !== "COMPARISON"}>
     <DraftComparisonPanel key={comparisonEpoch} report={report} blueTeam={blueTeam} redTeam={redTeam} selections={selections} games={games} firstPickSide={firstPickSide} roster={liveRoster} nameOf={nameOf}
-      readyInput={experimentReadyInput} publicationRoot={productRootHref(currentSpace)}
+      readyInput={draftComparisonReadyInput} publicationRoot={productRootHref(currentSpace)}
       onOpenRoleAssignment={openSimulationReadiness} />
     </div>
 
@@ -1136,17 +1177,19 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     {/* Simulation input gate (with assigned-champion season records): explicit champion roles +
         current rosters; no outcome is computed. */}
     <SimulationExamplePanel report={report} blueTeam={blueTeam} redTeam={redTeam} firstPickSide={firstPickSide} roster={liveRoster} hasHistoricalPlayers={historicalPlayers} nameOf={nameOf} blockReason={exampleGuard} onApply={applySimulationExample} />
-    <SimulationReadinessPanel key={`sim-${comparisonEpoch}`} report={report} blueTeam={blueTeam} redTeam={redTeam} selections={selections} games={games} firstPickSide={firstPickSide} roster={liveRoster} nameOf={nameOf} publicationRoot={productRootHref(currentSpace)} defaultOpen disabled={!canSelect || room.active} roleAssignments={positionRoles} onRoleAssign={(teamId, role, id) => {
+    <SimulationReadinessPanel key={`sim-${comparisonEpoch}`} report={report} blueTeam={blueTeam} redTeam={redTeam} selections={selections} games={games} firstPickSide={firstPickSide} roster={liveRoster} nameOf={nameOf} publicationRoot={productRootHref(currentSpace)} defaultOpen disabled={!canSelect || room.active} roleAssignments={positionRoles} positionSuggestions={positionSuggestions} onUsePositionSuggestions={applySuggestedPositions} onRoleAssign={(teamId, role, id) => {
       const side = teamId === blueTeamId ? "BLUE" : "RED";
       if (id) assignPosition(side, id, role);
       else { const current = positionRoles[teamId]?.[role]; if (current) assignPosition(side, current, null); }
     }} onReadyInputChange={setReadyInput} hasHistoricalPlayers={historicalPlayers}
+      mixed={mixedReadiness}
       onOpenRoster={() => showStudioTab("ROSTER", () => {
         const target = document.getElementById(`${panelOf("ROSTER")}-tab`);
         target?.focus();
       })} />
     {/* Assumption experiment on the validated ready input; runs only on its explicit button.
         Past-season players are not experiment input, so a stale ready input is never passed on. */}
+    <RosterObservationSummary preparation={preparedObservation} />
     <ExperimentReplayPanel readyInput={experimentReadyInput} blocked={!canSelect || room.active} nameOf={nameOf} />
     </div>
     </div>

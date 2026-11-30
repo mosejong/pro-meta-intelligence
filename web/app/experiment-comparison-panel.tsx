@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { sameSimulationInput, type SimulationInputSnapshot } from "./simulation-scenario";
+import { MIXED_SEASON_SCOPE, sameSimulationInput, type SimulationInputSnapshot } from "./simulation-scenario";
 import { ASSUMPTION_FIELDS, CORE_TEAM_IDS, type AssumptionDraft, type AssumptionField, type ExperimentRun } from "./experiment-replay";
 import { planBaselineInputs } from "./experiment-baseline-inputs";
 import { compareExperimentRuns, freezeBaseline, OUTCOME_STATS, type OutcomeStat } from "./experiment-comparison";
@@ -146,7 +146,9 @@ export function ExperimentComparisonPanel({ run, shownMinute, readyInput, blocke
         </>}
       </section>}
 
-      {baseline && <ExperimentComparisonSharePanel baseline={baseline} run={run} shownMinute={shownMinute} />}
+      {baseline && (baseline.snapshot.scope === MIXED_SEASON_SCOPE || run.snapshot.scope === MIXED_SEASON_SCOPE
+        ? <p className="experiment-mixed-unsupported" role="note">혼합 명단 실행의 A/B는 비교 문구 복사를 지원하지 않습니다(문구에 시즌 선수 문맥을 담지 않음).</p>
+        : <ExperimentComparisonSharePanel baseline={baseline} run={run} shownMinute={shownMinute} />)}
 
       {baseline && <ExperimentBatchPanel baseline={baseline} run={run} shownMinute={shownMinute}
         ready={!isBaseline && !!comparison?.ok && !!comparison.outcome} label={label} />}
