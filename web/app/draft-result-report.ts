@@ -96,3 +96,36 @@ export function buildDraftResultReport(input: DraftResultInput): DraftResultRepo
   });
   return { status: "READY", sides, boundary };
 }
+
+export type DraftChampionObservation = {
+  champion_id: string;
+  /** Maximum observed row count in the acting team's bounded summary; null = not in the summary (unknown, not zero). */
+  own_games: number | null;
+  /** Same for the other team; null = unknown. */
+  opponent_games: number | null;
+  /** Denominators: each team's full selected sample. */
+  own_game_count: number;
+  opponent_game_count: number;
+  /** Observed own-team row role strings (not assigned positions). */
+  roles: string[];
+  evidence_ids: string[];
+};
+
+/**
+ * One champion's observations for an acting team against the other team, with exactly the same summary rules as
+ * `buildDraftResultReport` pick rows (used for bans too). Null when the report or teams are not valid.
+ */
+export function observeDraftChampion(report: RadarReport, actingTeamId: string, otherTeamId: string, championId: string): DraftChampionObservation | null {
+  const prep = report?.opponent_prep;
+  const id = canonical(championId);
+  if (!id || !prep || prep.patch_id !== report.patch_id || !Array.isArray(prep.teams) || actingTeamId === otherTeamId) return null;
+  const own = prep.teams.filter((team) => team.team_id === actingTeamId);
+  const other = prep.teams.filter((team) => team.team_id === otherTeamId);
+  if (own.length !== 1 || other.length !== 1) return null;
+  const ownSummary = summarize(own[0]), otherSummary = summarize(other[0]);
+  if (!ownSummary || !otherSummary) return null;
+  const a = ownSummary.get(id), b = otherSummary.get(id);
+  return { champion_id: id, own_games: a?.count ?? null, opponent_games: b?.count ?? null,
+    own_game_count: own[0].game_count, opponent_game_count: other[0].game_count,
+    roles: [...(a?.roles ?? [])], evidence_ids: unique([...(a?.ids ?? []), ...(b?.ids ?? [])]) };
+}
