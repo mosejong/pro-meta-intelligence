@@ -285,8 +285,12 @@ test("practice mode wiring: setup choice is a draft, applied once at the explici
   assert.notEqual(outside, start, "the conditional change block exists");
   assert.doesNotMatch(outside, /setAutoHistory|setPendingChampion|setTimerRunning|setLastAuto|setSoloEnabled|setManualSide|setRestoredNotes|setPositionState/,
     "unchanged continue preserves board, staged card, notes, timer and prior solo state");
-  // Only the explicit start (via the helper) and the existing draft-step checkbox can turn solo on.
-  assert.equal((lab.match(/setSoloEnabled\(true\)/g) ?? []).length, 0);
+  // Only the explicit start (via the helper), the existing draft-step checkbox and the explicit "continue automatic
+  // practice" action after the initial local restore can turn solo on. That action is gated and keeps the records.
+  assert.equal((lab.match(/setSoloEnabled\(true\)/g) ?? []).length, 1);
+  const resume = lab.slice(lab.indexOf("function resumeSoloPractice()"), lab.indexOf("const turn = nextDraftTurn(selections, firstPickSide);"));
+  assert.match(resume, /if \(!soloResumeAvailable\(soloResume\) \|\| room\.active \|\| !canSelect\) return;\s*setSoloResume\(null\);\s*setSoloEnabled\(true\);/);
+  assert.doesNotMatch(resume, /setAutoHistory|setManualSide|setSelections|setPositionState|setRestoredNotes/, "resume keeps records, side, board and positions");
   assert.equal((lab.match(/setSoloEnabled\(change\.soloEnabled\)/g) ?? []).length, 1);
   assert.match(lab, /<input type="checkbox" checked=\{soloEnabled\} disabled=\{!canSelect \|\| room\.active\} onChange=\{event => \{ setSoloEnabled\(event\.target\.checked\); setPendingChampion\(null\); setLastAuto\(null\); setAutoHistory\(\[\]\); setTimerRunning\(false\); \}\} \/>상대 자동 밴픽/,
     "draft-step checkbox unchanged");

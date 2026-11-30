@@ -69,6 +69,7 @@ import { basisKey, buildRosterIndex, pairKey, rosterBasis, serializeRosterScenar
 import { DraftResultPanel } from "./draft-result-panel";
 import { DraftSeriesRecapPanel } from "./draft-series-recap-panel";
 import { boardInteractive, currentPracticeMode, draftStartBlock, isDraftDeepLink, practiceModeChange, sessionHasDraftWork, DRAFT_START_BLOCK_TEXT, type DraftFlowStep, type PracticeMode } from "./team-selection-flow";
+import { nextSoloResume, soloResumeAvailable, soloResumeKey, type SoloResumeOffer } from "./solo-resume";
 
 type DraftLabProps = {
   currentSpace: ProductSpace;
@@ -278,6 +279,8 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
   const [pickChange, setPickChange] = useState<PickChange | null>(null);
   // Identity of records that came from the local notes sidecar (provenance for the panel note only).
   const [restoredNotes, setRestoredNotes] = useState<SoloAutoHistory>([]);
+  // Explicit "continue automatic-opponent practice on my side" offer after the initial local restore (see solo-resume.ts).
+  const [soloResume, setSoloResume] = useState<SoloResumeOffer | null>(null);
   // Bumped by every accepted board replacement (restore/import/share/library/room), so a slower startup
   // read or hash can never apply over a board accepted meanwhile.
   const restoreGeneration = useRef(0);
@@ -355,6 +358,19 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     for (const position of board.positions) roles[position.role] = position.champion_id;
     setPositionState(current => ({ context: positionContext, unassigned: current.context === positionContext ? current.unassigned : {}, roles: { ...(current.context === positionContext ? current.roles : {}), [team.team_id]: roles } }));
   }
+  /**
+   * Explicit resume after the initial local restore: turns automatic opponent play back on for the restored side,
+   * keeping the board, side, positions, Fearless history and the saved records (unlike the ordinary toggle, which
+   * clears records). The existing automatic-opponent path then plays the opponent's turn.
+   */
+  function resumeSoloPractice() {
+    if (!soloResumeAvailable(soloResume) || room.active || !canSelect) return;
+    setSoloResume(null);
+    setSoloEnabled(true);
+    setPendingChampion(null);
+    setTimerRunning(false);
+  }
+
   const turn = nextDraftTurn(selections, firstPickSide);
   const frame = useMemo(
     () => buildDraftAgentFrame(report, blueTeam, redTeam, selections, previousPicks, firstPickSide),
@@ -405,6 +421,9 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
   const prunedHistory = useMemo(() => room.active ? [] : pruneSoloAutoHistory(autoHistory, selections, historyContext),
     [room.active, autoHistory, selections, historyContext]);
   if (prunedHistory !== autoHistory && (prunedHistory.length || autoHistory.length)) setAutoHistory(prunedHistory);
+  // Adjust-during-render: the resume offer is pinned to the restored board/side/context; any change ends it for good.
+  const nextResume = nextSoloResume(soloResume, { currentKey: soloResumeKey(historyContext, selections), soloEnabled, roomActive: room.active, selections: selections.length, records: prunedHistory.length });
+  if (nextResume !== soloResume) setSoloResume(nextResume);
   // A pick change belongs to the board it was made on: another team pair, set or a friend room ends it.
   const activePickChange = pickChange && !room.active && pickChange.blueTeamId === blueTeamId && pickChange.redTeamId === redTeamId
     && pickChange.gameCount === games.length && samePrefix(selections, pickChange.backup.selections, pickChange.turn - 1) ? pickChange : null;
@@ -445,6 +464,8 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     // Every restore path clears notes (a fresh empty list, so autosave deletes any sidecar even for an
     // identical board string). Only the initial local restore re-applies validated notes afterwards.
     setSoloEnabled(false); setLastAuto(null); setAutoHistory([]); setRestoredNotes([]);
+    // No board replacement keeps a resume offer; only the initial local restore below may create one.
+    setSoloResume(null);
     // A pending setup practice choice never survives a board replacement; setup then shows the actual (manual) mode.
     setSetupChoice(null);
     // Any other restore path drops a not-yet-applied practice roster request.
@@ -489,6 +510,8 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
           setManualSide(saved.notes.manualSide);
           setAutoHistory(saved.notes.records);
           setRestoredNotes(saved.notes.records);
+          // Offer (never start) automatic-opponent practice again for an unfinished set with saved records.
+          if (saved.notes.records.length > 0 && saved.session.selections.length < 20) setSoloResume({ key: null, records: saved.notes.records.length });
         }
         setStorageStatus({ code: "RESTORED" });
       } else if (saved.kind === "INVALID") setStorageStatus({ code: "RESTORE_FAILED", reason: sessionReason(saved.result) });
@@ -1045,6 +1068,10 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     <div className="studio-panels">
     <div id={panelOf("DRAFT")} className="studio-draft-panel" role="tabpanel" aria-labelledby={`${panelOf("DRAFT")}-tab`} hidden={studioTab !== "DRAFT"}>
     <section className="solo-draft" lang="ko" aria-label="혼자 밴픽 연습">
+      {soloResumeAvailable(soloResume) && !soloEnabled && !room.active && <div className="solo-resume" role="group" aria-label="자동 상대 연습 이어가기">
+        <p>이 기기에 저장된 자동 상대 연습 기록 {soloResume.records}개와 함께 이 세트를 이어갈 수 있어요. 내 진영은 {manualSide === "BLUE" ? "블루" : "레드"}입니다. 누르기 전에는 상대 차례를 자동으로 진행하지 않습니다.</p>
+        <button type="button" disabled={!canSelect} onClick={resumeSoloPractice}>내 진영으로 자동 상대 연습 이어가기</button>
+      </div>}
       <div className="solo-draft-controls">
         <label><input type="checkbox" checked={soloEnabled} disabled={!canSelect || room.active} onChange={event => { setSoloEnabled(event.target.checked); setPendingChampion(null); setLastAuto(null); setAutoHistory([]); setTimerRunning(false); }} />상대 자동 밴픽</label>
         <label>내 진영<select aria-label="내 진영" value={manualSide} disabled={!canSelect || room.active} onChange={event => { if (event.target.value === "BLUE" || event.target.value === "RED") { setManualSide(event.target.value); setPendingChampion(null); setLastAuto(null); } }}><option value="BLUE">블루</option><option value="RED">레드</option></select></label>
@@ -1119,7 +1146,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     </section>}
     {/* Secondary management, always mounted (never collapsed): incoming share/room previews scroll and focus themselves. */}
     <section className="draft-series draft-series-management" aria-label="밴픽 관리·공유" lang={lang.ui}>
-      <DraftRoomPanel outgoing={shareSession} liveReport={liveReport} ready={sessionReady && !importing && feedLabel !== "FEED CONNECTING"} onRoomChange={next => { setRoom(next); if (next.active) { restoreGeneration.current += 1; setStep("DRAFT"); setSoloEnabled(false); setSetupChoice(null); setLastAuto(null); setAutoHistory([]); setRestoredNotes([]); setPositionState({ context: "", roles: {} }); setPickChange(null); } }} onSnapshot={(session, reset) => {
+      <DraftRoomPanel outgoing={shareSession} liveReport={liveReport} ready={sessionReady && !importing && feedLabel !== "FEED CONNECTING"} onRoomChange={next => { setRoom(next); if (next.active) { restoreGeneration.current += 1; setStep("DRAFT"); setSoloEnabled(false); setSetupChoice(null); setSoloResume(null); setLastAuto(null); setAutoHistory([]); setRestoredNotes([]); setPositionState({ context: "", roles: {} }); setPickChange(null); } }} onSnapshot={(session, reset) => {
         restoreGeneration.current += 1;
         if (reset) setComparisonEpoch(epoch => epoch + 1);
         setSeriesReport(session.report); setBlueTeamId(session.blueTeamId); setRedTeamId(session.redTeamId);
