@@ -858,3 +858,11 @@ Codex관련41,동일Claude lint수정후영향12/타입/lint/빌드통과. PC/�
 - 미해결: Push·PR·배포 미실행(승인 대기), 전체 회귀는 출시 직전 1회, 사용자 실기기 검사(L5).
 - 갱신(같은 날): 사용자 승인으로 Push, PR #180 생성. CI(test·web-test, push·pull_request) 모두 통과(GitHub Actions 실제 실행). 로컬 테스트 재실행 없음.
 - 예약 실행 분석(11-16~12-01 기록): OE 수집은 하루 4회로 설정돼 있으나 실제로는 약 2회만 시작되고 1~3시간 늦었다. 운영 감시·일정 갱신도 같은 패턴. 워크플로는 모두 `active`라 GitHub 예약 지연·누락으로 판단. 원천 요청 24시간 제한과 겹쳐 재시도가 하루까지 늦어질 수 있음 → 별도 브랜치에서 확인 주기 조정(승인됨).
+- 갱신(같은 날): 사용자 승인으로 머지 직전 CI 4/4 통과·변경 9파일 확인 후 PR #180 squash 머지(`b9aafa2`). main CI 성공, Pages 배포(`Deploy independent dashboard`) 성공, 사이트 응답 200 확인(실제 실행). 머지 커밋 작성자가 개인 메일로 기록됨 → GitHub 메일 비공개 설정 필요(사용자 작업).
+
+## 2026-12-02 · OE 수집 확인 주기 3시간 + 의미 없는 커밋·배포 생략 (담당: Claude, 브랜치 `ops/oe-sync-quiet-heartbeat`)
+- 변경: `.github/workflows/hosted-oe-sync.yml` 예약을 `13 */3 * * *`로. 원천 요청 24시간 제한(`minimum_interval_seconds: 86400`)은 그대로라 원천 요청 횟수는 늘지 않음.
+- 신규 `ops/oe_publication_change.py`: 바뀐 파일이 `collection-status.json` 하나이고 실행 시각(`updated_at`, `last_attempt.started_at/finished_at`)만 달라졌으면 커밋·Pages 배포 생략. 상태·사유·네트워크·다음 시도 시각 등이 바뀌면 즉시 커밋. 웹의 36시간 생존 검사 때문에 마지막 공개 뒤 12시간이 지나면 시각만 바뀌어도 커밋(하트비트). 판정 실패 시 커밋 쪽으로 처리. 수동 실행은 기존처럼 배포.
+- 결정 이유: 시각만 바뀐 커밋을 모두 막으면 화면이 36시간 뒤 '수집 상태 오래됨'으로 바뀌므로 12시간 하트비트를 둠. 외부 유료 서비스·원천 우회 없음.
+- 검증(로컬 실제 실행): 신규 테스트 4 passed, 관련 3파일 48 passed, ruff 통과. 공개 중인 상태 파일로 판정 확인(시각만 변경 → HEARTBEAT_DUE, 사유 변경 → STATUS_CHANGED). YAML 구문 검사 도구가 로컬에 없어 CI 결과로 확인. 실제 예약 실행에서의 동작은 머지 뒤 확인 필요(미검증).
+- 기존 환경 문제: `tests/test_hosted_history_review.py` 1건이 로컬 `zstandard` 미설치로 실패(main에서도 동일, 이번 변경과 무관).
