@@ -4,7 +4,9 @@
  */
 export function feedDisplayLabel(label: string, cutoff: string | null | undefined): string {
   const date = cutoffDay(cutoff);
-  if (label === "LIVE PUBLISHED FEED" || label === "STALE · REVIEW ONLY") return date ? `공개 경기 기준 ${date}` : "공개 경기 기록";
+  if (label === "LIVE PUBLISHED FEED") return date ? `공개 경기 기준 ${date}` : "공개 경기 기록";
+  // A stale publication must say so next to its date; the date alone reads as current data.
+  if (label === "STALE · REVIEW ONLY") return date ? `공개 경기 기준 ${date} · 갱신 지연` : "공개 경기 기록 · 갱신 지연";
   if (label === "FEED CONNECTING") return "데이터 불러오는 중";
   if (label === "PUBLISHED DEMO FEED") return "예시 데이터";
   if (label === "DEMO FALLBACK") return "예시 데이터 · 실제 기록 불러오기 실패";

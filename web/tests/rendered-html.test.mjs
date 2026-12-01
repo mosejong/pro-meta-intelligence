@@ -1820,7 +1820,10 @@ test("classifies publication freshness at explicit safety boundaries", async () 
     assert.equal(snapshotFreshness("2026-08-25T00:00:00Z", "2026-08-25T12:30:00Z", policy).level, "AGING");
     assert.equal(snapshotFreshness("2026-08-25T00:00:00Z", "2026-08-26T12:00:00Z", policy).level, "AGING");
     assert.equal(snapshotFreshness("2026-08-25T00:00:00Z", "2026-08-26T12:01:00Z", policy).level, "STALE");
-    assert.equal(snapshotFreshness("2026-08-26T00:00:00Z", "2026-08-25T00:00:00Z", policy).ageHours, 0);
+    assert.deepEqual(snapshotFreshness("2026-08-26T00:00:00Z", "2026-08-25T00:00:00Z", policy), {
+      level: "UNKNOWN", ageHours: null, ageLabel: "시각 확인 불가",
+    });
+    assert.equal(snapshotFreshness("2026-08-25T00:00:00Z", "2026-08-25T00:00:00Z", policy).ageHours, 0);
     assert.equal(snapshotFreshness("invalid", "2026-08-25T00:00:00Z", policy).level, "UNKNOWN");
     assert.equal(snapshotFreshness(null, null, policy).ageLabel, "확인 중");
 
