@@ -4,8 +4,13 @@ name: Draft rule walk-forward evaluation
 # Restores the encrypted private OE archive on the runner, replays the 2026 season week by week
 # through the unchanged production solo rules and fixed baselines, and publishes aggregates only.
 # No provider request is made; raw rows and per-match inputs never leave the runner.
+# Forward window (docs/benchmarks/DRAFT_RULE_FORWARD_PROTOCOL_2026-12-01.md): first sets observed after the
+# 2026-11-24 rule freeze only, as a separate FORWARD split. Scheduled for 2026-12-02 (KST noon); the cron repeats
+# yearly, so the run checks the date and exits early on any other day.
 
 on:
+  schedule:
+    - cron: "29 3 2 12 *"
   workflow_dispatch:
     inputs:
       archive_artifact_id:
@@ -23,6 +28,11 @@ on:
         required: true
         default: false
         type: boolean
+      forward_from:
+        description: "Forward window start (ISO-8601, not before 2026-11-24T00:00:00+00:00); blank = normal walk-forward"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   actions: read
@@ -37,21 +47,40 @@ jobs:
   evaluate:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # The scheduled run is the pre-declared forward check only (protocol above), never a HOLDOUT unseal.
+    env:
+      FORWARD_FROM: ${{ github.event_name == 'schedule' && '2026-11-24T00:00:00+00:00' || inputs.forward_from }}
     steps:
+      - name: Run the scheduled forward check only on its declared date
+        if: github.event_name == 'schedule'
+        shell: bash
+        run: |
+          set -euo pipefail
+          today=$(date -u +%Y-%m-%d)
+          if [[ "$today" != "2026-12-02" ]]; then
+            echo "Scheduled forward check is declared for 2026-12-02 only (today $today); nothing to do." >> "$GITHUB_STEP_SUMMARY"
+            echo "SKIP_RUN=true" >> "$GITHUB_ENV"
+          fi
       - uses: actions/checkout@v7
+        if: env.SKIP_RUN != 'true'
       - uses: actions/setup-python@v7
+        if: env.SKIP_RUN != 'true'
         with:
           python-version: "3.11"
           cache: pip
       - uses: actions/setup-node@v7
+        if: env.SKIP_RUN != 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: python -m pip install -e ".[hosted-ops]"
-      - run: npm ci
+      - if: env.SKIP_RUN != 'true'
+        run: python -m pip install -e ".[hosted-ops]"
+      - if: env.SKIP_RUN != 'true'
+        run: npm ci
         working-directory: web
       - name: Restore the encrypted archive
+        if: env.SKIP_RUN != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           OE_ARCHIVE_KEY: ${{ secrets.OE_ARCHIVE_KEY }}
@@ -92,6 +121,7 @@ jobs:
           python -m pro_meta_intelligence restore-private-oe-archive --input "$root/state.pmi" --archive-dir "$root/raw" --report "$root/restore.json"
           rm -f "$root/state.zip" "$root/state.pmi"
       - name: Prepare the weekly walk-forward dataset
+        if: env.SKIP_RUN != 'true'
         env:
           OUTCOME_HASH: ${{ inputs.outcome_hash }}
         shell: bash
@@ -104,13 +134,17 @@ jobs:
           fi
           python -m pro_meta_intelligence.backtest.walk_forward_dataset "${args[@]}"
       - name: Evaluate production rules and fixed baselines
+        if: env.SKIP_RUN != 'true'
         env:
           UNSEAL_HOLDOUT: ${{ inputs.unseal_holdout }}
         shell: bash
         run: |
           set -euo pipefail
           flags=()
-          if [[ "$UNSEAL_HOLDOUT" == "true" ]]; then flags+=(--unseal-holdout); fi
+          if [[ -n "${FORWARD_FROM:-}" ]]; then
+            [[ "$UNSEAL_HOLDOUT" != "true" ]] || { echo "A forward run never unseals HOLDOUT" >&2; exit 1; }
+            flags+=(--forward-from "$FORWARD_FROM")
+          elif [[ "$UNSEAL_HOLDOUT" == "true" ]]; then flags+=(--unseal-holdout); fi
           node ops/draft-walk-forward.mjs outputs/draft-walk-forward/dataset.json outputs/draft-walk-forward/result.json "${flags[@]}"
           python - <<'PY'
           import json
@@ -128,6 +162,7 @@ jobs:
           print("WALK_FORWARD_RUN " + json.dumps(result["run"]))
           PY
       - name: Publish aggregate metrics only
+        if: env.SKIP_RUN != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: draft-walk-forward-summary-${{ github.run_id }}

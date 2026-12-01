@@ -1,25 +1,28 @@
 import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
 import { createDraftRoomServer } from "./draft-room-http";
 import { createFileRoomPersistence } from "./draft-room-persistence";
-import { feedReloadSeconds, reloadFeed } from "./draft-room-feed";
+import { reloadFeed } from "./draft-room-feed";
+import { describeRoomConfig, readRoomConfig } from "./draft-room-config";
+import type { RadarReport } from "../app/radar-types";
 
-const port = Number(process.env.DRAFT_ROOM_PORT ?? "4271");
-if (!Number.isSafeInteger(port) || port < 1 || port > 65535) throw new Error("Invalid room port");
+// Every setting is checked before anything listens; `--check` only reports (npm run room:check).
+const checked = readRoomConfig(process.env);
+if (process.argv.includes("--check")) {
+  for (const line of describeRoomConfig(checked)) console.log(line);
+  process.exit(checked.errors.length ? 1 : 0);
+}
+if (!checked.config) {
+  for (const line of describeRoomConfig(checked)) console.error(line);
+  process.exit(1);
+}
+for (const warning of checked.warnings) console.warn(`WARN ${warning.code}: ${warning.message}`);
 // Loopback by default; a different bind address is an explicit deployment decision.
-const host = process.env.DRAFT_ROOM_HOST?.trim() || "127.0.0.1";
-const feedPath = resolve(process.env.DRAFT_ROOM_FEED ?? "public/feed/current.json");
-const report = JSON.parse(readFileSync(feedPath, "utf8"));
-const allowedOrigins = (process.env.DRAFT_ROOM_ALLOWED_ORIGINS ?? "http://127.0.0.1:4190,http://localhost:4190,http://localhost:5173,http://127.0.0.1:5173").split(",").map(value => value.trim()).filter(Boolean);
-// Exact proxy addresses only; empty means the socket address is always used for the create limit.
-const trustedProxies = (process.env.DRAFT_ROOM_TRUSTED_PROXIES ?? "").split(",").map(value => value.trim()).filter(Boolean);
-const reloadSeconds = feedReloadSeconds(process.env.DRAFT_ROOM_FEED_RELOAD_SECONDS);
+const { port, host, allowedOrigins, trustedProxies, feedPath, reloadSeconds, stateFile, forbiddenRoots } = checked.config;
+const report = checked.config.report as RadarReport;
 // Opt-in only. The state file holds live room credentials: keep it server-only (never public/dist/static).
-const stateFile = process.env.DRAFT_ROOM_STATE_FILE;
 // It can be combined with feed reloads: state v2 keeps every live room's own report, and on restart the feed
 // file's report becomes the one new rooms use while restored rooms keep theirs.
-const persistence = stateFile === undefined ? undefined
-  : createFileRoomPersistence(stateFile, { forbiddenRoots: [...["public", "static-site", ".site-public", "dist", "dist-pages", "dist-room-pages", ".next"].map(folder => resolve(folder)), dirname(feedPath)] });
+const persistence = stateFile === undefined ? undefined : createFileRoomPersistence(stateFile, { forbiddenRoots });
 const app = createDraftRoomServer({ report, allowedOrigins, persistence, trustedProxies });
 // The state path, feed path and credentials are intentionally never logged.
 app.server.listen(port, host, () => { console.log(`Draft room prototype listening on ${host}:${port} (${app.store.storage})`); });
