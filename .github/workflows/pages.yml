@@ -38,6 +38,8 @@ jobs:
           VITE_CLOUD_SAVE_URL: ${{ vars.CLOUD_SAVE_URL }}
           # Friend rooms stay "not ready" until the owner sets this variable to a reviewed https room server.
           VITE_DRAFT_ROOM_ENDPOINT: ${{ vars.DRAFT_ROOM_ENDPOINT }}
+          # The feedback dialog links a public form only when the owner sets this variable (no personal address is published).
+          VITE_FEEDBACK_FORM_URL: ${{ vars.FEEDBACK_FORM_URL }}
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
