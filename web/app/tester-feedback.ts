@@ -216,3 +216,17 @@ export function buildTesterFeedbackText(input: { answers: unknown; context: Test
   if (input.context) lines.push("", "[자동 첨부 · 개인 정보·밴픽 내용 없음]", ...contextLines(input.context));
   return { ok: true, text: lines.join("\n"), masked };
 }
+
+/**
+ * Optional public feedback form (e.g. a Google Forms or Tally link) set by the owner as the
+ * VITE_FEEDBACK_FORM_URL build variable. Only https links without embedded credentials are used;
+ * anything else leaves the copy/save path as the only way to send feedback.
+ */
+export function feedbackFormUrl(raw: unknown = (import.meta as { env?: Record<string, unknown> }).env?.VITE_FEEDBACK_FORM_URL): string | null {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  try {
+    const url = new URL(raw.trim());
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    return url.href;
+  } catch { return null; }
+}

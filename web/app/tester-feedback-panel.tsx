@@ -3,7 +3,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "re
 import {
   BROWSER_OPTIONS, DEVICE_OPTIONS, EMPTY_TESTER_FEEDBACK, FIRST_MINUTE_OPTIONS, MISREAD_OPTIONS, RETURN_OPTIONS,
   SAVE_SHARE_OPTIONS, STUCK_OPTIONS, TESTER_FEEDBACK_STORAGE_KEY, TESTER_FEEDBACK_TEXT_MAX, buildTesterFeedbackText,
-  contextLines, hasTesterFeedback, normalizeTesterFeedback, parseTesterFeedbackDraft, serializeTesterFeedbackDraft,
+  contextLines, feedbackFormUrl, hasTesterFeedback, normalizeTesterFeedback, parseTesterFeedbackDraft, serializeTesterFeedbackDraft,
   type StuckCode, type TesterFeedbackAnswers, type TesterFeedbackContext,
 } from "./tester-feedback";
 import { requestTextDownload, type TextDownloadResult } from "./text-download";
@@ -11,14 +11,12 @@ import { readWorkspacePreference, writeWorkspacePreference } from "./workspace-s
 import "./tester-feedback.css";
 
 /**
- * Where testers send the text. Enable only after the project owner supplies a real, monitored address;
- * until then testers copy/save the text and send it to whoever asked them to test (e.g. a chat app).
- * No network request, form service or analytics is used by this panel.
+ * Where visitors send the text: an owner-configured public form (no personal address is published).
+ * Without it, visitors copy/save the text and send it to whoever shared the service (e.g. a chat app).
+ * The panel itself makes no network request and uses no analytics; the form only opens on a click.
  */
-const TESTER_FEEDBACK_EMAIL: string | null = null;
+const FEEDBACK_FORM_URL = feedbackFormUrl();
 export const TESTER_FEEDBACK_FILE_NAME = "pro-meta-test-feedback.txt";
-/** mailto bodies longer than this are unreliable in some mail apps; the copy/save path stays available. */
-const MAILTO_BODY_MAX = 1800;
 
 type SingleKey = "device" | "browser" | "firstMinute" | "saveShare" | "misread" | "returnIntent";
 type TextKey = "expected" | "reuse" | "improve";
@@ -141,8 +139,6 @@ export function TesterFeedbackPanel({ context: appContext, prompt }: { context: 
     if (!result.ok) return;
     setSave({ text, status: requestTextDownload(text, TESTER_FEEDBACK_FILE_NAME) });
   }
-  const mailto = TESTER_FEEDBACK_EMAIL && result.ok && text.length <= MAILTO_BODY_MAX
-    ? `mailto:${TESTER_FEEDBACK_EMAIL}?subject=${encodeURIComponent("Pro Meta Intelligence 테스트 의견")}&body=${encodeURIComponent(text)}` : null;
 
   return <>
     {prompt
@@ -182,11 +178,11 @@ export function TesterFeedbackPanel({ context: appContext, prompt }: { context: 
         <div className="tester-feedback-actions">
           <button type="button" onClick={copyText} disabled={!result.ok || shownCopy?.status === "copying"}>의견 복사</button>
           <button type="button" onClick={saveText} disabled={!result.ok}>의견 파일로 저장</button>
-          {mailto && <a href={mailto}>메일 앱으로 보내기</a>}
+          {FEEDBACK_FORM_URL && <a href={FEEDBACK_FORM_URL} target="_blank" rel="noopener noreferrer">의견 양식 열기</a>}
         </div>
-        <p className="tester-feedback-send-hint">{TESTER_FEEDBACK_EMAIL
-          ? "메일 앱이 열리지 않으면 복사해서 보내주세요."
-          : "복사하거나 저장한 뒤, 테스트를 부탁한 사람에게 카카오톡·메신저로 보내주세요."}</p>
+        <p className="tester-feedback-send-hint">{FEEDBACK_FORM_URL
+          ? "의견을 복사한 뒤 '의견 양식 열기'에서 붙여 넣어 보내주세요. 이름·연락처는 적지 않아도 돼요."
+          : "복사하거나 저장한 뒤, 이 서비스를 알려준 사람에게 카카오톡·메신저로 보내주세요."}</p>
         {!result.ok && <p className="tester-feedback-empty">한 가지 이상 답하면 복사·저장할 수 있어요.</p>}
         {result.ok && result.masked > 0 && <p role="note">연락처처럼 보이는 내용 {result.masked}곳을 글에서 지웠어요.</p>}
         <p role="status">{shownCopy?.status === "copying" ? "복사하는 중…" : shownCopy?.status === "copied" ? "의견을 클립보드에 복사했어요."

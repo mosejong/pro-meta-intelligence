@@ -37,7 +37,13 @@ export function snapshotFreshness(
     return { level: "UNKNOWN", ageHours: null, ageLabel: "시각 확인 불가" };
   }
 
-  const ageHours = Math.max(0, (checkedTime - snapshotTime) / (60 * 60 * 1000));
+  // A snapshot later than the check time cannot be verified (bad timestamp or client clock behind);
+  // it must never be clamped to age 0 and shown as fresh. Equal instants remain age 0.
+  if (snapshotTime > checkedTime) {
+    return { level: "UNKNOWN", ageHours: null, ageLabel: "시각 확인 불가" };
+  }
+
+  const ageHours = (checkedTime - snapshotTime) / (60 * 60 * 1000);
   const level = ageHours <= policy.freshHours
     ? "FRESH"
     : ageHours <= policy.staleHours

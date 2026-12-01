@@ -141,3 +141,13 @@ test("shared text download uses the given file name; the solo review keeps its o
   assert.equal(dl.requestTextDownload("x", "", fakeEnv().env), "UNAVAILABLE");
   assert.equal(dl.requestTextDownload("", "a.txt", fakeEnv().env), "UNAVAILABLE");
 });
+
+test("the feedback form link is used only when it is a plain https URL", () => {
+  assert.equal(fb.feedbackFormUrl(undefined), null);
+  assert.equal(fb.feedbackFormUrl("   "), null);
+  assert.equal(fb.feedbackFormUrl("http://forms.gle/abc"), null);
+  assert.equal(fb.feedbackFormUrl("javascript:alert(1)"), null);
+  assert.equal(fb.feedbackFormUrl("https://user:pw@forms.gle/abc"), null);
+  assert.equal(fb.feedbackFormUrl("not a url"), null);
+  assert.equal(fb.feedbackFormUrl(" https://docs.google.com/forms/d/e/x/viewform?usp=sf_link "), "https://docs.google.com/forms/d/e/x/viewform?usp=sf_link");
+});
