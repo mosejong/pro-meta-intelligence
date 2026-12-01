@@ -846,3 +846,13 @@ Codex관련41,동일Claude lint수정후영향12/타입/lint/빌드통과. PC/�
 - 공유 링크를 "불러오기"로 받아들이면 주소의 `#draft=`를 지운다. 이전에는 새로고침하면 같은 밴픽을 다시 불러올지 묻는 창이 떴다. 취소는 기존대로 유지.
 - 간헐 실패 원인: 공통 진입 도우미가 "공유 버튼 활성"을 밴픽 화면 판단 기준으로 써서, 미리보기가 열려 있거나 공유가 비활성인 정상 상태를 로딩으로 오인했다. "팀 선택으로" 버튼 기준으로 바꿨다. 프로젝트 설정(작업자 1개)으로 2회 반복 44/44 통과.
 - 챔피언 한글 이름 기본값을 9개에서 173개로 확장(공식 ko_KR 표기, 미검증인 신규 챔피언 3개는 제외). Data Dragon이 느리거나 막혀도 한글 이름이 바로 보이고, 공식 목록이 오면 덮어쓴다. 마오카이 기반 브라우저 검사 2개가 이 환경에서도 통과.
+
+## 2026-12-02 · 개인 연습 출시 준비 L1~L4 (담당: Claude, web 0.1.0 / pmi 0.10.0)
+- 작업 공간: 새 독립 클론 `pmi-launch`(main `0599097`). 원본 저장소·백업은 변경하지 않음. 커밋 작성자는 noreply 메일.
+- L1 환경: `npm ci`(461 패키지), Python venv `pip install -e .[dev]`, `npm run build:pages` 성공(실제 실행, draft-lab chunk 522 kB 경고만).
+- L2 `c831c20` (`web/app/freshness.ts`, `web/tests/rendered-html.test.mjs`): 확인 시각보다 미래인 스냅샷을 나이 0·최신으로 보이던 것을 "시각 확인 불가"(UNKNOWN)로. 같은 시각은 0시간 유지. 테스트 1/1 통과(실제 실행).
+- D4 같은 커밋 (`web/app/feed-display-label.ts`, `web/tests/feed-display-label.test.mjs`): 오래된 공개 자료 헤더에 날짜 옆 "· 갱신 지연" 표시. 테스트 1/1 통과.
+- L4 `298f3fc` (`web/app/tester-feedback.ts`, `tester-feedback-panel.tsx`, `web/tests/tester-feedback.test.mjs`, `.github/workflows/pages.yml`): 의견 창의 개인 메일(mailto) 제거, 저장소 변수 `FEEDBACK_FORM_URL`(https만 허용)이 있을 때만 "의견 양식 열기" 링크. 미설정 시 메신저로 보내라는 안내. 테스트 10/10 통과.
+- L3 이슈 #173 조사(코드 변경 없음): 원천(Oracle's Elixir)이 11-29·11-30 요청에 `PROVIDER_QUOTA_OR_HTML_RESPONSE`를 돌려줘 백오프 중 캐시 재사용. 마지막 정상 수집 11-28 01:57 UTC. 예약 실행(하루 4회)이 12-01 03:49 UTC 이후 누락돼 재시도 기회도 줄었다. 화면은 "원천 갱신 지연"으로 정직하게 표시됨. 11-26~27에도 같은 패턴 후 자동 회복.
+- 점검: 공개 저장소 secret scanning·push protection 켜짐, 탐지 0건. 추적 파일에 비밀키 패턴 없음. 다만 main 히스토리 커밋 336개에 개인 메일이 작성자로 남아 있고, 작업 지시 문서 6개에 로컬 경로가 있음(히스토리 재작성은 하지 않음).
+- 미해결: Push·PR·배포 미실행(승인 대기), 전체 회귀는 출시 직전 1회, 사용자 실기기 검사(L5).
