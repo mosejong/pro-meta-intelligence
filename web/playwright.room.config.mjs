@@ -6,7 +6,7 @@ import base from "./playwright.config.mjs";
 const stateDir = fileURLToPath(new URL("../outputs/room-e2e-state/", import.meta.url));
 mkdirSync(stateDir, { recursive: true });
 /** Shared with draft-room-restart.spec.mjs, which restarts the server with exactly these settings. */
-export const ROOM_SERVER_ENV = { DRAFT_ROOM_PORT: "4271", DRAFT_ROOM_ALLOWED_ORIGINS: "http://127.0.0.1:4192", DRAFT_ROOM_STATE_FILE: `${stateDir}rooms.json` };
+export const ROOM_SERVER_ENV = { DRAFT_ROOM_PORT: "4271", DRAFT_ROOM_ALLOWED_ORIGINS: "http://127.0.0.1:4192", DRAFT_ROOM_STATE_FILE: `${stateDir}rooms.json`, DRAFT_ROOM_PID_FILE: `${stateDir}server.pid` };
 
 export default defineConfig({
   ...base,

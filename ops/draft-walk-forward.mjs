@@ -11,12 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const lib = await import(new URL("../web/tests/draft-walk-forward-lib.mjs", import.meta.url).href);
 const args = process.argv.slice(2);
-const unsealHoldout = args.includes("--unseal-holdout");
-const forwardAt = args.indexOf("--forward-from");
-const forwardFrom = forwardAt >= 0 ? args[forwardAt + 1] : undefined;
-if (forwardAt >= 0 && !forwardFrom) throw new Error("--forward-from needs an ISO-8601 time");
-const [input, output, ...extra] = args.filter((arg, index) => arg !== "--unseal-holdout" && index !== forwardAt && index !== forwardAt + 1);
-if (!input || !output || extra.length) throw new Error("Usage: node ops/draft-walk-forward.mjs DATASET_JSON OUTPUT_JSON [--unseal-holdout | --forward-from ISO8601]");
+const { input, output, unsealHoldout, forwardFrom } = lib.parseWalkForwardArgs(args);
 const outputs = resolve(fileURLToPath(new URL("../outputs/", import.meta.url)));
 if (!resolve(output).startsWith(outputs + sep)) throw new Error("Write evaluation results under outputs/");
 

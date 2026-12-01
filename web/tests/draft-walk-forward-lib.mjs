@@ -34,6 +34,29 @@ const SPLIT_ORDER = ["DEV", "VALIDATION", "HOLDOUT"];
  * (counted, never scored), so the already-used splits are not re-reported. Fewer than FORWARD_MIN_MATCHES
  * eligible matches is reported as an insufficient sample, not a conclusion.
  */
+/**
+ * CLI arguments of ops/draft-walk-forward.mjs: DATASET_JSON OUTPUT_JSON [--unseal-holdout | --forward-from ISO8601].
+ * Flags may appear anywhere; exactly two positional paths are required.
+ */
+export function parseWalkForwardArgs(argv) {
+  const usage = "Usage: node ops/draft-walk-forward.mjs DATASET_JSON OUTPUT_JSON [--unseal-holdout | --forward-from ISO8601]";
+  const positional = [];
+  let unsealHoldout = false, forwardFrom;
+  for (let index = 0; index < argv.length; index++) {
+    const arg = argv[index];
+    if (arg === "--unseal-holdout") unsealHoldout = true;
+    else if (arg === "--forward-from") {
+      const value = argv[++index];
+      if (!value || value.startsWith("--")) throw new Error("--forward-from needs an ISO-8601 time");
+      forwardFrom = value;
+    } else if (arg.startsWith("--")) throw new Error(usage);
+    else positional.push(arg);
+  }
+  if (positional.length !== 2) throw new Error(usage);
+  if (unsealHoldout && forwardFrom) throw new Error("A forward run never unseals the HOLDOUT split");
+  return { input: positional[0], output: positional[1], unsealHoldout, ...(forwardFrom ? { forwardFrom } : {}) };
+}
+
 export const RULES_FROZEN_AT = "2026-11-24T00:00:00+00:00";
 export const FORWARD_MIN_MATCHES = 30;
 const LAG_MS = 24 * 3600 * 1000;

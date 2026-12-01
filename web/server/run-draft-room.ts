@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createDraftRoomServer } from "./draft-room-http";
 import { createFileRoomPersistence } from "./draft-room-persistence";
 import { reloadFeed } from "./draft-room-feed";
@@ -17,7 +17,7 @@ if (!checked.config) {
 }
 for (const warning of checked.warnings) console.warn(`WARN ${warning.code}: ${warning.message}`);
 // Loopback by default; a different bind address is an explicit deployment decision.
-const { port, host, allowedOrigins, trustedProxies, feedPath, reloadSeconds, stateFile, forbiddenRoots } = checked.config;
+const { port, host, allowedOrigins, trustedProxies, feedPath, reloadSeconds, stateFile, forbiddenRoots, pidFile } = checked.config;
 const report = checked.config.report as RadarReport;
 // Opt-in only. The state file holds live room credentials: keep it server-only (never public/dist/static).
 // It can be combined with feed reloads: state v2 keeps every live room's own report, and on restart the feed
@@ -25,7 +25,11 @@ const report = checked.config.report as RadarReport;
 const persistence = stateFile === undefined ? undefined : createFileRoomPersistence(stateFile, { forbiddenRoots });
 const app = createDraftRoomServer({ report, allowedOrigins, persistence, trustedProxies });
 // The state path, feed path and credentials are intentionally never logged.
-app.server.listen(port, host, () => { console.log(`Draft room prototype listening on ${host}:${port} (${app.store.storage})`); });
+app.server.listen(port, host, () => {
+  // The PID file names exactly this process, so a manager (or the room e2e) stops only this server.
+  if (pidFile) writeFileSync(pidFile, `${process.pid}\n`);
+  console.log(`Draft room prototype listening on ${host}:${port} (${app.store.storage})`);
+});
 const reload = reloadSeconds === null ? undefined : setInterval(() => {
   const before = app.store.feed;
   // A valid report whose state write failed (disk error or over the size budget) is reported as storage, not
@@ -39,5 +43,9 @@ const reload = reloadSeconds === null ? undefined : setInterval(() => {
   else if (result !== "UNCHANGED") console.warn(`Feed reload kept the last valid report (${storage ? "STORAGE_UNAVAILABLE" : result})`);
 }, reloadSeconds * 1000);
 reload?.unref();
-const close = () => { if (reload) clearInterval(reload); app.closeStreams(); app.server.close(); };
+const close = () => {
+  if (reload) clearInterval(reload);
+  if (pidFile) { try { if (readFileSync(pidFile, "utf8").trim() === String(process.pid)) rmSync(pidFile); } catch { /* already gone */ } }
+  app.closeStreams(); app.server.close();
+};
 process.once("SIGINT", close); process.once("SIGTERM", close);

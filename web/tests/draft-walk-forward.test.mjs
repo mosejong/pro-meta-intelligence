@@ -253,3 +253,19 @@ test("forward window: only first sets from the rule freeze are scored, in a sepa
   assert.equal(plain.splits.HOLDOUT.status, "SEALED");
   assert.equal(plain.forward_window, undefined);
 });
+
+test("CLI arguments: default, unseal and forward runs keep both paths; bad combinations are refused", async () => {
+  const { parseWalkForwardArgs: parse } = await import("./draft-walk-forward-lib.mjs");
+  assert.deepEqual(parse(["in.json", "out.json"]), { input: "in.json", output: "out.json", unsealHoldout: false });
+  assert.deepEqual(parse(["in.json", "out.json", "--unseal-holdout"]), { input: "in.json", output: "out.json", unsealHoldout: true });
+  assert.deepEqual(parse(["--unseal-holdout", "in.json", "out.json"]), { input: "in.json", output: "out.json", unsealHoldout: true });
+  assert.deepEqual(parse(["in.json", "out.json", "--forward-from", "2026-11-24T00:00:00+00:00"]),
+    { input: "in.json", output: "out.json", unsealHoldout: false, forwardFrom: "2026-11-24T00:00:00+00:00" });
+  assert.deepEqual(parse(["--forward-from", "2026-11-24T00:00:00+00:00", "in.json", "out.json"]).input, "in.json");
+  assert.throws(() => parse(["in.json"]), /Usage/);
+  assert.throws(() => parse(["in.json", "out.json", "extra"]), /Usage/);
+  assert.throws(() => parse(["in.json", "out.json", "--forward-from"]), /needs an ISO-8601/);
+  assert.throws(() => parse(["in.json", "out.json", "--forward-from", "--unseal-holdout"]), /needs an ISO-8601/);
+  assert.throws(() => parse(["in.json", "out.json", "--unseal-holdout", "--forward-from", "2026-11-24T00:00:00+00:00"]), /never unseals/);
+  assert.throws(() => parse(["in.json", "out.json", "--typo"]), /Usage/);
+});

@@ -50,6 +50,21 @@ test("a public bind refuses development or insecure origins and reports every pr
   assert.deepEqual(codes(read({ DRAFT_ROOM_FEED: "missing.json" }).errors), ["FEED_UNREADABLE"]);
 });
 
+test("READY means the store accepts the feed: a look-alike report is FEED_INVALID", async () => {
+  const fake = join(dir, "fake.json");
+  await writeFile(fake, JSON.stringify({ patch_id: "16.20", cutoff: "2026-12-01T00:00:00Z", opponent_prep: {} }));
+  assert.deepEqual(codes(read({ DRAFT_ROOM_FEED: "fake.json" }).errors), ["FEED_INVALID"]);
+  const noPrep = join(dir, "no-prep.json");
+  await writeFile(noPrep, JSON.stringify({ ...report, opponent_prep: undefined }));
+  assert.deepEqual(codes(read({ DRAFT_ROOM_FEED: "no-prep.json" }).errors), ["FEED_INVALID"]);
+  await writeFile(join(dir, "broken.json"), "{");
+  assert.deepEqual(codes(read({ DRAFT_ROOM_FEED: "broken.json" }).errors), ["FEED_INVALID"]);
+  // Whatever the check accepts, the real server accepts.
+  const ok = read({});
+  assert.deepEqual(ok.errors, []);
+  assert.doesNotThrow(() => http.createDraftRoomServer({ report: ok.config.report, allowedOrigins: ok.config.allowedOrigins }));
+});
+
 test("a correct public configuration is ready, with warnings for memory-only storage and no proxy", () => {
   const ok = read({ DRAFT_ROOM_HOST: "0.0.0.0", PORT: "10000", DRAFT_ROOM_ALLOWED_ORIGINS: "https://mosejong.github.io" });
   assert.deepEqual(ok.errors, []);
@@ -63,6 +78,8 @@ test("the state file must live in an existing, writable, server-only folder; pat
   assert.deepEqual(codes(read({ DRAFT_ROOM_STATE_FILE: "public/rooms.json" }).errors), ["STATE_PUBLIC_PATH"]);
   assert.deepEqual(codes(read({ DRAFT_ROOM_STATE_FILE: "dist/rooms.json" }).errors), ["STATE_DIR_MISSING", "STATE_PUBLIC_PATH"]);
   assert.deepEqual(codes(read({ DRAFT_ROOM_STATE_FILE: "nowhere/rooms.json" }).errors), ["STATE_DIR_MISSING"]);
+  assert.deepEqual(codes(read({ DRAFT_ROOM_PID_FILE: "nowhere/server.pid" }).errors), ["PID_DIR_MISSING"]);
+  assert.equal(read({ DRAFT_ROOM_PID_FILE: "state/server.pid" }).config.pidFile, join(dir, "state/server.pid"));
   const secret = "state/very-secret-name.json";
   const lines = cfg.describeRoomConfig(read({ DRAFT_ROOM_STATE_FILE: secret, DRAFT_ROOM_FEED: "public/feed/current.json" })).join("\n");
   assert.match(lines, /storage: file \(path hidden\)/);

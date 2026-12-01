@@ -12,6 +12,7 @@
 | `DRAFT_ROOM_TRUSTED_PROXIES` | 호스팅 프록시의 정확한 IP | 없으면 경고(프록시 뒤면 생성 제한이 한 묶음) |
 | `DRAFT_ROOM_STATE_FILE` | 서버 전용 폴더의 파일 | 없으면 경고(재시작 시 방 사라짐, U3 메모리). 공개·배포 폴더 안이면 거부 |
 | `DRAFT_ROOM_FEED`, `DRAFT_ROOM_FEED_RELOAD_SECONDS` | 자료 파일, 60초 이상 | 기존과 같음 |
+| `DRAFT_ROOM_PID_FILE` | (선택) 서버 전용 폴더의 파일 | 실행 중 서버가 자기 PID를 기록, 정상 종료 시 삭제. 프로세스 관리·재시작 때 이 PID만 종료 |
 
 ## 2. 시작 전 검사
 
@@ -29,9 +30,11 @@ npm run start:room          # 같은 검사를 통과해야 시작. 실패하면
 npm run room:smoke -- https://<방 서버 주소> --origin https://mosejong.github.io [--json out.json]
 ```
 
+자료 파일은 서버 자체와 같은 기준(`isRadarReport` + 팀 근거)으로 검사하므로 READY면 실제로 시작된다.
+
 검사: `/health`(protocol 1·저장 방식) · 사이트 출처 CORS 사전 요청 · 외부 출처 거부 · 없는 방 JSON 404 · 주소 쿼리 비밀값 거부. 방을 만들거나 참여하지 않아 생성 제한을 쓰지 않는다. 0=HEALTHY, 1=UNHEALTHY, 2=사용법 오류.
 
-**감시**: 저장소 변수 `DRAFT_ROOM_ENDPOINT`가 설정되면 `production-watchdog.yml`(6시간마다)이 같은 점검을 돌리고 실패 시 기존 운영 장애 이슈(`ops:publication-watchdog`)를 열거나 갱신한다. 변수가 없으면 "not configured"로 건너뛴다. 같은 실패가 반복되면 기존 이슈만 갱신하고 알림을 다시 보내지 않는다.
+**감시**: 저장소 변수 `DRAFT_ROOM_ENDPOINT`가 설정되면 `production-watchdog.yml`(6시간마다)이 같은 점검을 돌리고 실패 시 기존 운영 장애 이슈(`ops:publication-watchdog`)를 열거나 갱신한다. 변수가 없으면 "not configured"로 건너뛴다. 공개 자료 상태와 방 실패 항목이 **둘 다** 직전 이슈와 같을 때만 반복으로 보고 알림을 다시 보내지 않는다(자료 장애가 이어지는 중에 방이 새로 실패하면 다시 알림).
 
 ## 4. 장애·재시작 복구
 

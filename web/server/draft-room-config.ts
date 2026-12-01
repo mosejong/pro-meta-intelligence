@@ -2,6 +2,7 @@ import { accessSync, constants, readFileSync, statSync } from "node:fs";
 import { isIP } from "node:net";
 import { dirname, resolve, sep } from "node:path";
 import { feedReloadSeconds } from "./draft-room-feed";
+import { isRadarReport } from "../app/radar-types";
 
 /**
  * Operator configuration of the room server, read once from the environment and checked before anything listens
@@ -17,13 +18,15 @@ const SERVER_ONLY_FOLDERS = ["public", "static-site", ".site-public", "dist", "d
 
 export type RoomConfigCode =
   | "PORT_INVALID" | "ORIGINS_REQUIRED" | "ORIGIN_INVALID" | "ORIGIN_NOT_HTTPS" | "ORIGIN_LOOPBACK" | "PROXY_INVALID"
-  | "RELOAD_INVALID" | "FEED_UNREADABLE" | "FEED_INVALID" | "STATE_DIR_MISSING" | "STATE_DIR_NOT_WRITABLE" | "STATE_PUBLIC_PATH"
+  | "PID_DIR_MISSING" | "RELOAD_INVALID" | "FEED_UNREADABLE" | "FEED_INVALID" | "STATE_DIR_MISSING" | "STATE_DIR_NOT_WRITABLE" | "STATE_PUBLIC_PATH"
   // warnings
   | "STATE_EPHEMERAL" | "PAGES_ORIGIN_MISSING" | "PROXY_NONE";
 export type RoomConfigFinding = { code: RoomConfigCode; message: string };
 export type RoomConfig = {
   port: number; host: string; public: boolean; allowedOrigins: string[]; trustedProxies: string[];
   feedPath: string; report: unknown; reloadSeconds: number | null; stateFile: string | undefined; forbiddenRoots: string[];
+  /** Optional: where the running server writes its own process ID (for process managers and tests). */
+  pidFile: string | undefined;
 };
 export type RoomConfigResult = { config: RoomConfig | null; errors: RoomConfigFinding[]; warnings: RoomConfigFinding[] };
 
@@ -66,8 +69,8 @@ export function readRoomConfig(env: Record<string, string | undefined>, cwd = pr
   let report: unknown = null;
   try {
     report = JSON.parse(readFileSync(feedPath, "utf8"));
-    const value = report as { patch_id?: unknown; cutoff?: unknown; opponent_prep?: unknown } | null;
-    if (!value || typeof value.patch_id !== "string" || typeof value.cutoff !== "string" || !value.opponent_prep) { error("FEED_INVALID", "자료 파일이 분석 보고서 형식이 아닙니다."); report = null; }
+    // Exactly the store's own prerequisite (DraftRoomStore refuses anything else), so READY means it can start.
+    if (!isRadarReport(report) || !report.opponent_prep) { error("FEED_INVALID", "자료 파일이 분석 보고서 형식이 아닙니다."); report = null; }
   } catch (cause) {
     error(cause instanceof SyntaxError ? "FEED_INVALID" : "FEED_UNREADABLE", "자료 파일을 읽지 못했습니다.");
   }
@@ -85,7 +88,10 @@ export function readRoomConfig(env: Record<string, string | undefined>, cwd = pr
     else { try { accessSync(dir, constants.W_OK); } catch { error("STATE_DIR_NOT_WRITABLE", "상태 파일 폴더에 쓸 수 없습니다."); } }
   }
 
-  const config = errors.length ? null : { port, host, public: isPublic, allowedOrigins, trustedProxies, feedPath, report, reloadSeconds, stateFile, forbiddenRoots };
+  const pidFile = env.DRAFT_ROOM_PID_FILE ? resolve(cwd, env.DRAFT_ROOM_PID_FILE) : undefined;
+  if (pidFile) { let ok = false; try { ok = statSync(dirname(pidFile)).isDirectory(); } catch { /* missing */ } if (!ok) error("PID_DIR_MISSING", "PID 파일 폴더가 없습니다."); }
+
+  const config = errors.length ? null : { port, host, public: isPublic, allowedOrigins, trustedProxies, feedPath, report, reloadSeconds, stateFile, forbiddenRoots, pidFile };
   return { config, errors, warnings };
 }
 

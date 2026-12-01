@@ -158,14 +158,17 @@ jobs:
             '' \
             'This incident is updated in place and will be closed automatically after recovery.' \
             > "$body_file"
+          # The room line is always written so a later run can tell whether the room state changed.
+          if [[ "$ROOM_OUTCOME" == "success" ]]; then
+            room_failed="none"
+          elif [[ -f "$output_dir/room-smoke.json" ]]; then
+            room_failed=$(jq -r '.failed_checks | join(", ")' "$output_dir/room-smoke.json")
+          else
+            room_failed="ROOM_CHECK_NOT_RUN"
+          fi
+          printf '%s\n' '' "- Friend room failed checks: $room_failed" >> "$body_file"
           if [[ "$ROOM_OUTCOME" != "success" ]]; then
-            if [[ -f "$output_dir/room-smoke.json" ]]; then
-              room_failed=$(jq -r '.failed_checks | join(", ")' "$output_dir/room-smoke.json")
-            else
-              room_failed="ROOM_CHECK_NOT_RUN"
-            fi
-            printf '%s\n' '' "- Friend room failed checks: $room_failed" \
-              '- Friend room next action: follow docs/FRIEND_ROOM_OPERATIONS_RUNBOOK_2026-12-01.md (recovery)' >> "$body_file"
+            echo '- Friend room next action: follow docs/FRIEND_ROOM_OPERATIONS_RUNBOOK_2026-12-01.md (recovery)' >> "$body_file"
           fi
           if [[ -f "$output_dir/diagnostics.md" ]]; then
             cat "$output_dir/diagnostics.md" >> "$body_file"
@@ -180,14 +183,11 @@ jobs:
             previous_body="$RUNNER_TEMP/previous-publication-incident.md"
             gh issue view "$issue_number" --repo "$GITHUB_REPOSITORY" \
               --json body --jq '.body' > "$previous_body"
-            repeated=false
-            if [[ "$HEALTH_OUTCOME" == "success" && "$ROOM_OUTCOME" != "success" ]]; then
-              # Room-only incident: the same failed room checks as the open incident are a repeat.
-              if grep -qxF -- "- Friend room failed checks: $room_failed" "$previous_body"; then repeated=true; fi
-            elif [[ -f "$output_dir/health.json" ]]; then
-              repeated=$(python -m pro_meta_intelligence.operations.notifications watchdog \
-                "$output_dir/health.json" "$previous_body")
-            fi
+            # A repeat needs BOTH the feed assessment and the room failed checks unchanged.
+            feed_args=()
+            if [[ -f "$output_dir/health.json" ]]; then feed_args=(--feed "$output_dir/health.json"); fi
+            repeated=$(python -m pro_meta_intelligence.operations.notifications watchdog-combined \
+              "${feed_args[@]}" --room-failed "$room_failed" "$previous_body")
             gh issue edit "$issue_number" --repo "$GITHUB_REPOSITORY" --body-file "$body_file"
             # Only acknowledge a duplicate after the incident was successfully updated.
             echo "repeated=$repeated" >> "$GITHUB_OUTPUT"

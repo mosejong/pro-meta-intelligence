@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { spawn, execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { enterDraftWorkspace } from "./studio-panels.mjs";
 import { enterDraftForReview } from "./enter-draft-review.mjs";
@@ -42,8 +43,10 @@ test("server restart with the state file: both players reconnect on their own an
     await pick(red); await expect(progress(blue)).toHaveAttribute("value", "2");
     await pick(blue); await expect(progress(red)).toHaveAttribute("value", "3");
 
-    // Stop the server process (graceful SIGTERM, as a host does on deploy/restart).
-    execFileSync("pkill", ["-TERM", "-f", "dist-room/server.mjs"]);
+    // Stop exactly the server this run started (its own PID file), gracefully, as a host does on deploy/restart.
+    const pid = Number(readFileSync(ROOM_SERVER_ENV.DRAFT_ROOM_PID_FILE, "utf8").trim());
+    expect(Number.isSafeInteger(pid) && pid > 0).toBe(true);
+    process.kill(pid, "SIGTERM");
     await expect.poll(health, { timeout: 15_000 }).toBeNull();
     for (const page of [blue, red]) await expect(room(page)).toContainText("연결을 다시 확인", { timeout: 15_000 });
     await expect(available(red)).toHaveCount(0);
@@ -53,6 +56,8 @@ test("server restart with the state file: both players reconnect on their own an
     // Detached: it outlives this worker and serves the later tests; the room config's global teardown stops it.
     spawn(process.execPath, ["dist-room/server.mjs"], { cwd: web, env: { ...process.env, ...ROOM_SERVER_ENV }, stdio: "ignore", detached: true }).unref();
     await expect.poll(async () => (await health())?.storage ?? null, { timeout: 15_000 }).toBe("file");
+    // The restarted server names itself; the global teardown stops that PID only.
+    await expect.poll(() => { try { return Number(readFileSync(ROOM_SERVER_ENV.DRAFT_ROOM_PID_FILE, "utf8").trim()); } catch { return 0; } }).not.toBe(pid);
 
     // No reload, no click: both clients recover their seats and the progress by themselves.
     for (const page of [blue, red]) {
