@@ -14,6 +14,7 @@ const origin = value("--origin");
 const output = value("--json");
 const loopback = (host) => host === "localhost" || host === "[::1]" || /^127\.\d+\.\d+\.\d+$/.test(host);
 
+// Usage errors stop before any request is made, so exiting at once leaves no network handles behind.
 function usage(message) { console.error(`room-smoke: ${message}\nUsage: node scripts/room-smoke.mjs ENDPOINT --origin ORIGIN [--json OUTPUT]`); process.exit(2); }
 let endpoint;
 try { endpoint = new URL(endpointText ?? ""); } catch { usage("ENDPOINT must be an absolute URL"); }
@@ -31,8 +32,10 @@ async function call(path, init = {}) {
   const timer = setTimeout(() => controller.abort(), 10_000);
   try {
     const response = await fetch(base + path, { ...init, signal: controller.signal, redirect: "manual", cache: "no-store" });
+    // Always consume or cancel the body so no socket is left mid-read when the script ends.
     let body = null;
     if (response.headers.get("content-type")?.includes("application/json")) { try { body = await response.json(); } catch { body = null; } }
+    else { try { await response.body?.cancel(); } catch { /* already closed */ } }
     return { status: response.status, headers: response.headers, body };
   } finally { clearTimeout(timer); }
 }
@@ -76,4 +79,6 @@ const summary = { schema: "room-smoke-v1", endpoint_host: endpoint.host, origin,
 if (output) await writeFile(output, JSON.stringify(summary, null, 2) + "\n");
 for (const item of checks) console.log(`${item.ok ? "PASS" : "FAIL"} ${item.id} ${JSON.stringify(item.observed)}`);
 console.log(`RESULT: ${summary.status}`);
-process.exit(ok ? 0 : 1);
+// Set the code and let Node exit on its own once fetch sockets close: an immediate process.exit() while the
+// HTTP client is still closing handles aborted with a libuv assertion on Windows (observed in review).
+process.exitCode = ok ? 0 : 1;
