@@ -42,9 +42,9 @@ def is_repeated_combined_incident(feed: dict | None, room_failed: str, previous_
     """Suppress only when BOTH the feed assessment and the friend-room failed checks are unchanged.
 
     `feed` is the publication health report (None when it could not be produced: never suppressed).
-    `room_failed` is "none" for a healthy or unconfigured room server, otherwise its failed check IDs
-    joined by ", " (or a single state such as ROOM_CHECK_NOT_RUN). An older incident body without a
-    room line counts as "none".
+    `room_failed` is "none" for a healthy or unconfigured room server, otherwise its failed
+    check IDs joined by ", " (or a single state such as ROOM_CHECK_NOT_RUN). An older
+    incident body without a room line counts as "none".
     """
 
     lines = previous_body.splitlines()
@@ -110,7 +110,9 @@ def main() -> None:
     watchdog.add_argument("previous_body")
     combined = commands.add_parser("watchdog-combined")
     combined.add_argument("previous_body")
-    combined.add_argument("--feed", help="publication health report (omit when it was not produced)")
+    combined.add_argument(
+        "--feed", help="publication health report (omit when it was not produced)"
+    )
     combined.add_argument("--room-failed", required=True)
     collector = commands.add_parser("collector")
     collector.add_argument("sync")
