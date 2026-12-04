@@ -1,5 +1,17 @@
 # Pro Meta Intelligence — 개발일지
 
+## 2026-12-04 · LM2 원천 정책 재검토 만료 사전 경고
+
+- 문제: 원천 정책 재검토(`policy_reviewed_at + review_interval_days`)가 2026-12-03T14:05Z에 만료됐는데 미리 알 길이 없어서, 일정 갱신이 exit 5(POLICY_BLOCKED)로 끝나고 OE 수집은 네트워크 요청도 없이 실패했다.
+- 변경:
+  - `sources/registry.py`: `SourceRegistration.policy_review_expires_at` 속성 추가. `is_review_current`가 이 속성을 쓰게 바꿨고 판정 경계(`at <= 만료 시각`)는 그대로다.
+  - `publishing/health.py`: `policy_review_warnings(registry, now, warning_days=7)` 추가. ENABLED 원천만 대상으로, 만료가 7일 안이면 `POLICY_REVIEW_EXPIRING`, 이미 지났으면 `POLICY_REVIEW_EXPIRED`(`collection_blocked=true`)를 남긴다. 항목마다 `expires_at`·`days_remaining`·`action=HUMAN_POLICY_REVIEW_REQUIRED`가 들어간다. `assess_oe_feed_health`·`assess_publication_watchdog`에 선택 인수 `source_registry`를 추가했고, 보고서에 `policy_review_warnings` 목록이 생긴다(레지스트리를 주지 않으면 빈 목록).
+  - `cli.py`: `check-oe-feed-health`·`check-publication-watchdog`에 `--registry` 옵션을 추가했다. 옵션을 주지 않으면 기본 레지스트리를 읽는다.
+- 그대로 둔 것: 경고는 `checks`·`failed_checks`·`status`·`next_action`·종료 코드에 영향을 주지 않는다. `PolicyGate`의 만료 차단(POLICY_REVIEW_EXPIRED → POLICY_BLOCKED)도 바꾸지 않았다.
+- 테스트: `tests/test_policy_review_warnings.py` 6건(7일 경계, 만료 경계가 PolicyGate와 일치하는지, 만료 후에도 차단이 유지되는지, 입력 검증, health 상태 불변, CLI 출력).
+- 검증: 테스트·ruff 미실행(AIWS 실행 예정).
+- 커밋 SHA: 미생성(AIWS 커밋 시 확정).
+
 ## 2026-12-04 · LM1 선택 의존성 없는 로컬 환경 테스트 건너뛰기
 
 - 문제: 선택 묶음 `hosted-ops`(`zstandard`·`cryptography`) 미설치 로컬에서 실제 암호화 보관 pack/restore를 부르는 10건이 실패(918 통과·10 실패).

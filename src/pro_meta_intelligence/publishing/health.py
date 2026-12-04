@@ -3,11 +3,59 @@
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from pro_meta_intelligence.creator import CreatorBriefBuilder
+from pro_meta_intelligence.sources.registry import SourceRegistry, SourceStatus
 from pro_meta_intelligence.temporal import parse_datetime
+
+POLICY_REVIEW_WARNING_DAYS = 7
+
+
+def policy_review_warnings(
+    registry: SourceRegistry | None,
+    now: datetime,
+    *,
+    warning_days: float = POLICY_REVIEW_WARNING_DAYS,
+) -> list[dict[str, Any]]:
+    """Warn before an ENABLED source's policy review lapses.
+
+    Warnings never change health status and never relax the PolicyGate: once the review interval
+    has passed, collection is still refused (POLICY_REVIEW_EXPIRED / POLICY_BLOCKED). The warning
+    only gives an operator lead time to re-review the source policy by hand.
+    """
+
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("now must be timezone-aware")
+    if warning_days <= 0:
+        raise ValueError("warning_days must be positive")
+    if registry is None:
+        return []
+    window = timedelta(days=warning_days)
+    warnings: list[dict[str, Any]] = []
+    for registration in registry.registrations():
+        if registration.status is not SourceStatus.ENABLED:
+            continue
+        expires_at = registration.policy_review_expires_at
+        remaining = expires_at - now
+        if remaining > window:
+            continue
+        expired = not registration.is_review_current(now)
+        warnings.append(
+            {
+                "id": "POLICY_REVIEW_EXPIRED" if expired else "POLICY_REVIEW_EXPIRING",
+                "severity": "WARNING",
+                "source_id": registration.source_id,
+                "policy_reviewed_at": registration.policy_reviewed_at.isoformat(),
+                "review_interval_days": registration.review_interval_days,
+                "expires_at": expires_at.isoformat(),
+                "days_remaining": round(remaining.total_seconds() / 86400, 3),
+                "collection_blocked": expired,
+                "action": "HUMAN_POLICY_REVIEW_REQUIRED",
+            }
+        )
+    return warnings
 
 
 def assess_oe_feed_health(
@@ -19,6 +67,7 @@ def assess_oe_feed_health(
     checked_at: datetime | None = None,
     maximum_job_age_hours: float = 30,
     maximum_source_age_hours: float = 50,
+    source_registry: SourceRegistry | None = None,
 ) -> dict[str, Any]:
     """Return a public-safe, scheduler-friendly health report.
 
@@ -66,6 +115,7 @@ def assess_oe_feed_health(
         "phase": "BENCHMARK_READY" if benchmark_ready else "COLLECTING_HISTORY",
         "checks": checks,
         "failed_checks": failed,
+        "policy_review_warnings": policy_review_warnings(source_registry, now),
         "next_action": _next_action(failed, history_status, latest_job, now),
         "summary": {
             "last_job_status": latest_job.get("status") if isinstance(latest_job, dict) else None,
@@ -98,6 +148,7 @@ def assess_publication_watchdog(
     checked_at: datetime | None = None,
     maximum_radar_age_hours: float = 50,
     maximum_schedule_age_hours: float = 30,
+    source_registry: SourceRegistry | None = None,
 ) -> dict[str, Any]:
     """Assess only public artifacts so a hosted runner can detect a stalled publisher.
 
@@ -162,6 +213,7 @@ def assess_publication_watchdog(
         "phase": "BENCHMARK_READY" if benchmark_ready else "COLLECTING_HISTORY",
         "checks": checks,
         "failed_checks": failed,
+        "policy_review_warnings": policy_review_warnings(source_registry, now),
         "next_action": _public_watchdog_next_action(failed, collection_status, now),
         "summary": {
             "patch_id": current_feed.get("patch_id") if isinstance(current_feed, dict) else None,

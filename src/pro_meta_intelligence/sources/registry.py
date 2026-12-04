@@ -65,9 +65,13 @@ class SourceRegistration:
             if parsed.scheme != "https" or not parsed.netloc:
                 raise ValueError(f"registry URLs must use HTTPS: {url}")
 
+    @property
+    def policy_review_expires_at(self) -> datetime:
+        return self.policy_reviewed_at + timedelta(days=self.review_interval_days)
+
     def is_review_current(self, at: datetime) -> bool:
         require_aware(at, "at")
-        return at <= self.policy_reviewed_at + timedelta(days=self.review_interval_days)
+        return at <= self.policy_review_expires_at
 
     def to_dict(self, at: datetime) -> dict[str, object]:
         return {

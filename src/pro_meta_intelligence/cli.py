@@ -403,6 +403,9 @@ def build_parser() -> argparse.ArgumentParser:
     oe_health.add_argument("--maximum-source-age-hours", type=float, default=50)
     oe_health.add_argument("--now", help="explicit health-check time for deterministic operations")
     oe_health.add_argument("--output", type=Path, help="optional JSON health report path")
+    oe_health.add_argument(
+        "--registry", type=Path, help="optional source registry JSON for policy-review warnings"
+    )
 
     private_pack = subparsers.add_parser(
         "pack-private-oe-archive",
@@ -435,6 +438,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--now", help="explicit health-check time for deterministic operations"
     )
     public_watchdog.add_argument("--output", type=Path, help="optional JSON watchdog report path")
+    public_watchdog.add_argument(
+        "--registry", type=Path, help="optional source registry JSON for policy-review warnings"
+    )
 
     radar = subparsers.add_parser(
         "build-radar", help="build an explainable patch-level Meta Radar from a local OE CSV"
@@ -1458,6 +1464,7 @@ def _check_oe_feed_health(args: argparse.Namespace) -> int:
         checked_at=parse_datetime(args.now) if args.now else datetime.now(UTC),
         maximum_job_age_hours=args.maximum_job_age_hours,
         maximum_source_age_hours=args.maximum_source_age_hours,
+        source_registry=_load_registry(args.registry),
     )
     _emit(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n", args.output)
     return 0 if report["healthy"] else 2
@@ -1475,6 +1482,7 @@ def _check_publication_watchdog(args: argparse.Namespace) -> int:
         checked_at=parse_datetime(args.now) if args.now else datetime.now(UTC),
         maximum_radar_age_hours=args.maximum_radar_age_hours,
         maximum_schedule_age_hours=args.maximum_schedule_age_hours,
+        source_registry=_load_registry(args.registry),
     )
     _emit(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n", args.output)
     return 0 if report["healthy"] else 2
