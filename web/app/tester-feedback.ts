@@ -230,3 +230,10 @@ export function feedbackFormUrl(raw: unknown = (import.meta as { env?: Record<st
     return url.href;
   } catch { return null; }
 }
+
+/** How to send the copied/saved text: the form when one is set, otherwise back to whoever shared the service. */
+export function feedbackSendHint(formUrl: string | null): string {
+  return formUrl
+    ? "의견을 복사한 뒤 '의견 양식 열기'에서 붙여 넣어 보내주세요. 이름·연락처는 적지 않아도 돼요."
+    : "복사하거나 저장한 뒤, 이 서비스를 알려준 사람에게 카카오톡·메신저로 보내주세요.";
+}

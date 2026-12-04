@@ -1,5 +1,27 @@
 # Pro Meta Intelligence — 개발일지
 
+## 2026-12-04 · LM4 출시 점검 항목 자동 확인
+
+- 목적: 출시 페이지(홈 = 모의 밴픽 작업실)에서 다음 네 가지가 실제로 보이는지 `web/tests/rendered-html.test.mjs`로 자동 확인한다. ① 친구 방 진입은 '준비 중'으로 숨겨져 있다. ② Riot 고지문과 출처 안내가 있다. ③ 의견 양식 링크가 없으면 대신 보낼 방법을 안내한다. ④ 오래된 자료는 '갱신 지연'으로 표시된다.
+- 새 테스트 `launch checklist: ...` 1건:
+  - Worker로 렌더한 홈 `/`: `draft-room` 패널은 닫혀 있다. '실시간 대전 준비 중 · 지금은 아래 링크 보내기 이용'만 보이고, 방 만들기·참가·관전·재참여 버튼은 없다(빌드에 방 서버 주소가 없을 때).
+  - 홈 하단 `studio-preview-footer`: Data Dragon 출처 문장과 Riot 비제휴 고지 전문이 한 문단에 글자 그대로 있는지 비교한다(중간 문구가 빠지면 실패). '의견 보내기' 버튼도 확인한다.
+  - 의견 안내: `feedbackSendHint(feedbackFormUrl(""))`와 `feedbackSendHint(null)`이 '이 서비스를 알려준 사람에게 카카오톡·메신저로' 안내를 낸다. 입력을 명시값으로 정해서 테스트 환경에 `VITE_FEEDBACK_FORM_URL`이 있어도 결과가 바뀌지 않는다. 링크가 있으면 양식 안내가 나온다.
+    - 표시 검사: 열린 양식이 쓰는 표시 부품 `TesterFeedbackFormLink`·`TesterFeedbackSendHint`를 SSR로 그린다. 링크가 없으면 결과 HTML이 메신저 안내 문단 하나뿐이고 양식 링크가 없다. 링크가 있으면 새 창 링크와 양식 안내가 나온다.
+    - 연결 검사(보조): 양식 본체는 대화상자를 연 뒤에만 그려져 SSR되지 않는다. 그래서 `{open && <form ...>}` 안에서 두 부품이 빌드 링크(`FEEDBACK_FORM_URL = feedbackFormUrl()`)로 쓰이는지 소스로 확인한다. 열린 화면 전체의 표시는 이 테스트 범위 밖이다. e2e `tester-feedback.spec.mjs`에도 이 안내 단언은 없다(미측정).
+  - SSR `DraftLab`: 피드가 `STALE · REVIEW ONLY`이면 머리말에 '공개 경기 기준 M/D · 갱신 지연'이 나오고, `LIVE PUBLISHED FEED`이면 나오지 않는다.
+- 이미 있는 단언은 다시 만들지 않았다: `DataTrustBar` 신선도 경계(이 파일), 라벨 문구(`feed-display-label.test.mjs`), 양식 링크 검증(`tester-feedback.test.mjs`), 방 서버 주소 검증(`draft-room-launch-prep.test.mjs`), `/team`의 Riot 고지(이 파일).
+- 앱 변경(최소):
+  - `web/app/draft-lab.tsx`: 작업실 하단 Riot 고지 앞에 '챔피언 이름·이미지는 Riot Games Data Dragon을 통해 제공됩니다.'를 붙였다. 다른 화면(`product-home`·`radar-dashboard`)에는 이미 있었고 출시 첫 화면에만 빠져 있었다.
+  - `web/app/tester-feedback.ts`: 문구 선택을 `feedbackSendHint(formUrl)` 함수로 뺐다. 문구는 그대로다.
+  - `web/app/tester-feedback-panel.tsx`: 양식 링크와 전송 안내를 `TesterFeedbackFormLink`·`TesterFeedbackSendHint` 부품으로 분리해 양식에서 그대로 쓴다. 표시 결과는 이전과 같다.
+- 교차 검수 반영 1: Riot 고지 검사를 `[^<]*` 부분 일치에서 전문 비교로 바꿨다. 미설정 입력을 `undefined`(환경변수 기본값을 읽음)에서 `""`·`null`로 고정했다. 패널 연결 단언을 추가했다.
+- 교차 검수 반영 2: 소스 정규식만으로 하던 안내 표시 검사를 표시 부품의 SSR 검사로 바꿨다. 소스 검사는 보조로만 남겼다. 로그 위치는 이 파일의 기존 최신순(맨 위)을 따른다. 운영자가 ROADMAP 운영 규칙의 뜻이 '덮어쓰기 금지'라고 확인했고 문구도 고쳤다.
+- 검증:
+  - pytest 941 통과·10 건너뜀(AIWS, 웹과 무관).
+  - `npm --prefix web test`(운영자 실행, 2026-12-04 오후, 빌드 포함): tests 801, pass 801, fail 0, skipped 0. 전체 소요 약 83초(node 보고 duration 74.1초).
+- 커밋 SHA: 미생성(AIWS 커밋 시 확정).
+
 ## 2026-12-04 · LM3 예약 실행 누락 구분 표시
 
 - 문제: 예약(OE 3시간·일정 8시간·감시 6시간)보다 실제 실행이 훨씬 적었다(12-02~12-04 OE 2회, 감시 하루 1회). 그런데 감시 보고서에는 이것을 원천 장애·정책 차단과 구분해서 보여 주는 항목이 없었다.

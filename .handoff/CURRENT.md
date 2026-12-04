@@ -1,17 +1,18 @@
 # 현재 인계 상태
 
 - 갱신: 2026-12-04 · 브랜치 `dev/launch`
-- 방금 끝낸 작업: LM3 — 예약 실행 누락 구분 표시(감시 보고서에만 표시, health 상태·종료 코드는 그대로).
-  - `src/pro_meta_intelligence/publishing/health.py`: `assess_scheduled_run()`. `assess_publication_watchdog` 보고서에 `scheduled_run` 항목을 추가했다(원천·정책 사유는 `collection_reason_code`로 분리). 마지막 공개 시도 기준으로 6시간 이하는 `ON_SCHEDULE`, 6~18시간은 `UNCONFIRMED`(공개 생략 구간이라 판정 불가), 18시간 초과는 `SCHEDULE_GAP_SUSPECTED`/`SCHEDULED_RUN_OR_PUBLICATION_MISSING`(조치: 예약 실행과 공개 실행을 모두 점검). 예약 미실행과 배포 실패를 구분할 수 없어서 누락 확정이나 누락 횟수는 내지 않는다. `unpublished_scheduled_slots`는 미공개 예약 칸 수이며 실제 누락 횟수가 아니다.
-  - 18시간은 `ops/oe_publication_change.py`의 12시간 heartbeat에 주기 2회분(6시간)을 더한 값이다. heartbeat 값이 바뀌면 `OE_PUBLICATION_HEARTBEAT_HOURS`도 함께 바꿔야 한다(테스트가 불일치를 잡는다).
-  - `.github/workflows/production-watchdog.yml`: 실행 요약에 `OE scheduled run` 한 줄
-  - `tests/test_scheduled_run_gap.py` 신규(17건, 수집은 되지만 배포가 실패하는 경우 포함)
-  - 기록: `docs/DEVELOPMENT_LOG.md` 2026-12-04 LM3 항목
-- 교차 검수(Codex) 반영:
-  - 1차: 공개 생략 정책 때문에 6시간 기준이 오판하던 문제를 3구간 판정으로 고쳤다.
-  - 2차: 18시간 초과를 '누락 확정'에서 '예약·공개 경로 간격 의심'으로 낮췄다.
-- 검증(AIWS): 1차 수정 후 pytest 940 통과·10 건너뜀. 2차 수정 후 pytest·ruff는 미실행이라 AIWS 실행이 필요하다.
-- 참고: 일정(8시간)·감시(6시간) 누락은 공개 산출물에 마지막 시도 시각이 없어서 아직 판정하지 못한다.
+- 방금 끝낸 작업: LM4 — 출시 점검 항목 자동 확인(`web/tests/rendered-html.test.mjs`의 `launch checklist: ...` 1건).
+  - 확인하는 것: 홈 `/`의 친구 방은 '실시간 대전 준비 중'만 보이고 진입 버튼이 없다(빌드에 `VITE_DRAFT_ROOM_ENDPOINT`가 없을 때). 작업실 하단에 Data Dragon 출처와 Riot 비제휴 고지, '의견 보내기'가 있다. 양식 링크가 없으면 메신저로 보내라는 안내가 나온다. 오래된 피드는 머리말에 '· 갱신 지연'으로 표시된다.
+  - 주의: 출시 빌드에 방 서버 주소를 넣으면 이 테스트의 친구 방 단언이 실패한다. 의도된 동작이다. 방을 공개할 때 테스트도 함께 바꿔야 한다.
+  - 앱 변경: `draft-lab.tsx` 하단에 Data Dragon 출처 문장 추가(다른 화면과 같게). `tester-feedback.ts`에 `feedbackSendHint()`를 빼냈다(문구 동일, `tester-feedback-panel.tsx`가 사용).
+  - 기록: `docs/DEVELOPMENT_LOG.md` 2026-12-04 LM4 항목
+  - 교차 검수 1차 반영: Riot 고지는 전문을 글자 그대로 비교한다. 의견 링크 미설정 입력은 `""`·`null`로 고정했다.
+  - 교차 검수 2차 반영: `tester-feedback-panel.tsx`의 양식 링크·전송 안내를 `TesterFeedbackFormLink`·`TesterFeedbackSendHint`로 분리했다. 링크 유무별 HTML은 SSR로 검사하고, 양식이 두 부품을 쓰는지는 소스로 보조 확인한다. 개발일지 위치는 기존 최신순(맨 위)을 유지했다.
+- 검증:
+  - pytest 941 통과·10 건너뜀(AIWS).
+  - `npm --prefix web test`(운영자 실행, 2026-12-04 오후, 빌드 포함): tests 801, pass 801, fail 0, skipped 0. 약 83초(node duration 74.1초).
+- 개발일지 위치: 기존 최신순(맨 위)이 맞다고 운영자가 확인했다. ROADMAP 운영 규칙 문구도 운영자가 수정했다.
+- 참고(LM3부터 이어짐): 일정(8시간)·감시(6시간) 예약 누락은 공개 산출물에 마지막 시도 시각이 없어서 아직 판정하지 못한다.
 - 참고(LM2부터 이어짐): 기본 레지스트리의 ENABLED 원천 3개는 2026-12-03T14:05Z에 만료됐다. `POLICY_REVIEW_EXPIRED` 경고는 LM6 전까지 정상이다.
 - 커밋 SHA: 미생성(AIWS 커밋 시 확정).
-- 다음: ROADMAP 자동 작업 목록의 LM4 이후(AIWS 선택).
+- 다음: ROADMAP 자동 작업 목록의 LM5 이후(AIWS 선택).

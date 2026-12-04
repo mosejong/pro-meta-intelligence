@@ -142,6 +142,69 @@ function bottomNavigation(html) {
   return { html: nav, menu };
 }
 
+// Launch checklist (LM4). Freshness rules (DataTrustBar), label wording (feed-display-label.test.mjs) and
+// form-link parsing (tester-feedback.test.mjs) are covered elsewhere; this checks what the launched page shows.
+test("launch checklist: room entry stays 'preparing', Riot notice and source, feedback fallback, stale label", async () => {
+  const html = await (await render()).text();
+  const text = html.replaceAll("<!-- -->", "");
+  // Without a room server the friend room offers no way in, only the "preparing" notice.
+  const room = html.match(/<details lang="ko" class="draft-room"[^>]*>[\s\S]*?<\/details>/)?.[0];
+  assert.ok(room, "friend room panel is rendered");
+  assert.doesNotMatch(room.slice(0, room.indexOf(">") + 1), /\sopen/);
+  assert.match(room, /실시간 대전 준비 중 · 지금은 아래 링크 보내기 이용/);
+  assert.doesNotMatch(room, /<button|방 만들기|레드로 참가|관전하기|다시 참여/);
+  // The studio footer carries the image source, the Riot notice and the feedback entry.
+  const footer = text.match(/<footer class="studio-preview-footer"[\s\S]*?<\/footer>/)?.[0];
+  assert.ok(footer, "studio footer is rendered");
+  // The full notice, word for word (Riot's required wording), right after the source line.
+  const riotNotice = "챔피언 이름·이미지는 Riot Games Data Dragon을 통해 제공됩니다. Pro Meta Intelligence isn&#x27;t endorsed by Riot Games"
+    + " and doesn&#x27;t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties."
+    + " Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.";
+  assert.ok(footer.includes(`<p>${riotNotice}</p>`), "full Riot notice with the source line");
+  assert.match(footer, /class="tester-feedback-open"[^>]*>의견 보내기<\/button>/);
+
+  const vite = await createServer({ root: fileURLToPath(templateRoot), configFile: false, publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  try {
+    // No form link set: the send hint points back to whoever shared the service instead of a missing form.
+    // Inputs are explicit ("" / null) so a VITE_FEEDBACK_FORM_URL in the test environment cannot change the case.
+    const { feedbackFormUrl, feedbackSendHint } = await vite.ssrLoadModule("/app/tester-feedback.ts");
+    const unsetHint = "복사하거나 저장한 뒤, 이 서비스를 알려준 사람에게 카카오톡·메신저로 보내주세요.";
+    assert.equal(feedbackFormUrl(""), null);
+    assert.equal(feedbackSendHint(feedbackFormUrl("")), unsetHint);
+    assert.equal(feedbackSendHint(null), unsetHint);
+    assert.match(feedbackSendHint("https://forms.example/x"), /'의견 양식 열기'/);
+    // Server-render the display parts the open form uses: no link → no form anchor, only the messenger hint.
+    const { TesterFeedbackFormLink, TesterFeedbackSendHint } = await vite.ssrLoadModule("/app/tester-feedback-panel.tsx");
+    const sendArea = (formUrl) => renderToStaticMarkup(createElement("div", null,
+      createElement(TesterFeedbackFormLink, { formUrl }), createElement(TesterFeedbackSendHint, { formUrl })));
+    assert.equal(sendArea(feedbackFormUrl("")), `<div><p class="tester-feedback-send-hint">${unsetHint}</p></div>`);
+    const linked = sendArea(feedbackFormUrl("https://forms.example/x"));
+    assert.match(linked, /<a href="https:\/\/forms\.example\/x" target="_blank" rel="noopener noreferrer">의견 양식 열기<\/a>/);
+    assert.match(linked, /<p class="tester-feedback-send-hint">[^<]*&#x27;의견 양식 열기&#x27;[^<]*<\/p>/);
+    // Complement, not a substitute: the form (mounted only after opening, so not in SSR) uses these parts
+    // with the build's link, and the link comes from feedbackFormUrl().
+    const panelSource = await readFile(new URL("app/tester-feedback-panel.tsx", templateRoot), "utf8");
+    const formSource = panelSource.slice(panelSource.indexOf("{open && <form"), panelSource.indexOf("</form>}"));
+    assert.match(panelSource, /const FEEDBACK_FORM_URL = feedbackFormUrl\(\);/);
+    assert.match(formSource, /<TesterFeedbackFormLink formUrl=\{FEEDBACK_FORM_URL\} \/>/);
+    assert.match(formSource, /<TesterFeedbackSendHint formUrl=\{FEEDBACK_FORM_URL\} \/>/);
+    // A stale publication says so next to its date in the studio header; a live one does not.
+    const { LocaleProvider } = await vite.ssrLoadModule("/app/locale.tsx");
+    const { DraftLab } = await vite.ssrLoadModule("/app/draft-lab.tsx");
+    const { ChampionNameProvider } = await vite.ssrLoadModule("/app/champion-names.tsx");
+    const { sampleReport } = await vite.ssrLoadModule("/app/sample-report.ts");
+    const header = (feedLabel) => {
+      const markup = renderToStaticMarkup(createElement(LocaleProvider, {}, createElement(ChampionNameProvider, null,
+        createElement(DraftLab, { currentSpace: "DRAFT", report: sampleReport, feedLabel })))).replaceAll("<!-- -->", "");
+      return markup.slice(0, markup.indexOf("</header>"));
+    };
+    assert.match(header("STALE · REVIEW ONLY"), /<span>공개 경기 (?:기준 \d{1,2}\/\d{1,2}|기록) · 갱신 지연<\/span><b>PATCH /);
+    assert.doesNotMatch(header("LIVE PUBLISHED FEED"), /갱신 지연/);
+  } finally {
+    await vite.close();
+  }
+});
+
 test("server-renders the team analyst surface", async () => {
   const response = await render("/team");
   const styles = await readFile(new URL("app/globals.css", templateRoot), "utf8");

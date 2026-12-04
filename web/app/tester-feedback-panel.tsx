@@ -3,7 +3,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "re
 import {
   BROWSER_OPTIONS, DEVICE_OPTIONS, EMPTY_TESTER_FEEDBACK, FIRST_MINUTE_OPTIONS, MISREAD_OPTIONS, RETURN_OPTIONS,
   SAVE_SHARE_OPTIONS, STUCK_OPTIONS, TESTER_FEEDBACK_STORAGE_KEY, TESTER_FEEDBACK_TEXT_MAX, buildTesterFeedbackText,
-  contextLines, feedbackFormUrl, hasTesterFeedback, normalizeTesterFeedback, parseTesterFeedbackDraft, serializeTesterFeedbackDraft,
+  contextLines, feedbackFormUrl, feedbackSendHint, hasTesterFeedback, normalizeTesterFeedback, parseTesterFeedbackDraft, serializeTesterFeedbackDraft,
   type StuckCode, type TesterFeedbackAnswers, type TesterFeedbackContext,
 } from "./tester-feedback";
 import { requestTextDownload, type TextDownloadResult } from "./text-download";
@@ -45,6 +45,16 @@ function FreeText({ id, label, hint, value, onChange }: { id: string; label: str
     <textarea id={id} rows={3} maxLength={TESTER_FEEDBACK_TEXT_MAX} value={value} aria-describedby={hint ? `${id}-hint` : undefined}
       onChange={event => onChange(event.target.value)} />
   </div>;
+}
+
+/** The form link, shown only when the build has a valid one. */
+export function TesterFeedbackFormLink({ formUrl }: { formUrl: string | null }) {
+  return formUrl ? <a href={formUrl} target="_blank" rel="noopener noreferrer">의견 양식 열기</a> : null;
+}
+
+/** How to send the text: through the form when set, otherwise to whoever shared the service. */
+export function TesterFeedbackSendHint({ formUrl }: { formUrl: string | null }) {
+  return <p className="tester-feedback-send-hint">{feedbackSendHint(formUrl)}</p>;
 }
 
 /**
@@ -178,11 +188,9 @@ export function TesterFeedbackPanel({ context: appContext, prompt }: { context: 
         <div className="tester-feedback-actions">
           <button type="button" onClick={copyText} disabled={!result.ok || shownCopy?.status === "copying"}>의견 복사</button>
           <button type="button" onClick={saveText} disabled={!result.ok}>의견 파일로 저장</button>
-          {FEEDBACK_FORM_URL && <a href={FEEDBACK_FORM_URL} target="_blank" rel="noopener noreferrer">의견 양식 열기</a>}
+          <TesterFeedbackFormLink formUrl={FEEDBACK_FORM_URL} />
         </div>
-        <p className="tester-feedback-send-hint">{FEEDBACK_FORM_URL
-          ? "의견을 복사한 뒤 '의견 양식 열기'에서 붙여 넣어 보내주세요. 이름·연락처는 적지 않아도 돼요."
-          : "복사하거나 저장한 뒤, 이 서비스를 알려준 사람에게 카카오톡·메신저로 보내주세요."}</p>
+        <TesterFeedbackSendHint formUrl={FEEDBACK_FORM_URL} />
         {!result.ok && <p className="tester-feedback-empty">한 가지 이상 답하면 복사·저장할 수 있어요.</p>}
         {result.ok && result.masked > 0 && <p role="note">연락처처럼 보이는 내용 {result.masked}곳을 글에서 지웠어요.</p>}
         <p role="status">{shownCopy?.status === "copying" ? "복사하는 중…" : shownCopy?.status === "copied" ? "의견을 클립보드에 복사했어요."
