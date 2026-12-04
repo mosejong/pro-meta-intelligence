@@ -303,3 +303,27 @@ Submit only when the repository can answer:
 3. Where does the system fail?
 4. Why is each AI component necessary?
 5. How is private team data protected?
+
+## 자동 개발 작업 목록
+
+2026-12-04 재활성화(사용자 지시: 롤 매니저 = 사업 우선순위 1, 실서비스 출시 목표, 기존 구현 최대 재사용).
+전수 분석: Business-HQ `projects/lol-manager/ANALYSIS_2026-12-04.md`. 첫 출시 범위는 기존 결정 D1~D9(혼자 연습, GitHub Pages, 서버·추가 지출 0원) 그대로다.
+
+운영 규칙
+- 작업 브랜치 `dev/launch`(`pmi-launch` 클론). 로컬 커밋만 한다. 이 저장소는 외부에서 보이므로 Push·PR 갱신·main 반영·사이트 반영은 매번 사용자 승인 대상이다. 원본 폴더 `pro-meta-intelligence`는 수정하지 않는다.
+- 새 의존성을 추가하지 않는다. 원천 수집 정책(24시간 요청 제한, 정책 만료 시 수집 차단)을 완화하지 않는다.
+- 자동 검수 테스트는 `.venv/Scripts/python.exe -m pytest -q`. 웹(`web/`)을 바꾼 작업은 `npm --prefix web test`도 통과해야 하고, 그 결과를 기록한다.
+- 기록은 `docs/DEVELOPMENT_LOG.md` 아래에 추가한다(덮어쓰기 금지). 측정하지 않은 값은 '미측정'으로 쓴다.
+
+- [ ] LM1 선택 의존성이 없는 로컬 환경의 테스트 정리: `zstandard`(선택 묶음 `hosted-ops`)가 없으면 `test_private_archive`(8)·`test_hosted_history_review`(1)·`test_private_snapshot_manifest`(1)가 ModuleNotFoundError로 실패한다(2026-12-04 실측 918 통과·10 실패). 해당 테스트만 `pytest.importorskip("zstandard")` 등으로 건너뛰게 하고, CI는 `.[dev,hosted-ops]`로 그대로 실행됨을 확인한다. 제품 코드는 바꾸지 않는다.
+- [ ] LM2 원천 정책 재검토 만료 사전 경고: `config/source_registry.json`의 `policy_reviewed_at + review_interval_days`가 7일 안에 끝나면 운영 감시(`health.py` 검사 묶음)가 경고 항목과 만료 예정일을 남기게 한다. 만료 뒤 수집 차단(POLICY_BLOCKED)은 그대로 둔다. 실제 사례: 2026-12-03 만료로 일정 갱신 exit 5, OE 수집이 네트워크 요청 없이 실패. 테스트 포함. (의존: LM1)
+- [ ] LM3 예약 실행 누락 구분 표시: 예약(OE 3시간·일정 8시간·감시 6시간)보다 실제 실행이 크게 적다(12-02~12-04 OE 2회, 감시 하루 1회). 운영 감시가 `collection-status.json`의 마지막 시도 시각으로 '예약 누락'을 원천 장애·정책 차단과 다른 사유 코드로 구분해 보여 주게 한다. 원천 요청 제한은 그대로. 테스트 포함. (의존: LM2)
+- [ ] LM4 출시 점검 항목 자동 확인: 친구 방 진입이 '준비 중'으로 숨겨짐, Riot 고지문·출처 안내, 의견 링크 미설정 시 안내 문구, 자료 '오래됨' 정직 표시를 기존 `web/tests/rendered-html.test.mjs` 방식으로 확인한다. 이미 있는 단언은 재사용하고 중복하지 않는다. `npm --prefix web test` 통과.
+- [ ] LM5 출시 전 전체 회귀 1회 기록: pytest 전체와 `npm --prefix web test` 결과(통과·실패·건너뜀 수, 소요 시간)를 DEVELOPMENT_LOG에 실측값으로 남긴다. 실패는 원인만 분류하고 고치지 않는다. (의존: LM1, LM4)
+- [ ] LM6 원천 정책 30일 재검토 갱신 (승인 필요: 사람이 원천 이용약관·정책을 직접 확인한 뒤 `policy_reviewed_at` 갱신 — 자동 갱신 금지)
+- [ ] LM7 의견 폼 연결 (승인 필요: 사용자 Google Forms 생성·저장소 변수 `FEEDBACK_FORM_URL` 설정)
+- [ ] LM8 사람·실기기 수용검사 (승인 필요: 사용자 — 참가자 1~2명, 실제 휴대폰 1대 이상, `KOREAN_FIRST_USER_ACCEPTANCE_2026-12-01.md` 절차)
+- [ ] LM9 PR #179 친구 방 PID 경로 충돌 마무리 (승인 필요: 외부에 보이는 PR 갱신. 출시 비차단)
+- [ ] LM10 첫 출시 반영 (승인 필요: `dev/launch` Push·main 반영·Pages 반영) (의존: LM5, LM6, LM7, LM8)
+
+출시 후 후보(지금은 자동 실행하지 않음): 백업 커밋 `1834e5e7`(포지션 확인 재사용) 대조, 공유 링크 e2e 간헐 시간 초과(#164) 재현, 친구 방 P2·P4(서버 지출 U1~U4 결정 후), 12/2 전진 평가.
