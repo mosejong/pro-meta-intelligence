@@ -60,6 +60,7 @@ jobs:
             echo "- Status: $(jq -r '.status' "$output_dir/health.json")" >> "$GITHUB_STEP_SUMMARY"
             echo "- Failed checks: $(jq -r '.failed_checks | if length == 0 then "none" else join(", ") end' "$output_dir/health.json")" >> "$GITHUB_STEP_SUMMARY"
             echo "- Next action: $(jq -r '.next_action' "$output_dir/health.json")" >> "$GITHUB_STEP_SUMMARY"
+            echo "- OE scheduled run: $(jq -r '.scheduled_run | "\(.status // "unknown") (\(.reason_code // "unknown"), last attempt \(.hours_since_last_attempt // "unknown")h ago, collection reason \(.collection_reason_code // "unknown"))"' "$output_dir/health.json")" >> "$GITHUB_STEP_SUMMARY"
             jq -r '
               (.checks[] | select(.id == "RADAR_PUBLICATION_FRESHNESS")) as $radar |
               (.checks[] | select(.id == "COLLECTION_STATUS_VALID")) as $collection |

@@ -11,6 +11,120 @@ from pro_meta_intelligence.sources.registry import SourceRegistry, SourceStatus
 from pro_meta_intelligence.temporal import parse_datetime
 
 POLICY_REVIEW_WARNING_DAYS = 7
+# The hosted OE publication cron fires every 3 hours; two intervals absorb hosted cron delay.
+OE_SCHEDULE_INTERVAL_HOURS = 3
+SCHEDULE_GRACE_INTERVALS = 2
+# Must match ops/oe_publication_change.py HEARTBEAT_INTERVAL: a run whose collection status only
+# refreshed timestamps is not republished until 12 hours after the last published status, so the
+# public last attempt can lag the real last run by up to this long.
+OE_PUBLICATION_HEARTBEAT_HOURS = 12
+
+
+def assess_scheduled_run(
+    collection_status: dict[str, Any] | None,
+    now: datetime,
+    *,
+    expected_interval_hours: float = OE_SCHEDULE_INTERVAL_HOURS,
+    grace_intervals: float = SCHEDULE_GRACE_INTERVALS,
+    publication_heartbeat_hours: float = OE_PUBLICATION_HEARTBEAT_HOURS,
+) -> dict[str, Any]:
+    """Tell a suspected scheduled-run gap apart from a source outage or a policy block.
+
+    Uses only the last attempt timestamp in the public collection status. A run that started on
+    time but met a provider error or a policy interval still counts as on schedule: its own
+    ``reason_code`` explains that outcome.
+
+    The public status is not republished for timestamp-only changes until the heartbeat is due,
+    so a stale public attempt does not prove a missed run by itself:
+
+    - age <= grace (6h): ``ON_SCHEDULE``.
+    - grace < age <= heartbeat + grace (18h): ``UNCONFIRMED`` /
+      ``RUN_NOT_VISIBLE_IN_PUBLIC_STATUS``; runs may have happened with publication skipped,
+      so nothing is asserted.
+    - age > heartbeat + grace: ``SCHEDULE_GAP_SUSPECTED`` /
+      ``SCHEDULED_RUN_OR_PUBLICATION_MISSING``. A run after the heartbeat came due should have
+      republished the status, so either scheduled runs did not start or their build, commit, or
+      deploy step failed. The public status alone cannot tell which, so the action asks to inspect
+      both the scheduler and the publication runs; no missed-run count is asserted, only the
+      number of scheduled slots since the heartbeat that left no published status.
+
+    This report never changes health status, never triggers a collection, and never relaxes
+    source request limits.
+    """
+
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("now must be timezone-aware")
+    if expected_interval_hours <= 0 or grace_intervals < 1 or publication_heartbeat_hours < 0:
+        raise ValueError("invalid scheduled-run interval")
+    grace_hours = expected_interval_hours * grace_intervals
+    threshold_hours = publication_heartbeat_hours + grace_hours
+    attempt = (
+        collection_status.get("last_attempt") if isinstance(collection_status, dict) else None
+    )
+    collection_reason = (
+        collection_status.get("reason_code") if isinstance(collection_status, dict) else None
+    )
+    last_attempt_at: datetime | None = None
+    if isinstance(attempt, dict):
+        for key in ("started_at", "finished_at"):
+            value = attempt.get(key)
+            if _is_timestamp(value):
+                last_attempt_at = parse_datetime(value)
+                break
+    age_hours = (
+        round((now - last_attempt_at).total_seconds() / 3600, 3)
+        if last_attempt_at is not None
+        else None
+    )
+    if age_hours is None or age_hours < 0:
+        status, reason_code, action = (
+            "UNKNOWN",
+            "LAST_ATTEMPT_UNKNOWN",
+            "RESTORE_COLLECTION_STATUS",
+        )
+        unpublished_slots = None
+    elif age_hours > threshold_hours:
+        status, reason_code, action = (
+            "SCHEDULE_GAP_SUSPECTED",
+            "SCHEDULED_RUN_OR_PUBLICATION_MISSING",
+            "INSPECT_SCHEDULER_AND_PUBLICATION_RUNS",
+        )
+        # Scheduled slots after the heartbeat came due that left no published status. These are
+        # not proven missed runs: collection may have run while build or deploy failed.
+        unpublished_slots = max(
+            1, int((age_hours - publication_heartbeat_hours) // expected_interval_hours)
+        )
+    elif age_hours > grace_hours:
+        status, reason_code, action = (
+            "UNCONFIRMED",
+            "RUN_NOT_VISIBLE_IN_PUBLIC_STATUS",
+            "KEEP_MONITORING",
+        )
+        unpublished_slots = None
+    else:
+        status, reason_code, action = "ON_SCHEDULE", "NONE", "NONE"
+        unpublished_slots = 0
+    return {
+        "id": "OE_SCHEDULED_RUN",
+        "severity": "WARNING",
+        "status": status,
+        "reason_code": reason_code,
+        "last_attempt_at": last_attempt_at.isoformat() if last_attempt_at else None,
+        "hours_since_last_attempt": age_hours,
+        "expected_interval_hours": expected_interval_hours,
+        "on_schedule_within_hours": grace_hours,
+        "publication_heartbeat_hours": publication_heartbeat_hours,
+        "gap_suspected_after_hours": threshold_hours,
+        "unpublished_scheduled_slots": unpublished_slots,
+        "collection_reason_code": collection_reason if isinstance(collection_reason, str) else None,
+        "action": action,
+        "boundary": (
+            "Scheduler cadence only; source outages and policy intervals are reported by the "
+            "collection reason_code and do not count as missed runs. Timestamp-only runs are "
+            "published only on heartbeat, and a failed build or deploy also leaves the public "
+            "status stale, so a gap never proves a missed run on its own."
+        ),
+    }
 
 
 def policy_review_warnings(
@@ -214,6 +328,7 @@ def assess_publication_watchdog(
         "checks": checks,
         "failed_checks": failed,
         "policy_review_warnings": policy_review_warnings(source_registry, now),
+        "scheduled_run": assess_scheduled_run(collection_status, now),
         "next_action": _public_watchdog_next_action(failed, collection_status, now),
         "summary": {
             "patch_id": current_feed.get("patch_id") if isinstance(current_feed, dict) else None,

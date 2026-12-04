@@ -1,5 +1,29 @@
 # Pro Meta Intelligence — 개발일지
 
+## 2026-12-04 · LM3 예약 실행 누락 구분 표시
+
+- 문제: 예약(OE 3시간·일정 8시간·감시 6시간)보다 실제 실행이 훨씬 적었다(12-02~12-04 OE 2회, 감시 하루 1회). 그런데 감시 보고서에는 이것을 원천 장애·정책 차단과 구분해서 보여 주는 항목이 없었다.
+- 변경:
+  - `publishing/health.py`: `assess_scheduled_run(collection_status, now, expected_interval_hours=3, grace_intervals=2, publication_heartbeat_hours=12)`를 추가했다. `collection-status.json`의 `last_attempt.started_at`(없으면 `finished_at`)부터 지금까지 걸린 시간으로 세 구간을 나눈다.
+    - 6시간 이하: `ON_SCHEDULE`.
+    - 6시간 초과~18시간 이하: `UNCONFIRMED`/`RUN_NOT_VISIBLE_IN_PUBLIC_STATUS`(`action=KEEP_MONITORING`). `ops/oe_publication_change.py`는 시각만 바뀐 실행을 12시간 heartbeat 전까지 공개하지 않기 때문에, 이 구간에서는 정상 실행과 누락을 구분할 수 없다.
+    - 18시간(heartbeat 12시간 + 주기 2회분) 초과: `SCHEDULE_GAP_SUSPECTED`/`SCHEDULED_RUN_OR_PUBLICATION_MISSING`(`action=INSPECT_SCHEDULER_AND_PUBLICATION_RUNS`). heartbeat가 도래한 뒤 실행이 있었다면 공개가 갱신됐어야 한다. 그래도 예약 실행이 아예 없었던 경우와 수집은 했지만 빌드·커밋·배포가 실패한 경우는 공개 상태만으로 구분할 수 없어서, 누락으로 확정하지 않고 '의심'으로 표시한다. `unpublished_scheduled_slots`는 heartbeat 이후 공개 상태를 남기지 못한 예약 칸 수(`(경과-12)//3`)이며, 실제 누락 횟수가 아니다.
+    - 시각이 없거나 미래면 `UNKNOWN`/`LAST_ATTEMPT_UNKNOWN`이다.
+    - 원천 장애·정책 간격 사유는 `collection_reason_code`에 따로 실어서 두 사유가 섞이지 않게 했다. `assess_publication_watchdog` 보고서에는 `scheduled_run` 항목이 생긴다.
+  - 교차 검수 반영 1: 처음 구현은 6시간을 넘으면 바로 누락으로 판정했다. 그래서 공개 생략 구간의 정상 실행도 누락으로 오판할 수 있었고, 위 3구간 판정으로 고쳤다.
+  - 교차 검수 반영 2: 18시간 초과를 '누락 확정'(`SCHEDULED_RUN_MISSED`·`minimum_missed_runs`)으로 보던 것을 '예약 실행 또는 공개 경로 확인 필요'로 낮췄다. 공개 결정 이후 빌드·배포가 실패하면 수집은 계속돼도 공개 상태가 오래된 채로 남기 때문이다. heartbeat 값(12시간)은 `OE_PUBLICATION_HEARTBEAT_HOURS`로 두고, 테스트로 `ops/oe_publication_change.HEARTBEAT_INTERVAL`과 같은지 고정했다.
+  - `.github/workflows/production-watchdog.yml`: 실행 요약에 `OE scheduled run` 한 줄(상태·사유 코드·마지막 시도 경과 시간·수집 사유 코드)을 추가했다.
+- 그대로 둔 것: 예약 누락은 `checks`·`failed_checks`·`status`·`next_action`·종료 코드·알림 정책에 영향을 주지 않는다. 수집을 일으키지 않고, 원천 요청 제한·PolicyGate도 바꾸지 않았다. 일정(8시간)·감시(6시간)의 누락은 이번 범위에 넣지 않았다. 공개 산출물에 그 둘의 '마지막 시도 시각'이 없어서다.
+- 테스트: `tests/test_scheduled_run_gap.py` 12개 함수, 매개변수화 포함 17건. 다음을 확인한다.
+  - heartbeat 상수 동기화, cron 지연 허용
+  - 실제 `should_publish`로 3시간 실행·공개 생략을 90시간 재현했을 때 간격 의심이 나오지 않는지(정상·원천 오류 반복·정책 간격 반복)
+  - 수집은 계속되고 공개 결정도 났지만 배포가 실패하는 경우를 누락 확정이 아닌 `SCHEDULE_GAP_SUSPECTED`(공개 경로 확인 포함)로 표시하는지
+  - 공개 생략 구간은 `UNCONFIRMED`, 18시간 경계, 24시간 간격 의심과 미공개 예약 칸 수
+  - 원천 장애·정책 차단과의 구분, 시각 없음·미래 시각, `finished_at` 대체, 입력 검증, health·next_action 불변
+- 검증(AIWS): 최초 구현 pytest 934 통과·10 건너뜀, 1차 수정 후 940 통과·10 건너뜀. 2차 수정 후 테스트·ruff는 미실행(AIWS 실행 예정).
+- 한계: 공개 상태만으로는 예약 누락을 확정할 수 없다. 6~18시간 구간은 공개 생략과 구분되지 않고, 18시간 이후는 배포 실패와 구분되지 않는다. 누락을 확정하려면 공개 경로와 별개인 실행 증거(예: 워크플로 실행 기록)가 필요하다.
+- 커밋 SHA: 미생성(AIWS 커밋 시 확정).
+
 ## 2026-12-04 · LM2 원천 정책 재검토 만료 사전 경고
 
 - 문제: 원천 정책 재검토(`policy_reviewed_at + review_interval_days`)가 2026-12-03T14:05Z에 만료됐는데 미리 알 길이 없어서, 일정 갱신이 exit 5(POLICY_BLOCKED)로 끝나고 OE 수집은 네트워크 요청도 없이 실패했다.
