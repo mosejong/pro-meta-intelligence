@@ -4,6 +4,8 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 from pro_meta_intelligence.cli import main
 from pro_meta_intelligence.ingestion.http import HttpTransportError
 from pro_meta_intelligence.ingestion.oe_download import OracleElixirPublishedDownloadAdapter
@@ -60,6 +62,9 @@ def test_empty_archive_never_authorizes_acquisition(tmp_path):
 
 
 def test_failed_historical_request_survives_restore_and_blocks_current_year(tmp_path, monkeypatch):
+    # Real pack/restore needs the optional `hosted-ops` extra; CI installs it.
+    pytest.importorskip("zstandard")
+    pytest.importorskip("cryptography")
     class FailingTransport:
         calls = 0
 

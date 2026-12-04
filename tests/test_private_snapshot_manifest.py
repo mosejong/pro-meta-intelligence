@@ -105,6 +105,9 @@ def test_outer_report_sentinels_never_leave_through_the_manifest(tmp_path, capsy
 
 
 def test_real_restore_report_round_trips_to_exactly_its_three_field_entries(tmp_path, monkeypatch):
+    # Real pack/restore needs the optional `hosted-ops` extra; CI installs it.
+    pytest.importorskip("zstandard")
+    pytest.importorskip("cryptography")
     source = tmp_path / "source"
     seed_archive(source)
     monkeypatch.setenv(

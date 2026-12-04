@@ -315,7 +315,7 @@ Submit only when the repository can answer:
 - 자동 검수 테스트는 `.venv/Scripts/python.exe -m pytest -q`. 웹(`web/`)을 바꾼 작업은 `npm --prefix web test`도 통과해야 하고, 그 결과를 기록한다.
 - 기록은 `docs/DEVELOPMENT_LOG.md` 아래에 추가한다(덮어쓰기 금지). 측정하지 않은 값은 '미측정'으로 쓴다.
 
-- [ ] LM1 선택 의존성이 없는 로컬 환경의 테스트 정리: `zstandard`(선택 묶음 `hosted-ops`)가 없으면 `test_private_archive`(8)·`test_hosted_history_review`(1)·`test_private_snapshot_manifest`(1)가 ModuleNotFoundError로 실패한다(2026-12-04 실측 918 통과·10 실패). 해당 테스트만 `pytest.importorskip("zstandard")` 등으로 건너뛰게 하고, CI는 `.[dev,hosted-ops]`로 그대로 실행됨을 확인한다. 제품 코드는 바꾸지 않는다.
+- [x] LM1 선택 의존성이 없는 로컬 환경의 테스트 정리: `zstandard`(선택 묶음 `hosted-ops`)가 없으면 `test_private_archive`(8)·`test_hosted_history_review`(1)·`test_private_snapshot_manifest`(1)가 ModuleNotFoundError로 실패한다(2026-12-04 실측 918 통과·10 실패). 해당 테스트만 `pytest.importorskip("zstandard")` 등으로 건너뛰게 하고, CI는 `.[dev,hosted-ops]`로 그대로 실행됨을 확인한다. 제품 코드는 바꾸지 않는다. (완료 2026-12-04, AIWS 자동 검수 통과)
 - [ ] LM2 원천 정책 재검토 만료 사전 경고: `config/source_registry.json`의 `policy_reviewed_at + review_interval_days`가 7일 안에 끝나면 운영 감시(`health.py` 검사 묶음)가 경고 항목과 만료 예정일을 남기게 한다. 만료 뒤 수집 차단(POLICY_BLOCKED)은 그대로 둔다. 실제 사례: 2026-12-03 만료로 일정 갱신 exit 5, OE 수집이 네트워크 요청 없이 실패. 테스트 포함. (의존: LM1)
 - [ ] LM3 예약 실행 누락 구분 표시: 예약(OE 3시간·일정 8시간·감시 6시간)보다 실제 실행이 크게 적다(12-02~12-04 OE 2회, 감시 하루 1회). 운영 감시가 `collection-status.json`의 마지막 시도 시각으로 '예약 누락'을 원천 장애·정책 차단과 다른 사유 코드로 구분해 보여 주게 한다. 원천 요청 제한은 그대로. 테스트 포함. (의존: LM2)
 - [ ] LM4 출시 점검 항목 자동 확인: 친구 방 진입이 '준비 중'으로 숨겨짐, Riot 고지문·출처 안내, 의견 링크 미설정 시 안내 문구, 자료 '오래됨' 정직 표시를 기존 `web/tests/rendered-html.test.mjs` 방식으로 확인한다. 이미 있는 단언은 재사용하고 중복하지 않는다. `npm --prefix web test` 통과.

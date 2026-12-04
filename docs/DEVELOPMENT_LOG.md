@@ -1,5 +1,15 @@
 # Pro Meta Intelligence — 개발일지
 
+## 2026-12-04 · LM1 선택 의존성 없는 로컬 환경 테스트 건너뛰기
+
+- 문제: 선택 묶음 `hosted-ops`(`zstandard`·`cryptography`) 미설치 로컬에서 실제 암호화 보관 pack/restore를 부르는 10건이 실패(918 통과·10 실패).
+- 변경(테스트만, 제품 코드 무변경): `tests/test_private_archive.py`에 `requires_hosted_ops` skipif 표식을 모듈 `pytestmark`로 적용(8건). `test_hosted_history_review`·`test_private_snapshot_manifest`의 실제 pack/restore 테스트 각 1건은 본문 첫 줄 `pytest.importorskip`.
+- 모듈 단위 `importorskip`을 쓰지 않은 이유: 다른 두 테스트 모듈이 `test_private_archive`의 도우미(`_archive`·`_key` 등)를 import하므로 모듈 skip이 그 모듈 전체를 함께 건너뛰게 함.
+- CI: `.github/workflows/ci.yml`은 무변경으로 `pip install -e ".[dev,hosted-ops]"` 후 `pytest`를 실행하므로 설정상 10건이 건너뛰지 않고 실행되어야 함. 변경 후 실제 CI 실행 결과는 미확인.
+- 검증(AIWS 실측, 선택 의존성 미설치 로컬): `.venv/Scripts/python.exe -m pytest -q` → 918 통과·10 건너뜀(32.81초). 출력에 `pytest_asyncio`의 설정 미지정 경고(`asyncio_default_fixture_loop_scope`)가 함께 나옴. 이번 변경과의 인과관계는 미확인.
+- 버전 0.10.0(무변경) · 담당 AI: Claude(구현), Codex(교차 검수) · 커밋 SHA: 미생성(AIWS 커밋 시 확정).
+- 미해결: `ruff check`·`ruff format --check` 결과 미확인, 변경 후 CI 실행 결과 미확인.
+
 ## 2026-12-01 · 한국어 개인 연습 출시 통합 수용검사
 
 - 기준: main `a854ede`(#177). 브랜치 `claude/solo-release-journey`. 로컬 격리 컨텍스트 자동 조작(PC·모바일 폭), 공개·실기기·사람 검사 아님.

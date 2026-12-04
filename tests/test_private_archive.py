@@ -1,4 +1,5 @@
 import base64
+import importlib.util
 import json
 import os
 import secrets
@@ -18,6 +19,15 @@ from pro_meta_intelligence.sources import RawSourceArtifact, SnapshotArchive, So
 
 SOURCE_ID = "oracles-elixir-match-data"
 KEY_ENV = "PMI_TEST_ARCHIVE_KEY"
+
+# Real pack/restore needs the optional `hosted-ops` extra (zstandard + cryptography).
+# CI installs `.[dev,hosted-ops]`, so these run there; bare local envs skip them.
+# A marker (not module-level importorskip) keeps helpers importable by other test modules.
+requires_hosted_ops = pytest.mark.skipif(
+    any(importlib.util.find_spec(name) is None for name in ("zstandard", "cryptography")),
+    reason='needs optional deps: pip install -e ".[hosted-ops]"',
+)
+pytestmark = requires_hosted_ops
 
 
 def _key() -> str:
