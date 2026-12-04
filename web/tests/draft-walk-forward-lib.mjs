@@ -27,6 +27,38 @@ export const PICK_CANDIDATE_POLICIES = Object.freeze({
 export const METHODS = Object.freeze(["PRODUCTION", ...Object.keys(CANDIDATE_POLICIES), ...Object.keys(PICK_CANDIDATE_POLICIES), "BASELINE_PATCH_PRESENCE", "BASELINE_TEAM_PRIORITY"]);
 const BASELINES = ["BASELINE_PATCH_PRESENCE", "BASELINE_TEAM_PRIORITY"];
 const SPLIT_ORDER = ["DEV", "VALIDATION", "HOLDOUT"];
+/**
+ * Forward window (docs/benchmarks/DRAFT_RULE_FORWARD_PROTOCOL_2026-12-01.md): the rules were frozen after the one
+ * HOLDOUT opening on 2026-11-23, so first sets observed from 2026-11-24 were never seen by any rule decision.
+ * With `forwardFrom` only those are replayed, into a separate FORWARD split; every earlier match is skipped
+ * (counted, never scored), so the already-used splits are not re-reported. Fewer than FORWARD_MIN_MATCHES
+ * eligible matches is reported as an insufficient sample, not a conclusion.
+ */
+/**
+ * CLI arguments of ops/draft-walk-forward.mjs: DATASET_JSON OUTPUT_JSON [--unseal-holdout | --forward-from ISO8601].
+ * Flags may appear anywhere; exactly two positional paths are required.
+ */
+export function parseWalkForwardArgs(argv) {
+  const usage = "Usage: node ops/draft-walk-forward.mjs DATASET_JSON OUTPUT_JSON [--unseal-holdout | --forward-from ISO8601]";
+  const positional = [];
+  let unsealHoldout = false, forwardFrom;
+  for (let index = 0; index < argv.length; index++) {
+    const arg = argv[index];
+    if (arg === "--unseal-holdout") unsealHoldout = true;
+    else if (arg === "--forward-from") {
+      const value = argv[++index];
+      if (!value || value.startsWith("--")) throw new Error("--forward-from needs an ISO-8601 time");
+      forwardFrom = value;
+    } else if (arg.startsWith("--")) throw new Error(usage);
+    else positional.push(arg);
+  }
+  if (positional.length !== 2) throw new Error(usage);
+  if (unsealHoldout && forwardFrom) throw new Error("A forward run never unseals the HOLDOUT split");
+  return { input: positional[0], output: positional[1], unsealHoldout, ...(forwardFrom ? { forwardFrom } : {}) };
+}
+
+export const RULES_FROZEN_AT = "2026-11-24T00:00:00+00:00";
+export const FORWARD_MIN_MATCHES = 30;
 const LAG_MS = 24 * 3600 * 1000;
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 
@@ -75,7 +107,7 @@ function metrics(tally) {
 /** Compact, aggregate-only view for logs: top-3/top-1 per method, by kind and league, and intervals. */
 export function briefOf(result) {
   const pick = (group) => group && Object.fromEntries(Object.entries(group).filter(([k]) => METHODS.includes(k)).map(([k, v]) => [k, `${(v.top3_rate * 100).toFixed(1)}/${(v.top1_rate * 100).toFixed(1)}`]));
-  return Object.fromEntries(Object.entries(result.splits).map(([name, split]) => [name, split.status !== "EVALUATED" ? { status: split.status, sealed_matches: split.sealed_matches } : {
+  return Object.fromEntries(Object.entries(result.splits).map(([name, split]) => [name, split.status !== "EVALUATED" ? { status: split.status, sealed_matches: split.sealed_matches, matches: split.matches } : {
     matches: split.matches, states: split.overall.PRODUCTION.states, "top3/top1 %": pick(split.overall),
     illegal_candidates: Object.fromEntries(METHODS.map((m) => [m, split.overall[m].illegal_candidates])),
     abstentions: Object.fromEntries(METHODS.map((m) => [m, split.overall[m].abstentions])),
@@ -172,6 +204,11 @@ function baselineCandidates(method, { presence, actingTeam, opposingTeam, kind, 
  */
 export function evaluateWalkForward(dataset, api, options = {}) {
   const splits = validateDataset(dataset);
+  const forwardMs = options.forwardFrom === undefined ? null : time(options.forwardFrom, "forwardFrom");
+  req(forwardMs === null || forwardMs >= Date.parse(RULES_FROZEN_AT), "The forward window cannot start before the rules were frozen");
+  req(forwardMs === null || options.unsealHoldout !== true, "A forward run never unseals the HOLDOUT split");
+  const order = forwardMs === null ? SPLIT_ORDER : ["FORWARD"];
+  let beforeWindow = 0;
   req(!dataset.fixture_only || options.allowFixture === true, "Fixture datasets are accepted only by unit tests");
   for (const field of ["suggestSoloDraftTurn", "explainSoloDraftTurn", "applyDraftSelection", "draftSequence", "isRadarReport", "championAssetId"]) {
     req(typeof api?.[field] === "function", `Production API missing: ${field}`);
@@ -192,7 +229,7 @@ export function evaluateWalkForward(dataset, api, options = {}) {
   const clustersBySplit = new Map();
   const teamTallies = new Map(); // `${split}|${team}` -> production tally
   const seen = new Set();
-  const counts = Object.fromEntries(SPLIT_ORDER.map((s) => [s, { matches: 0, sealed_matches: 0, excluded_unknown_champion: 0, excluded_duplicate_champion: 0 }]));
+  const counts = Object.fromEntries(order.map((s) => [s, { matches: 0, sealed_matches: 0, excluded_unknown_champion: 0, excluded_duplicate_champion: 0 }]));
   const leagueMatches = new Map();
   const ordered = [...dataset.matches].sort((a, b) => compare(String(a?.observed_at), String(b?.observed_at)) || compare(String(a?.match_id), String(b?.match_id)));
 
@@ -222,10 +259,13 @@ export function evaluateWalkForward(dataset, api, options = {}) {
     const blues = prep.teams.filter((t) => t.team_id === raw.blue_team_id);
     const reds = prep.teams.filter((t) => t.team_id === raw.red_team_id);
     req(blues.length === 1 && reds.length === 1 && raw.blue_team_id !== raw.red_team_id, "Missing or ambiguous prior team evidence");
-    if (raw.split === "HOLDOUT" && options.unsealHoldout !== true) { counts.HOLDOUT.sealed_matches++; continue; }
+    // In a forward run every match before the window is skipped; the rest is scored under FORWARD.
+    if (forwardMs !== null && observed < forwardMs) { beforeWindow++; continue; }
+    const split = forwardMs === null ? raw.split : "FORWARD";
+    if (split === "HOLDOUT" && options.unsealHoldout !== true) { counts.HOLDOUT.sealed_matches++; continue; }
     // A name the product cannot canonicalize cannot be replayed (applyDraftSelection rejects it): counted
     // exclusion before the order check, never substituted.
-    if (raw.selections.some((s) => !canonical(s?.champion_id))) { counts[raw.split].excluded_unknown_champion++; continue; }
+    if (raw.selections.some((s) => !canonical(s?.champion_id))) { counts[split].excluded_unknown_champion++; continue; }
     const sequence = api.draftSequence(raw.first_pick_side);
     let check = [];
     for (const [index, selection] of raw.selections.entries()) {
@@ -235,9 +275,9 @@ export function evaluateWalkForward(dataset, api, options = {}) {
       check = api.applyDraftSelection(check, selection.champion_id, [], raw.first_pick_side);
     }
     // The same champion twice in one provider draft is a source data defect: counted exclusion.
-    if (check.length !== 20) { counts[raw.split].excluded_duplicate_champion++; continue; }
-    counts[raw.split].matches++;
-    leagueMatches.set(`${raw.split}|${raw.league}`, (leagueMatches.get(`${raw.split}|${raw.league}`) ?? 0) + 1);
+    if (check.length !== 20) { counts[split].excluded_duplicate_champion++; continue; }
+    counts[split].matches++;
+    leagueMatches.set(`${split}|${raw.league}`, (leagueMatches.get(`${split}|${raw.league}`) ?? 0) + 1);
 
     const cluster = Object.fromEntries(METHODS.map((m) => [m, emptyTally()]));
     const blueTeam = blues[0], redTeam = reds[0];
@@ -277,7 +317,7 @@ export function evaluateWalkForward(dataset, api, options = {}) {
       }
       const target = canonical(actual.champion_id);
       const dims = [["ALL", "ALL"], ["KIND", actual.kind], ["PHASE", `${actual.kind}:${actual.phase}`], ["LEAGUE", raw.league]];
-      if (raw.split === "HOLDOUT" && !raw.inspected_window) dims.push(["HOLDOUT_CLEAN", "NOT_PREVIOUSLY_INSPECTED"]);
+      if (split === "HOLDOUT" && !raw.inspected_window) dims.push(["HOLDOUT_CLEAN", "NOT_PREVIOUSLY_INSPECTED"]);
       for (const method of METHODS) {
         const tally = emptyTally();
         tally.states = 1;
@@ -291,9 +331,9 @@ export function evaluateWalkForward(dataset, api, options = {}) {
           if (list.length < CANDIDATE_COUNT) tally.short = 1;
         }
         addTally(cluster[method], tally);
-        for (const [dimension, key] of dims) addTally(bucket(raw.split, dimension, key)[method], tally);
+        for (const [dimension, key] of dims) addTally(bucket(split, dimension, key)[method], tally);
       }
-      const teamKey = `${raw.split}|${actingSide === "BLUE" ? raw.blue_team_id : raw.red_team_id}`;
+      const teamKey = `${split}|${actingSide === "BLUE" ? raw.blue_team_id : raw.red_team_id}`;
       if (!teamTallies.has(teamKey)) teamTallies.set(teamKey, Object.fromEntries(METHODS.map((m) => [m, emptyTally()])));
       const teamTally = teamTallies.get(teamKey);
       for (const method of METHODS) {
@@ -304,13 +344,13 @@ export function evaluateWalkForward(dataset, api, options = {}) {
         addTally(teamTally[method], one);
       }
     }
-    if (!clustersBySplit.has(raw.split)) clustersBySplit.set(raw.split, []);
-    clustersBySplit.get(raw.split).push(cluster);
+    if (!clustersBySplit.has(split)) clustersBySplit.set(split, []);
+    clustersBySplit.get(split).push(cluster);
   }
   for (const [id, json] of fingerprints) req(JSON.stringify(snapshots.get(id).raw.report) === json, "Production API mutated a snapshot");
 
   const bySplit = {};
-  for (const split of SPLIT_ORDER) {
+  for (const split of order) {
     const clusters = clustersBySplit.get(split) ?? [];
     const read = (dimension, key) => groups.has(`${split}|${dimension}|${key}`)
       ? Object.fromEntries(METHODS.map((m) => [m, metrics(groups.get(`${split}|${dimension}|${key}`)[m])])) : null;
@@ -331,7 +371,8 @@ export function evaluateWalkForward(dataset, api, options = {}) {
     const teams = [...teamTallies.entries()].filter(([k, t]) => k.startsWith(`${split}|`) && t.PRODUCTION.states >= TEAM_MIN_STATES).map(([, t]) => t);
     const macro = teams.length ? Object.fromEntries(METHODS.map((m) => [m, round(teams.reduce((sum, t) => sum + t[m].top3 / t[m].states, 0) / teams.length)])) : null;
     bySplit[split] = {
-      status: split === "HOLDOUT" && options.unsealHoldout !== true ? "SEALED" : clusters.length ? "EVALUATED" : "NO_ELIGIBLE_MATCHES",
+      status: split === "HOLDOUT" && options.unsealHoldout !== true ? "SEALED" : !clusters.length ? "NO_ELIGIBLE_MATCHES"
+        : split === "FORWARD" && clusters.length < FORWARD_MIN_MATCHES ? "INSUFFICIENT_SAMPLE" : "EVALUATED",
       ...counts[split],
       overall: read("ALL", "ALL"),
       by_kind: Object.fromEntries(keysOf("KIND").map((k) => [k, read("KIND", k)])),
@@ -347,6 +388,9 @@ export function evaluateWalkForward(dataset, api, options = {}) {
     fixture_only: dataset.fixture_only, holdout_unsealed: options.unsealHoldout === true, candidate_count: CANDIDATE_COUNT, methods: METHODS,
     claims: CLAIMS, availability: dataset.availability, outcome_source: { content_hash: dataset.outcome_source.content_hash, retrieved_at: dataset.outcome_source.retrieved_at },
     preparer_audit: dataset.audit, splits: bySplit,
+    ...(forwardMs !== null ? { forward_window: { from: new Date(forwardMs).toISOString(), rules_frozen_at: RULES_FROZEN_AT,
+      min_matches_for_conclusion: FORWARD_MIN_MATCHES, skipped_before_window: beforeWindow,
+      last_observed_at: dataset.matches.reduce((last, m) => (typeof m?.observed_at === "string" && m.observed_at > last ? m.observed_at : last), "") || null } } : {}),
     boundary: "Concordance of the current solo practice-opponent rules with observed first-set professional actions under simulated " +
       "24h availability from one capture. Not live history, win prediction, utility or quality. States within a match are correlated; " +
       "intervals resample whole matches.",
