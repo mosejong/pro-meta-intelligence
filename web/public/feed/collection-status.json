@@ -7,10 +7,10 @@
   "boundary": "Collection availability only; excludes raw rows, local paths, provider URLs, and predictive-quality claims.",
   "last_attempt": {
     "exit_code": 1,
-    "finished_at": "2026-12-04T13:46:58.948660+00:00",
+    "finished_at": "2026-12-05T07:44:28.632819+00:00",
     "job_status": "FAILED",
     "network_request_performed": false,
-    "started_at": "2026-12-04T13:46:53.822806+00:00"
+    "started_at": "2026-12-05T07:44:24.432839+00:00"
   },
   "publication": {
     "head_accepted": false,
@@ -26,5 +26,5 @@
     "source_id": "oracles-elixir-match-data"
   },
   "state": "RUN_FAILED",
-  "updated_at": "2026-12-04T13:46:58.948660+00:00"
+  "updated_at": "2026-12-05T07:44:28.632819+00:00"
 }
