@@ -1055,3 +1055,12 @@ Codex관련41,동일Claude lint수정후영향12/타입/lint/빌드통과. PC/�
 - 변경: `docs/ROADMAP.md`에 '자동 개발 작업 목록' LM1~LM10 추가(AIWS 자동 개발 형식). 브랜치 `dev/launch`, 로컬 커밋만(Push 미실행).
 - 로컬 실측(설치 없음): pytest 918 통과·10 실패(전부 `zstandard` 미설치) 23초, `npm test` 800/800 82초.
 - 확인한 운영 장애: 원천 정책 재검토 12-03 만료로 일정 갱신 exit 5(`POLICY_REVIEW_EXPIRED`), OE 수집 12-04 실패(네트워크 요청 없음), 예약 실행 누락. 상세 분석은 운영 저장소(비공개)에 기록.
+
+## 2026-12-07 LM8 자동 검증 — PC·모바일 폭 e2e (운영 세션, 실제 실행)
+
+- 명령: `npm --prefix web run test:e2e` (Pages 빌드 + Playwright, desktop 1440×1000 / mobile-width 390×844, Chrome headless). 소요 5432초.
+- 결과: 382개 중 **369 통과, 1 건너뜀, 12 실패**(desktop·mobile 각 6개, 같은 테스트).
+- 실패 원인(로그 확인, 제품 화면 결함 아님으로 판단):
+  - `draft-room.spec.mjs` 5개 × 2: 실시간 방 서버 주소(`VITE_DRAFT_ROOM_ENDPOINT`)가 있어야 하는 테스트. 이 실행은 방 서버 없이 Pages 빌드만 띄워 '현재 밴픽으로 방 만들기' 버튼이 없어 시간 초과. 방 기능 검증은 `test:room:e2e`(별도 설정) 대상이며 LM9(친구 방, 보류)와 묶임.
+  - `roster-observation-context-core.spec.mjs` 1개 × 2: 화면 캡처 저장 경로를 `URL.pathname`으로 만들어 Windows에서 `C:\C:\...` 경로 오류(ENOENT). 테스트 보조 코드 문제, 제품 동작 단계(캡처 직전)까지는 진행.
+- 사람 확인이 남는 항목: 실기기 터치·글꼴·화면 회전·느린 회선 체감(LM13 체크리스트). 자동 검증으로 대체하지 않는다.
