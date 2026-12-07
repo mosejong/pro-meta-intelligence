@@ -1,14 +1,23 @@
 # 현재 인계 상태
 
 - 갱신: 2026-12-07 · 브랜치 `dev/launch`
-- 방금 한 작업: LM19 — 시뮬레이션 화면을 '밴픽 전략 검증 분석 도구 — 사용자 가정 기반 실험'으로 정리(`docs/DEVELOPMENT_LOG.md` LM19 항목). 모델 계산 변경 없음.
+- 방금 한 작업: LM20a — 밴픽 → 가정값 기본 제안 규칙 모듈과 단위 테스트(`docs/DEVELOPMENT_LOG.md` LM20a 항목). 화면·모델·재현 파일은 변경 없음.
+  - 새 `web/app/draft-assumption-suggestion.ts`: `suggestAssumptions(report, snapshot, nameOf?)`(규칙 `draft-assumption-rules-v1`, 규칙 5개, 0.1 단위, 상한 있음, 이유 문장). 표시 상수 `SUGGESTION_COEFFICIENT_NOTE`·`VERIFIED_PREDICTION_NOTE`, 보조 함수 `suggestionDraft`·`matchesSuggestion`·`suggestionValuesText`·`signedValue`.
+  - 챔피언 분류(근접·돌진) 자료가 저장소에 없어, 팀 우선 픽·선수 관측 챔피언·밴픽·역할 배정만 쓴다.
+  - 교차 검수 1회차 반영:
+    - 기존 `buildDraftComparisonSnapshot`으로 밴픽·역할 배정을 다시 검증한다. `simulationInputKey`는 검증 함수가 아니다.
+    - 자료 식별자를 report 사본으로 계산한다. `evidenceIdentityOf`가 객체마다 캐시하므로 제자리 수정을 잡기 위해서다.
+    - 두 팀 기록이 없으면 거절한다.
+  - 새 `web/tests/draft-assumption-suggestion.test.mjs`(하위 12개), `web/package.json` test 목록에 추가. 실행 결과: 미측정(AIWS 실행 예정).
+  - 다음 LM20b가 할 일: 화면 연결, 다른 밴픽 A/B 허용(`experiment-comparison.ts`), LM19 문구 수정, rendered-html 단언. `docs/wip/lm20_20261207/`의 `tracked.diff`와 패널 초안을 재사용한다. 패널 초안의 `suggestionValuesText`·`signedValue` 정의는 지우고 이 모듈에서 가져온다. 테스트 초안의 A/B·패널 하위 테스트 2개도 LM20b에서 옮긴다. 옮긴 뒤 wip 폴더를 지운다. LM20a에서는 LM20b가 쓸 자료라 남겨 두었다.
+- 이전 작업: LM19 — 시뮬레이션 화면을 '밴픽 전략 검증 분석 도구 — 사용자 가정 기반 실험'으로 정리(`docs/DEVELOPMENT_LOG.md` LM19 항목). 모델 계산 변경 없음.
   - 새 `web/app/simulation-tool-notice.tsx`/`.css`: 탭 맨 위 도구 안내 + 데모 자료(`fixture_only`) 안내, 결과 수치 옆 `사용자 가정 기반 실험, 실제 경기 예측 아님 · 반복 N회`(단일 실행 1회, 여러 재현 번호 비교는 분모).
   - 문구 수정: `experiment-batch-panel.tsx`(승리 → 이 팀 쪽으로 끝난 반복), `experiment-batch-summary.ts`(이긴 횟수·경기 끝난 분 → 반복·모델 실행, 경계 줄 추가), `experiment-replay-panel.tsx`·`experiment-result-text.ts`(기지·자원 점수 → 기지 내구도·모델 자원 비교), `draft-lab.tsx`(안내 삽입).
   - 교차 검수 1회차 반영: `모델 교전 점수` → `모델 교전 판정`, 사건 기록 `교전 우세` → `모델 교전 판정`(관련 단언 3곳 갱신), A/B 비교 결과 표 위 경계·반복 1회 표시(`ExperimentComparisonOutcome` 분리), 단일 실행 수치·결과 분리(`ExperimentReplayStates`·`ExperimentReplayOutcome`)와 실제 실행 결과 렌더링 단언.
   - 남긴 표현: `모델 내부 승자`·`모델 킬`(기존 단언 고정)과 탭 이름. 재생 연출 판단은 대표 몫(LM17 나중 결정).
   - Riot 고지는 탭 패널 밖 footer라 시뮬레이션 탭에서도 보임(서버 렌더링 구조로 확인, 실제 화면 미확인). `experiment-*` 링크 코드는 무변경, 동작은 미확인(기존 테스트에 맡김).
   - 테스트: `rendered-html.test.mjs` LM19 테스트 1개 추가, `experiment-replay.test.mjs`·`experiment-event-log.test.mjs` 문구 단언 갱신. AIWS 1차 실행은 1 failed, 950 passed, 10 skipped였다. 실패 원인은 LM19 단언이 "공개 빌드 서버 렌더링에는 데모 안내가 없다"고 잘못 가정한 것이다. 서버 렌더링의 첫 상태가 데모 `sampleReport`라서 안내가 보이는 것이 맞다. 단언을 "1번 있음"으로 고쳤고, 재실행 결과는 미측정이다.
-- 이전 작업: LM18 — 첫 출시 결재 안건, 문서만(`docs/LAUNCH_DECISION_2026-12-07.md`, `docs/DEVELOPMENT_LOG.md` LM18 항목).
+- 그 전 작업: LM18 — 첫 출시 결재 안건, 문서만(`docs/LAUNCH_DECISION_2026-12-07.md`, `docs/DEVELOPMENT_LOG.md` LM18 항목).
   - 출시 필수 조건 C1~C14: 충족 C1·C6·C7·C8, 부분 충족 C2(e2e 369/382, 실패 12건 재현 기록 없음), 미충족 C3(LM8)·C4(LM6)·C5(LM7)·C12(스플래시 PNG)·C14(LM19), 미결정·미확인 C10·C11·C13, C9(LM10 승인) 미실시(집계 4·1·5·3·1). → **지금 출시 조건 미충족.**
   - 무료 출시 조건 F1~F7 / 수익화 조건 M1~M8 분리(수익화 근거 있는 원천 없음). 사람만 할 일 H1~H12. 결재 안건 D1~D10(권장 순서 D7→D8→D9→D3→D2→D4→D6→D1→D5→D10).
   - LM17 2장 위험 등급 '미확정' 칸은 LM18 1-3 표에 LM15 등급으로 연결했다. LM17 문서 자체는 고치지 않았다(ROADMAP은 LM17 완료로 표시, 문서 본문은 아직 '미확정' 문구가 남아 있음).
