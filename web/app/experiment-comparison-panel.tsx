@@ -4,7 +4,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { MIXED_SEASON_SCOPE, sameSimulationInput, type SimulationInputSnapshot } from "./simulation-scenario";
 import { ASSUMPTION_FIELDS, CORE_TEAM_IDS, type AssumptionDraft, type AssumptionField, type ExperimentRun } from "./experiment-replay";
 import { planBaselineInputs } from "./experiment-baseline-inputs";
-import { compareExperimentRuns, freezeBaseline, OUTCOME_STATS, type OutcomeStat } from "./experiment-comparison";
+import { compareExperimentRuns, freezeBaseline, OUTCOME_STATS, type OutcomeComparison, type OutcomeStat } from "./experiment-comparison";
+import { SimulationResultBoundary } from "./simulation-tool-notice";
 import { ExperimentBatchPanel } from "./experiment-batch-panel";
 import { ExperimentComparisonSharePanel } from "./experiment-comparison-share-panel";
 import { ExperimentComparisonHistoryPanel } from "./experiment-comparison-history-panel";
@@ -33,6 +34,25 @@ function labeler(names: { sourceId: string; name: string }[]) {
     const name = names.find((team) => team.sourceId === sourceId)?.name ?? sourceId;
     return names.filter((team) => team.name === name).length > 1 ? `${name} (${sourceId})` : name;
   };
+}
+
+/**
+ * Result numbers of a finished A/B (display only). A and B are one run each on the same seed, so the
+ * boundary label states one repetition per side next to the numbers.
+ */
+export function ExperimentComparisonOutcome({ outcome, seed, label }: { outcome: OutcomeComparison; seed: number; label: (sourceId: string) => string }) {
+  return <div className="experiment-comparison-scroll">
+    <SimulationResultBoundary repetitions={1} detail={`A·B 가정 각각, 같은 재현 번호 ${seed}`} />
+    <table data-testid="experiment-comparison-outcome">
+      <caption>가정에 따른 모델 내부 차이 (B − A)</caption>
+      <thead><tr><th scope="col">팀</th>{OUTCOME_STATS.map((stat) => <th key={stat} scope="col">{statLabels[stat]}</th>)}</tr></thead>
+      <tbody>{outcome.teams.map((team) => <tr key={team.sourceId} data-source-id={team.sourceId}>
+        <th scope="row">{label(team.sourceId)}</th>
+        {OUTCOME_STATS.map((stat) => <td key={stat} data-stat={stat}>{team.a[stat].toLocaleString("ko-KR")} → {team.b[stat].toLocaleString("ko-KR")} <small>({signed(team.delta[stat])})</small></td>)}
+      </tr>)}</tbody>
+    </table>
+    <p>모델 종료: A {outcome.end.a.minute}분 {reasonLabel[outcome.end.a.reason]} → B {outcome.end.b.minute}분 {reasonLabel[outcome.end.b.reason]} ({signed(outcome.end.minuteDelta)}분). 모델 자원은 실제 골드가 아닙니다.</p>
+  </div>;
 }
 
 /**
@@ -131,17 +151,8 @@ export function ExperimentComparisonPanel({ run, shownMinute, readyInput, blocke
               </tr>)}</tbody>
             </table>
           </div>
-          {comparison.outcome ? <div className="experiment-comparison-scroll">
-            <table data-testid="experiment-comparison-outcome">
-              <caption>가정에 따른 모델 내부 차이 (B − A)</caption>
-              <thead><tr><th scope="col">팀</th>{OUTCOME_STATS.map((stat) => <th key={stat} scope="col">{statLabels[stat]}</th>)}</tr></thead>
-              <tbody>{comparison.outcome.teams.map((team) => <tr key={team.sourceId} data-source-id={team.sourceId}>
-                <th scope="row">{label(team.sourceId)}</th>
-                {OUTCOME_STATS.map((stat) => <td key={stat} data-stat={stat}>{team.a[stat].toLocaleString("ko-KR")} → {team.b[stat].toLocaleString("ko-KR")} <small>({signed(team.delta[stat])})</small></td>)}
-              </tr>)}</tbody>
-            </table>
-            <p>모델 종료: A {comparison.outcome.end.a.minute}분 {reasonLabel[comparison.outcome.end.a.reason]} → B {comparison.outcome.end.b.minute}분 {reasonLabel[comparison.outcome.end.b.reason]} ({signed(comparison.outcome.end.minuteDelta)}분). 모델 자원은 실제 골드가 아닙니다.</p>
-          </div> : <p className="experiment-comparison-pending">실행 B 재생이 끝나면 결과 비교를 표시합니다.</p>}
+          {comparison.outcome ? <ExperimentComparisonOutcome outcome={comparison.outcome} seed={comparison.seed} label={label} />
+            : <p className="experiment-comparison-pending">실행 B 재생이 끝나면 결과 비교를 표시합니다.</p>}
           {comparison.outcome && <ExperimentComparisonHistoryPanel key={`${baseline!.runId}-${run.runId}`} baseline={baseline!} run={run} shownMinute={shownMinute} />}
         </>}
       </section>}

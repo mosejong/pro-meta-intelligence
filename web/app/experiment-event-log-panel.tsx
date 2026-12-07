@@ -12,9 +12,9 @@ const SHOWN_KINDS: ReadonlySet<string> = new Set(["SKIRMISH", "OBJECTIVE", "BASE
 
 export type EventLogEntry = { key: string; minute: number; text: string };
 
-/** Same wording as the replay log has used: model events only, never real game facts. */
+/** Model events only, never real game facts (LM19: neutral "판정" instead of "우세"). */
 export function eventLogText(event: ManagerEvent, actorName: string): string {
-  return event.kind === "SKIRMISH" ? `${actorName} 교전 우세 (모델 킬 +${event.amount})`
+  return event.kind === "SKIRMISH" ? `${actorName} 모델 교전 판정 (모델 킬 +${event.amount})`
     : event.kind === "OBJECTIVE" ? `${actorName} 추상 오브젝트 +1`
     : `${actorName} 상대 기지 피해 ${event.amount}`;
 }

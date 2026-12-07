@@ -25,7 +25,7 @@ test("experiment event log: recent 8 by default, explicit full view up to the sh
 
     await t.test("same wording as the original replay log", () => {
       assert.equal(L.RECENT_EVENT_COUNT, 8);
-      assert.equal(L.eventLogText(ev(3, "SKIRMISH", "team_a", 2), "팀A"), "팀A 교전 우세 (모델 킬 +2)");
+      assert.equal(L.eventLogText(ev(3, "SKIRMISH", "team_a", 2), "팀A"), "팀A 모델 교전 판정 (모델 킬 +2)");
       assert.equal(L.eventLogText(ev(3, "OBJECTIVE"), "팀A"), "팀A 추상 오브젝트 +1");
       assert.equal(L.eventLogText(ev(3, "BASE", "team_b", 17), "팀B"), "팀B 상대 기지 피해 17");
     });
@@ -66,7 +66,7 @@ test("experiment event log: recent 8 by default, explicit full view up to the sh
     await t.test("events in the same minute keep their order and distinct keys", () => {
       const log = [ev(5, "SKIRMISH", "team_b", 2), ev(5, "OBJECTIVE", "team_b"), ev(5, "BASE", "team_b", 21), ev(5, "SKIRMISH", "team_a")];
       const entries = L.eventLogEntries(log, true, nameOf);
-      assert.deepEqual(entries.map((e) => e.text), ["팀B 교전 우세 (모델 킬 +2)", "팀B 추상 오브젝트 +1", "팀B 상대 기지 피해 21", "팀A 교전 우세 (모델 킬 +1)"]);
+      assert.deepEqual(entries.map((e) => e.text), ["팀B 모델 교전 판정 (모델 킬 +2)", "팀B 추상 오브젝트 +1", "팀B 상대 기지 피해 21", "팀A 모델 교전 판정 (모델 킬 +1)"]);
       assert.equal(new Set(entries.map((e) => e.key)).size, 4);
     });
 

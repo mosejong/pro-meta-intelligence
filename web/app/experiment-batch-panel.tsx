@@ -14,6 +14,7 @@ import {
 } from "./experiment-batch";
 import { buildBatchSummaryText } from "./experiment-batch-summary";
 import "./experiment-batch-panel.css";
+import { SimulationResultBoundary } from "./simulation-tool-notice";
 
 /** Copy state tied to the exact result object and A/B ids it was made for. */
 type CopyState = {
@@ -101,9 +102,10 @@ export function ExperimentBatchPanel({ baseline, run, shownMinute, ready, label 
       <p>기준 A #{result.target.baselineRunId} · 실행 B #{result.target.candidateRunId} · 규칙 {result.ruleset} · 재현 번호 목록 {result.seedListId} ({result.seeds[0]}~{result.seeds.at(-1)}, {result.seeds.length}쌍)</p>
       {result.changeKind === "NONE" ? <p>같은 가정이므로 모든 쌍의 차이가 0입니다.</p>
         : result.summary.allZero && <p>가정은 다르지만 이 재현 번호 목록에서는 표시된 차이가 모두 0입니다.</p>}
+      <SimulationResultBoundary repetitions={result.summary.denominator} detail="A·B 가정 각각, 같은 재현 번호 목록" />
       <ul>
         {result.context.teamOrder.map((id) => <li key={id} data-source-id={id}>
-          <b>{label(id)}</b> 모델 내부 승리 A {result.summary.wins[id].a}/{result.summary.denominator} → B {result.summary.wins[id].b}/{result.summary.denominator}
+          <b>{label(id)}</b> 모델 안에서 이 팀 쪽으로 끝난 반복 A {result.summary.wins[id].a}/{result.summary.denominator}회 → B {result.summary.wins[id].b}/{result.summary.denominator}회
           <br /><small>모델 자원 B−A {spread(result.summary.gold[id])} · 모델 킬 B−A {spread(result.summary.kills[id])}</small>
         </li>)}
         <li>모델 종료 분 B−A {spread(result.summary.minute)}</li>
@@ -123,7 +125,7 @@ export function ExperimentBatchPanel({ baseline, run, shownMinute, ready, label 
         <summary>쌍별 상세 ({result.rows.length}행)</summary>
         <div className="experiment-batch-scroll">
           <table>
-            <thead><tr><th scope="col">재현 번호</th><th scope="col">승리 A → B</th>{result.context.teamOrder.map((id) => <th key={id} scope="col">{label(id)} 자원/킬 B−A</th>)}<th scope="col">종료 분 A → B</th></tr></thead>
+            <thead><tr><th scope="col">재현 번호</th><th scope="col">모델 결과 쪽 A → B</th>{result.context.teamOrder.map((id) => <th key={id} scope="col">{label(id)} 자원/킬 B−A</th>)}<th scope="col">종료 분 A → B</th></tr></thead>
             <tbody>{result.rows.map((row) => <tr key={row.seed}>
               <th scope="row">{row.seed}</th>
               <td>{label(row.a.winner)} → {label(row.b.winner)}</td>

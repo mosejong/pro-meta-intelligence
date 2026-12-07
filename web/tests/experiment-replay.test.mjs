@@ -182,7 +182,7 @@ test("fixed-draft assumption experiment: adapter, mapping, frames and playback",
       assert.match(ready, /<button type="submit">가정 실험 실행/);
       assert.equal((ready.match(/value="0"/g) ?? []).length, 6, "six neutral assumptions");
       assert.doesNotMatch(ready, /가정 실험 재생|모델 내부 결과/, "no run before the explicit click");
-      const expectedHelp = { lane: "모델 자원이 분마다 늘어나는 양에 반영됩니다.", tempo: "모델 자원 증가와 모델 교전 점수 양쪽에 반영됩니다.", teamfight: "모델 교전 점수에 반영됩니다." };
+      const expectedHelp = { lane: "모델 자원이 분마다 늘어나는 양에 반영됩니다.", tempo: "모델 자원 증가와 모델 교전 판정 양쪽에 반영됩니다.", teamfight: "모델 교전 판정에 반영됩니다." };
       const assumptionInputs = [...ready.matchAll(/<input id="(experiment-(lane|tempo|teamfight)-[A-Za-z0-9_-]+)"[^>]*>/g)];
       assert.equal(assumptionInputs.length, 6, "six assumption inputs");
       const helpIds = new Set();

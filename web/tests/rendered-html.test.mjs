@@ -205,6 +205,141 @@ test("launch checklist: room entry stays 'preparing', Riot notice and source, fe
   }
 });
 
+// LM19 (release plan A): the simulation tab reads as an analysis tool for the user's own assumptions.
+// Wording only — the model, coefficients and events are covered (unchanged) by the experiment-* tests.
+test("LM19: simulation tab is an assumption-based analysis tool with boundary, repetitions, demo state and Riot notice", async () => {
+  const toolTitle = "밴픽 전략 검증 분석 도구 — 사용자 가정 기반 실험";
+  const boundary = "사용자 가정 기반 실험, 실제 경기 예측 아님";
+  const html = await (await render()).text();
+  const text = html.replaceAll("<!-- -->", "");
+  // Existing tab label is reused (see the home test); the tool name sits once at the top of the simulation panel.
+  const start = html.indexOf('id="studio-panel-simulation"');
+  const notice = html.indexOf('class="simulation-tool-notice"');
+  assert.equal(html.split('class="simulation-tool-notice"').length - 1, 1, "notice rendered once");
+  assert.ok(start > 0 && notice > start && notice < html.indexOf('class="simulation-readiness"'), "notice heads the simulation panel");
+  assert.ok(text.includes(`<h2 id="simulation-tool-title">${toolTitle}</h2>`));
+  assert.match(text, /실제 경기 예측이 아니며, 어떤 픽이나 밴을 하라고 권하지 않습니다/);
+  assert.match(text, /밴픽만 바꿔서는 결과가 달라지지 않습니다/);
+  // The first server render uses the bundled demo report (radar-dashboard.tsx initial state = sampleReport, fixture_only);
+  // the client replaces it with the published feed (fixture_only false), so the demo notice appears once here.
+  assert.equal(html.split('class="simulation-tool-fixture"').length - 1, 1, "demo notice follows the rendered (demo) report");
+  // The existing per-panel boundary stays (reused, not replaced).
+  assert.match(text, /class="experiment-replay-boundary" role="note">사용자 가정에 따른 추상 모델 실행입니다\. 실제 LoL 승률이나 실제 경기 재현이 아니며/);
+  // No directive, betting or reward wording anywhere in the simulation panel.
+  const dialog = html.indexOf("<dialog", start);
+  const panelText = text.slice(text.indexOf('id="studio-panel-simulation"'), text.indexOf("<dialog", text.indexOf('id="studio-panel-simulation"')));
+  assert.ok(dialog > start && panelText.length > 0);
+  assert.doesNotMatch(panelText, /이 픽을 하(라|세요)|추천 픽|최선의 픽|필승|배당|베팅|보상|레벨 ?업|승률 \d|확률 \d/);
+  // Riot notice: the footer is outside every tab panel (the simulation panel closes before it), so it stays visible on that tab.
+  const footer = html.indexOf('<footer class="studio-preview-footer"');
+  assert.ok(footer > dialog, "footer comes after the tab panels");
+  const between = html.slice(start, footer);
+  assert.ok((between.match(/<\/div>/g) ?? []).length - (between.match(/<div[\s>]/g) ?? []).length >= 1, "simulation panel is closed before the footer");
+  assert.match(text.slice(text.indexOf('<footer class="studio-preview-footer"')), /isn&#x27;t endorsed by Riot Games/);
+
+  const vite = await createServer({ root: fileURLToPath(templateRoot), configFile: false, publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  try {
+    const N = await vite.ssrLoadModule("/app/simulation-tool-notice.tsx");
+    assert.equal(N.SIMULATION_TOOL_TITLE, toolTitle);
+    assert.equal(N.SIMULATION_RESULT_BOUNDARY, boundary);
+    // Demo data (fixture_only): the tab says so; real data: it does not.
+    const demo = renderToStaticMarkup(createElement(N.SimulationToolNotice, { fixtureOnly: true }));
+    assert.match(demo, /<p class="simulation-tool-fixture" role="status">지금은 데모 자료\(가상 팀·선수\)로 열려 있습니다\./);
+    assert.doesNotMatch(renderToStaticMarkup(createElement(N.SimulationToolNotice, { fixtureOnly: false })), /simulation-tool-fixture/);
+    // The whole studio with the bundled demo report shows the demo notice inside the simulation panel.
+    const { LocaleProvider } = await vite.ssrLoadModule("/app/locale.tsx");
+    const { DraftLab } = await vite.ssrLoadModule("/app/draft-lab.tsx");
+    const { ChampionNameProvider } = await vite.ssrLoadModule("/app/champion-names.tsx");
+    const { sampleReport } = await vite.ssrLoadModule("/app/sample-report.ts");
+    assert.equal(sampleReport.fixture_only, true);
+    const studio = renderToStaticMarkup(createElement(LocaleProvider, {}, createElement(ChampionNameProvider, null,
+      createElement(DraftLab, { currentSpace: "DRAFT", report: sampleReport, feedLabel: "PUBLISHED DEMO FEED" }))));
+    const demoAt = studio.indexOf('class="simulation-tool-fixture"');
+    assert.ok(demoAt > studio.indexOf('id="studio-panel-simulation"') && studio.indexOf('id="studio-panel-simulation"') > 0, "demo notice in the simulation panel");
+    // Result boundary with the denominator; anything that is not a positive safe integer is "unknown", never guessed.
+    const label = (repetitions, detail) => renderToStaticMarkup(createElement(N.SimulationResultBoundary, { repetitions, detail })).replaceAll("<!-- -->", "");
+    assert.equal(label(1), `<p class="simulation-result-boundary">${boundary} · 반복 1회</p>`);
+    assert.equal(label(20, "A·B 가정 각각"), `<p class="simulation-result-boundary">${boundary} · 반복 20회 (A·B 가정 각각)</p>`);
+    for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53, "3", null, undefined]) {
+      assert.equal(N.repetitionLabel(bad), "반복 횟수 미확인", String(bad));
+    }
+    // After a run: render the real result parts of a real run (same model, same inputs path as the panel).
+    const E = await vite.ssrLoadModule("/app/experiment-replay.ts");
+    const S = await vite.ssrLoadModule("/app/simulation-scenario.ts");
+    const R = await vite.ssrLoadModule("/app/roster-scenario.ts");
+    const X = await vite.ssrLoadModule("/app/experiment-comparison.ts");
+    const { applyDraftSelection } = await vite.ssrLoadModule("/app/draft-agent.ts");
+    const { ExperimentReplayStates, ExperimentReplayOutcome } = await vite.ssrLoadModule("/app/experiment-replay-panel.tsx");
+    const { ExperimentEventLogPanel } = await vite.ssrLoadModule("/app/experiment-event-log-panel.tsx");
+    const { ExperimentComparisonOutcome } = await vite.ssrLoadModule("/app/experiment-comparison-panel.tsx");
+    const feed = JSON.parse(await readFile(new URL("public/feed/current.json", templateRoot), "utf8"));
+    const picks = Array.from({ length: 20 }, (_, i) => `champ${i}`).reduce((all, id) => applyDraftSelection(all, id, [], "BLUE"), []);
+    const [blue, red] = feed.opponent_prep.teams;
+    const players = [...R.buildRosterIndex(feed.opponent_prep.teams).players.values()];
+    const ids = [blue.team_id, red.team_id];
+    const rosters = Object.fromEntries(ids.map((id, n) => [id, Object.fromEntries(R.ROSTER_ROLES.map((role, r) => {
+      const p = players[n * 5 + r]; return [role, { source_team_id: p.source_team_id, player_id: p.player_id }];
+    }))]));
+    const rolesOf = (side) => { const p = S.teamPicks(picks, side); return Object.fromEntries(R.ROSTER_ROLES.map((role, i) => [role, p[i]])); };
+    const ready = S.buildSimulationReadiness({ report: feed, blueTeam: blue, redTeam: red, selections: picks, games: [], firstPickSide: "BLUE",
+      roster: { basis: R.rosterBasis(feed), teamIds: ids.slice().sort(), rosters }, roles: { [blue.team_id]: rolesOf("BLUE"), [red.team_id]: rolesOf("RED") } });
+    assert.equal(ready.ok, true, JSON.stringify(ready.issues));
+    const runOf = (runId, lane) => {
+      const built = E.buildExperimentRun(runId, ready.snapshot, "42", { [blue.team_id]: { ...E.NEUTRAL_DRAFT, lane }, [red.team_id]: { ...E.NEUTRAL_DRAFT } });
+      assert.equal(built.ok, true, JSON.stringify(built.issues));
+      return built.run;
+    };
+    const runA = runOf(1, "0"), runB = runOf(2, "0.8");
+    const end = E.replayFrame(runB, runB.endMinute);
+    assert.equal(end.complete, true);
+    const names = (actor) => runB.teams[actor].name;
+    const afterRun = renderToStaticMarkup(createElement("div", null,
+      createElement(ExperimentReplayStates, { run: runB, frame: end }),
+      createElement(ExperimentEventLogPanel, { runId: runB.runId, log: end.log, nameOf: names }),
+      createElement(ExperimentReplayOutcome, { run: runB, frame: end }))).replaceAll("<!-- -->", "");
+    // The boundary + repetitions sit right before the numbers.
+    const runLabel = `<p class="simulation-result-boundary">${boundary} · 반복 1회 (재현 번호 42 한 개로 실행한 결과)</p>`;
+    assert.ok(afterRun.includes(runLabel));
+    assert.ok(afterRun.indexOf(runLabel) < afterRun.indexOf('class="experiment-replay-states"'));
+    assert.match(afterRun, /class="experiment-replay-outcome" role="status"><b>모델 내부 결과:<\/b>[^<]*실제 승패·승률 예측이 아닙니다/);
+    // Before the end there is no outcome yet, but the boundary is already next to the numbers.
+    const start0 = renderToStaticMarkup(createElement("div", null, createElement(ExperimentReplayStates, { run: runB, frame: E.replayFrame(runB, 0) }),
+      createElement(ExperimentReplayOutcome, { run: runB, frame: E.replayFrame(runB, 0) }))).replaceAll("<!-- -->", "");
+    assert.ok(start0.includes(runLabel));
+    assert.doesNotMatch(start0, /모델 내부 결과:/);
+    // A/B outcome table: the same boundary, one run per side on the same seed.
+    const kept = X.freezeBaseline(runA, runA.endMinute);
+    assert.equal(kept.ok, true);
+    const comparison = X.compareExperimentRuns(kept.baseline, runB, runB.endMinute);
+    assert.equal(comparison.ok, true, JSON.stringify(comparison));
+    assert.ok(comparison.outcome, "B played to its end");
+    const abOutcome = renderToStaticMarkup(createElement(ExperimentComparisonOutcome, { outcome: comparison.outcome, seed: comparison.seed, label: (id) => id }))
+      .replaceAll("<!-- -->", "");
+    const abLabel = `<p class="simulation-result-boundary">${boundary} · 반복 1회 (A·B 가정 각각, 같은 재현 번호 42)</p>`;
+    assert.ok(abOutcome.includes(abLabel) && abOutcome.indexOf(abLabel) < abOutcome.indexOf('data-testid="experiment-comparison-outcome"'));
+    // No directive, betting, reward, score or "won/dominant" wording in what a finished run shows.
+    for (const shown of [afterRun, abOutcome]) {
+      assert.doesNotMatch(shown, /점수|우세|승리|보상|배당|베팅|필승|이 픽을 하(라|세요)|추천 픽|승률 \d|확률 \d/);
+    }
+    // Paired batch: the boundary with its denominator precedes the per-team numbers (rendered only after an explicit run).
+    const batchSource = await readFile(new URL("app/experiment-batch-panel.tsx", templateRoot), "utf8");
+    assert.ok(batchSource.indexOf("<SimulationResultBoundary repetitions={result.summary.denominator}") > 0
+      && batchSource.indexOf("<SimulationResultBoundary repetitions={result.summary.denominator}") < batchSource.indexOf("data-source-id={id}"));
+    assert.doesNotMatch(batchSource, /모델 내부 승리|>승리 A → B</);
+    // Copied batch text carries the same boundary and the denominator, and no "won" wording.
+    const BatchText = await vite.ssrLoadModule("/app/experiment-batch-summary.ts");
+    const summary = BatchText.buildBatchSummaryText({
+      target: { baselineRunId: 1, candidateRunId: 2 }, ruleset: "core-v1", seedListId: "batch-seeds-1-30-v1", seeds: [1, 2], changeKind: "ASSUMPTION",
+      context: { teamOrder: ["a"] }, summary: { denominator: 2, wins: { a: { a: 1, b: 2 } }, gold: { a: { min: 0, median: 0, max: 0 } },
+        kills: { a: { min: 0, median: 0, max: 0 } }, minute: { min: 0, median: 0, max: 0 }, allZero: false },
+    }, () => "Alpha");
+    assert.ok(summary.includes(`${boundary} · 반복 2회(A·B 각각)`));
+    assert.doesNotMatch(summary, /이긴|경기 끝난/);
+  } finally {
+    await vite.close();
+  }
+});
+
 test("server-renders the team analyst surface", async () => {
   const response = await render("/team");
   const styles = await readFile(new URL("app/globals.css", templateRoot), "utf8");

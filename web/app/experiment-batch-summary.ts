@@ -30,12 +30,13 @@ export function buildBatchSummaryText(result: BatchResult, label: (sourceId: str
   lines.push("");
   for (const id of context.teamOrder) {
     const wins = summary.wins[id];
-    lines.push(`- ${label(id)}: 모델 안에서 이긴 횟수 A ${wins.a}/${summary.denominator}번 → B ${wins.b}/${summary.denominator}번`);
+    lines.push(`- ${label(id)}: 모델 안에서 이 팀 쪽으로 끝난 반복 A ${wins.a}/${summary.denominator}번 → B ${wins.b}/${summary.denominator}번`);
     lines.push(`  자원 차이(B−A): ${spread(summary.gold[id])}`);
     lines.push(`  킬 차이(B−A): ${spread(summary.kills[id])}`);
   }
-  lines.push(`- 경기 끝난 분 차이(B−A): ${spread(summary.minute)}`);
+  lines.push(`- 모델 실행이 끝난 분 차이(B−A): ${spread(summary.minute)}`);
   lines.push("");
+  lines.push(`사용자 가정 기반 실험, 실제 경기 예측 아님 · 반복 ${summary.denominator}회(A·B 각각)`);
   lines.push(BATCH_SUMMARY_BOUNDARY);
   return lines.join("\n");
 }

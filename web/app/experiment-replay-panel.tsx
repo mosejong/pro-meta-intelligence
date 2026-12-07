@@ -21,6 +21,7 @@ import {
   type AssumptionField,
   type CoreTeamId,
   type ExperimentRun,
+  type ReplayFrame,
 } from "./experiment-replay";
 import { ExperimentComparisonPanel } from "./experiment-comparison-panel";
 import { eventNavigation } from "./experiment-event-navigation";
@@ -30,6 +31,7 @@ import { ExperimentResourceHistoryPanel } from "./experiment-resource-history-pa
 import { ExperimentEventLogPanel } from "./experiment-event-log-panel";
 import "./experiment-replay-panel.css";
 import { ExperimentFixedInput } from "./experiment-fixed-input";
+import { SimulationResultBoundary } from "./simulation-tool-notice";
 
 type ExperimentReplayPanelProps = {
   /** Parent's current validated readiness snapshot (detached), or null when not ready. */
@@ -43,14 +45,42 @@ const fieldLabels: Record<AssumptionField, string> = { lane: "라인", tempo: "�
 // Plain-language effect of each assumption inside the abstract model only (no coefficients, no real stats).
 const fieldHelp: Record<AssumptionField, string> = {
   lane: "모델 자원이 분마다 늘어나는 양에 반영됩니다.",
-  tempo: "모델 자원 증가와 모델 교전 점수 양쪽에 반영됩니다.",
-  teamfight: "모델 교전 점수에 반영됩니다.",
+  tempo: "모델 자원 증가와 모델 교전 판정 양쪽에 반영됩니다.",
+  teamfight: "모델 교전 판정에 반영됩니다.",
 };
 const roleLabels: Record<RosterRole, string> = { TOP: "탑", JUNGLE: "정글", MID: "미드", BOTTOM: "바텀", SUPPORT: "서포터" };
 const sideLabel = (side: "BLUE" | "RED") => side === "BLUE" ? "블루" : "레드";
-const reasonLabel = { BASE_DESTROYED: "모델 기지 내구도 0", TIME_LIMIT: `${MAX_MINUTE}분 제한 도달 (기지·자원 점수)` } as const;
+const reasonLabel = { BASE_DESTROYED: "모델 기지 내구도 0", TIME_LIMIT: `${MAX_MINUTE}분 제한 도달 (기지 내구도·모델 자원 비교)` } as const;
 const draftsEqual = (a: AssumptionDraft, b: Record<AssumptionField, number>) =>
   ASSUMPTION_FIELDS.every((field) => Number(a[field]) === b[field] && a[field].trim() !== "");
+
+/** Shown model numbers of one run (display only): boundary + repetitions label right above the numbers. */
+export function ExperimentReplayStates({ run, frame }: { run: ExperimentRun; frame: ReplayFrame }) {
+  return <>
+    <SimulationResultBoundary repetitions={1} detail={`재현 번호 ${run.seed} 한 개로 실행한 결과`} />
+    <div className="experiment-replay-states">{CORE_TEAM_IDS.map((core) => {
+      const team = run.teams[core];
+      const state = frame.states[core];
+      return <div key={core} className={`experiment-replay-state ${team.sideAtRun.toLowerCase()}`} data-core={core}>
+        <h4>{team.name}</h4>
+        <dl>
+          <div><dt>모델 자원 <small>(실제 골드 아님)</small></dt><dd data-stat="gold">{state.gold.toLocaleString("ko-KR")}</dd></div>
+          <div><dt>모델 킬</dt><dd data-stat="kills">{state.kills}</dd></div>
+          <div><dt>추상 오브젝트</dt><dd data-stat="objectives">{state.objectives}</dd></div>
+          <div><dt>기지 내구도</dt><dd data-stat="base">{state.base}/100</dd></div>
+        </dl>
+        <meter min={0} max={100} value={state.base} aria-label={`${team.name} 모델 기지 내구도`} />
+      </div>;
+    })}</div>
+  </>;
+}
+
+/** Model-internal end of one run, or the pending note before the end is shown. */
+export function ExperimentReplayOutcome({ run, frame }: { run: ExperimentRun; frame: ReplayFrame }) {
+  return frame.outcome ? <p className="experiment-replay-outcome" role="status">
+    <b>모델 내부 결과:</b> {run.teams[frame.outcome.winner].name} · {frame.outcome.minute}분 · {reasonLabel[frame.outcome.reason]}. 사용자 가정과 작성 규칙의 결과이며 실제 승패·승률 예측이 아닙니다.
+  </p> : <p className="experiment-replay-pending">재생이 끝나면 모델 내부 결과를 표시합니다.</p>;
+}
 
 /**
  * Assumption experiment on the fixed draft input. Runs the abstract manager model once per explicit
@@ -208,27 +238,12 @@ export function ExperimentReplayPanel({ readyInput, blocked, nameOf }: Experimen
         </div>
       </details>}
 
-      <div className="experiment-replay-states">{CORE_TEAM_IDS.map((core) => {
-        const team = teamOf(core);
-        const state = frame.states[core];
-        return <div key={core} className={`experiment-replay-state ${team.sideAtRun.toLowerCase()}`} data-core={core}>
-          <h4>{team.name}</h4>
-          <dl>
-            <div><dt>모델 자원 <small>(실제 골드 아님)</small></dt><dd data-stat="gold">{state.gold.toLocaleString("ko-KR")}</dd></div>
-            <div><dt>모델 킬</dt><dd data-stat="kills">{state.kills}</dd></div>
-            <div><dt>추상 오브젝트</dt><dd data-stat="objectives">{state.objectives}</dd></div>
-            <div><dt>기지 내구도</dt><dd data-stat="base">{state.base}/100</dd></div>
-          </dl>
-          <meter min={0} max={100} value={state.base} aria-label={`${team.name} 모델 기지 내구도`} />
-        </div>;
-      })}</div>
+      <ExperimentReplayStates run={run} frame={frame} />
       <ExperimentResourceHistoryPanel run={run} shownMinute={frame.minute} />
 
       <ExperimentEventLogPanel runId={run.runId} log={frame.log} nameOf={(actor) => teamOf(actor as CoreTeamId).name} />
 
-      {frame.outcome ? <p className="experiment-replay-outcome" role="status">
-        <b>모델 내부 결과:</b> {teamOf(frame.outcome.winner).name} · {frame.outcome.minute}분 · {reasonLabel[frame.outcome.reason]}. 사용자 가정과 작성 규칙의 결과이며 실제 승패·승률 예측이 아닙니다.
-      </p> : <p className="experiment-replay-pending">재생이 끝나면 모델 내부 결과를 표시합니다.</p>}
+      <ExperimentReplayOutcome run={run} frame={frame} />
       <ExperimentResultSharePanel run={run} shownMinute={frame.minute} nameOf={nameOf} />
     </section>}
     {run && frame && <ExperimentComparisonPanel run={run} shownMinute={frame.minute} readyInput={readyInput}

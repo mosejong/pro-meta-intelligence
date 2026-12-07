@@ -45,6 +45,7 @@ import { CloudSavePanel } from "./cloud-save-panel";
 import { RosterWorkshop, type RosterMeta, type RosterRestoreRequest } from "./roster-workshop";
 import { SimulationReadinessPanel, type PositionSuggestion } from "./simulation-readiness-panel";
 import { SimulationExamplePanel } from "./simulation-example-panel";
+import { SimulationToolNotice } from "./simulation-tool-notice";
 import { buildSimulationExample, exampleBlockReason } from "./simulation-example";
 import { ExperimentReplayPanel } from "./experiment-replay-panel";
 import type { LiveRoster } from "./roster-comparison";
@@ -1287,6 +1288,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     <div id={panelOf("SIMULATION")} className="studio-simulation-panel" role="tabpanel" aria-labelledby={`${panelOf("SIMULATION")}-tab`} hidden={studioTab !== "SIMULATION"}>
     {/* Simulation input gate (with assigned-champion season records): explicit champion roles +
         current rosters; no outcome is computed. */}
+    <SimulationToolNotice fixtureOnly={report.fixture_only === true} />
     <SimulationExamplePanel report={report} blueTeam={blueTeam} redTeam={redTeam} firstPickSide={firstPickSide} roster={liveRoster} hasHistoricalPlayers={historicalPlayers} nameOf={nameOf} blockReason={exampleGuard} onApply={applySimulationExample} />
     <SimulationReadinessPanel key={`sim-${comparisonEpoch}`} report={report} blueTeam={blueTeam} redTeam={redTeam} selections={selections} games={games} firstPickSide={firstPickSide} roster={liveRoster} nameOf={nameOf} publicationRoot={productRootHref(currentSpace)} defaultOpen disabled={!canSelect || room.active} roleAssignments={positionRoles} positionSuggestions={positionSuggestions} onUsePositionSuggestions={applySuggestedPositions} onRoleAssign={(teamId, role, id) => {
       const side = teamId === blueTeamId ? "BLUE" : "RED";

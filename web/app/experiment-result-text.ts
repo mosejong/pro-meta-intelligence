@@ -32,7 +32,7 @@ export const MIXED_RESULT_TEXT_BOUNDARY =
 export type ResultTextOptions = { nameOf?: (championId: string) => string };
 
 const fieldLabels: Record<(typeof ASSUMPTION_FIELDS)[number], string> = { lane: "라인", tempo: "운영", teamfight: "한타" };
-const reasonLabels = { BASE_DESTROYED: "모델 기지 내구도 0", TIME_LIMIT: `${MAX_MINUTE}분 제한 도달 (기지·자원 점수)` } as const;
+const reasonLabels = { BASE_DESTROYED: "모델 기지 내구도 0", TIME_LIMIT: `${MAX_MINUTE}분 제한 도달 (기지 내구도·모델 자원 비교)` } as const;
 const sideLabels = { BLUE: "블루", RED: "레드" } as const;
 const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
 // C0/C1 controls (incl. newlines) and bidi embedding/override/isolate/mark characters.
