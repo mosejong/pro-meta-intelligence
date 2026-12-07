@@ -222,3 +222,50 @@ test("the production rules do not mutate snapshots", () => {
   const mutating = { ...api, explainSoloDraftTurn: (input) => { input.report.entries.push({ rank: 1 }); return api.explainSoloDraftTurn(input); } };
   assert.throws(() => run(dataset(), {}, mutating), /mutated/);
 });
+
+test("forward window: only first sets from the rule freeze are scored, in a separate FORWARD split", async () => {
+  const lib = await import("./draft-walk-forward-lib.mjs");
+  const week = snapshot("fwd", "2026-11-23T00:00:00+00:00"); // Monday cutoff; the freeze is the next day
+  const forward = (n) => Array.from({ length: n }, (_, i) => target(week, { matchId: `f${i}`, split: "HOLDOUT",
+    observedAt: new Date(Date.parse("2026-11-24T00:00:00Z") + i * 3_600_000).toISOString().replace(".000Z", "+00:00") }));
+  const before = target(week, { matchId: "f-before", split: "HOLDOUT", observedAt: "2026-11-23T12:00:00+00:00" });
+  const data = (n) => { const d = dataset([before, ...forward(n)]); d.snapshots.push(week); d.audit.eligible_matches = d.matches.length; return d; };
+
+  const small = run(data(2), { forwardFrom: lib.RULES_FROZEN_AT });
+  assert.deepEqual(Object.keys(small.splits), ["FORWARD"], "used splits are not re-reported");
+  assert.equal(small.splits.FORWARD.matches, 2);
+  assert.equal(small.splits.FORWARD.overall.PRODUCTION.states, 40);
+  assert.equal(small.splits.FORWARD.status, "INSUFFICIENT_SAMPLE");
+  assert.equal(small.forward_window.skipped_before_window, 5, "validation, holdout and the pre-freeze match are skipped, not scored");
+  assert.equal(small.forward_window.from, "2026-11-24T00:00:00.000Z");
+  assert.equal(small.holdout_unsealed, false);
+  assert.equal(lib.briefOf(small).FORWARD.status, "INSUFFICIENT_SAMPLE");
+
+  const enough = run(data(lib.FORWARD_MIN_MATCHES), { forwardFrom: lib.RULES_FROZEN_AT });
+  assert.equal(enough.splits.FORWARD.status, "EVALUATED");
+  assert.equal(enough.splits.FORWARD.matches, lib.FORWARD_MIN_MATCHES);
+
+  assert.throws(() => run(data(2), { forwardFrom: "2026-11-20T00:00:00+00:00" }), /before the rules were frozen/);
+  assert.throws(() => run(data(2), { forwardFrom: lib.RULES_FROZEN_AT, unsealHoldout: true }), /never unseals/);
+  // Without the option nothing changes: the same matches stay sealed under HOLDOUT.
+  const plain = run(data(2));
+  assert.deepEqual(Object.keys(plain.splits), ["DEV", "VALIDATION", "HOLDOUT"]);
+  assert.equal(plain.splits.HOLDOUT.status, "SEALED");
+  assert.equal(plain.forward_window, undefined);
+});
+
+test("CLI arguments: default, unseal and forward runs keep both paths; bad combinations are refused", async () => {
+  const { parseWalkForwardArgs: parse } = await import("./draft-walk-forward-lib.mjs");
+  assert.deepEqual(parse(["in.json", "out.json"]), { input: "in.json", output: "out.json", unsealHoldout: false });
+  assert.deepEqual(parse(["in.json", "out.json", "--unseal-holdout"]), { input: "in.json", output: "out.json", unsealHoldout: true });
+  assert.deepEqual(parse(["--unseal-holdout", "in.json", "out.json"]), { input: "in.json", output: "out.json", unsealHoldout: true });
+  assert.deepEqual(parse(["in.json", "out.json", "--forward-from", "2026-11-24T00:00:00+00:00"]),
+    { input: "in.json", output: "out.json", unsealHoldout: false, forwardFrom: "2026-11-24T00:00:00+00:00" });
+  assert.deepEqual(parse(["--forward-from", "2026-11-24T00:00:00+00:00", "in.json", "out.json"]).input, "in.json");
+  assert.throws(() => parse(["in.json"]), /Usage/);
+  assert.throws(() => parse(["in.json", "out.json", "extra"]), /Usage/);
+  assert.throws(() => parse(["in.json", "out.json", "--forward-from"]), /needs an ISO-8601/);
+  assert.throws(() => parse(["in.json", "out.json", "--forward-from", "--unseal-holdout"]), /needs an ISO-8601/);
+  assert.throws(() => parse(["in.json", "out.json", "--unseal-holdout", "--forward-from", "2026-11-24T00:00:00+00:00"]), /never unseals/);
+  assert.throws(() => parse(["in.json", "out.json", "--typo"]), /Usage/);
+});

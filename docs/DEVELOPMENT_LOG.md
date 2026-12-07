@@ -1,5 +1,13 @@
 # Pro Meta Intelligence — 개발일지
 
+## 2026-12-01 · 친구 방 운영 준비(설정 검사·외부 점검·감시·재시작 복구) + 12/2 전진 평가 예약
+
+- 기준: main `61e9b51`. 브랜치 `claude/room-release-readiness`.
+- 대조 결과: 2클라이언트·관전·오프라인 재연결·새로고침 복귀·참가 유실 복구·HTTP 재시작 영속화는 이미 구현·검사됨 → 재구현 안 함. 출시 장애였던 운영 공백: (1) 공개 바인딩에서 출처를 빠뜨리면 `/health`는 정상인데 실제 사이트 요청이 전부 `ORIGIN_DENIED`, (2) 외부 점검 없음, (3) 감시가 방 서버를 보지 않음, (4) 브라우저 수준 서버 재시작 복구 검사·복구 절차 없음.
+- 구현: `server/draft-room-config.ts`(시작 전 검사, 공개 바인딩 강제 규칙, `PORT` 지원, 코드만 출력, `room:check`), `scripts/room-smoke.mjs`(읽기 전용 5개 점검, `room:smoke`), `production-watchdog.yml`에 주소 변수 있을 때만 방 점검·장애 이슈 연결, 방 전용 e2e를 상태 파일로 실행 + `draft-room-restart` 신규, [운영·복구 절차](FRIEND_ROOM_OPERATIONS_RUNBOOK_2026-12-01.md), 체크리스트 C5·C7·관문 갱신.
+- 12/2 평가: 저장소에 예약·구간 정의가 없었고 walk-forward HOLDOUT은 11/23에 이미 사용. 규칙 고정(11/24) 뒤 경기만 FORWARD로 평가하는 기준을 실행 전 고정([기준](benchmarks/DRAFT_RULE_FORWARD_PROTOCOL_2026-12-01.md)), 평가 도구 `forwardFrom`·CLI `--forward-from`, 워크플로 12/2 03:29 UTC 예약(그날만 실행)·수동 입력. 30경기 미만은 표본 부족으로 결론 없음.
+- 사람 필요: U1~U4, 운영 주소 실기기 검사, 사람 평가는 별도 결정 목록으로 유지.
+
 ## 2026-12-01 · 한국어 개인 연습 출시 통합 수용검사
 
 - 기준: main `a854ede`(#177). 브랜치 `claude/solo-release-journey`. 로컬 격리 컨텍스트 자동 조작(PC·모바일 폭), 공개·실기기·사람 검사 아님.

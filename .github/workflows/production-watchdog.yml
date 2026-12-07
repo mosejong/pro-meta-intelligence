@@ -74,12 +74,42 @@ jobs:
             cat "$output_dir/diagnostics.md" >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$status"
+      - uses: actions/setup-node@v7
+        if: vars.DRAFT_ROOM_ENDPOINT != ''
+        with:
+          node-version: 22
+      - name: Check the friend-room server when one is configured
+        id: room
+        continue-on-error: true
+        env:
+          ROOM_ENDPOINT: ${{ vars.DRAFT_ROOM_ENDPOINT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          output_dir="outputs/publication-watchdog"
+          mkdir -p "$output_dir"
+          if [[ -z "${ROOM_ENDPOINT:-}" ]]; then
+            # U1/U2 undecided: no public room server exists yet, so there is nothing to check.
+            echo "- Friend room server: not configured (skipped)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Read-only: health, CORS for the public site, foreign-origin refusal, JSON 404, query refusal.
+          set +e
+          node web/scripts/room-smoke.mjs "$ROOM_ENDPOINT" --origin https://mosejong.github.io --json "$output_dir/room-smoke.json"
+          status=$?
+          set -e
+          if [[ -f "$output_dir/room-smoke.json" ]]; then
+            echo "- Friend room server: $(jq -r '.status' "$output_dir/room-smoke.json") (failed: $(jq -r '.failed_checks | if length == 0 then "none" else join(", ") end' "$output_dir/room-smoke.json"))" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
       - name: Retain the bounded watchdog audit
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: publication-watchdog-${{ github.run_id }}
-          path: outputs/publication-watchdog/health.json
+          path: |
+            outputs/publication-watchdog/health.json
+            outputs/publication-watchdog/room-smoke.json
           if-no-files-found: ignore
           retention-days: 14
       - name: Ensure the incident label exists
@@ -94,10 +124,11 @@ jobs:
           --force
       - name: Open or refresh one production incident
         id: incident
-        if: always() && steps.health.outcome != 'success'
+        if: always() && (steps.health.outcome != 'success' || steps.room.outcome != 'success')
         env:
           GH_TOKEN: ${{ github.token }}
           HEALTH_OUTCOME: ${{ steps.health.outcome }}
+          ROOM_OUTCOME: ${{ steps.room.outcome }}
         shell: bash
         run: |
           set -euo pipefail
@@ -127,6 +158,18 @@ jobs:
             '' \
             'This incident is updated in place and will be closed automatically after recovery.' \
             > "$body_file"
+          # The room line is always written so a later run can tell whether the room state changed.
+          if [[ "$ROOM_OUTCOME" == "success" ]]; then
+            room_failed="none"
+          elif [[ -f "$output_dir/room-smoke.json" ]]; then
+            room_failed=$(jq -r '.failed_checks | join(", ")' "$output_dir/room-smoke.json")
+          else
+            room_failed="ROOM_CHECK_NOT_RUN"
+          fi
+          printf '%s\n' '' "- Friend room failed checks: $room_failed" >> "$body_file"
+          if [[ "$ROOM_OUTCOME" != "success" ]]; then
+            echo '- Friend room next action: follow docs/FRIEND_ROOM_OPERATIONS_RUNBOOK_2026-12-01.md (recovery)' >> "$body_file"
+          fi
           if [[ -f "$output_dir/diagnostics.md" ]]; then
             cat "$output_dir/diagnostics.md" >> "$body_file"
           fi
@@ -140,11 +183,11 @@ jobs:
             previous_body="$RUNNER_TEMP/previous-publication-incident.md"
             gh issue view "$issue_number" --repo "$GITHUB_REPOSITORY" \
               --json body --jq '.body' > "$previous_body"
-            repeated=false
-            if [[ -f "$output_dir/health.json" ]]; then
-              repeated=$(python -m pro_meta_intelligence.operations.notifications watchdog \
-                "$output_dir/health.json" "$previous_body")
-            fi
+            # A repeat needs BOTH the feed assessment and the room failed checks unchanged.
+            feed_args=()
+            if [[ -f "$output_dir/health.json" ]]; then feed_args=(--feed "$output_dir/health.json"); fi
+            repeated=$(python -m pro_meta_intelligence.operations.notifications watchdog-combined \
+              "${feed_args[@]}" --room-failed "$room_failed" "$previous_body")
             gh issue edit "$issue_number" --repo "$GITHUB_REPOSITORY" --body-file "$body_file"
             # Only acknowledge a duplicate after the incident was successfully updated.
             echo "repeated=$repeated" >> "$GITHUB_OUTPUT"
@@ -159,7 +202,7 @@ jobs:
               --body-file "$body_file"
           fi
       - name: Close the production incident after recovery
-        if: steps.health.outcome == 'success'
+        if: steps.health.outcome == 'success' && steps.room.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -177,5 +220,5 @@ jobs:
               --comment "Production publication watchdog recovered. All public checks pass."
           fi
       - name: Alert on a new incident or execution failure
-        if: always() && steps.health.outcome != 'success' && steps.incident.outputs.repeated != 'true'
+        if: always() && (steps.health.outcome != 'success' || steps.room.outcome != 'success') && steps.incident.outputs.repeated != 'true'
         run: exit 1
