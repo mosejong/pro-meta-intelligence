@@ -63,3 +63,18 @@
 2. lolesports.com 하단의 이용 약관 링크와 자동 접근 규정.
 3. Riot 서비스 약관 12~19조(자동 열람으로 원문 미확인).
 4. Riot 개발자 포털 제품 등록 여부(계정 작업 = 대표 결정).
+
+## 추가 수집 2026-12-11 — Oracle's Elixir 공개 페이지 원문(운영 세션, 헤드리스 브라우저로 화면 렌더 후 본문 열람)
+
+이전 조사에서 '스크립트 화면이라 본문 미열람'이던 OE 페이지를 시스템 Edge 헤드리스로 렌더해 읽었다. 별도의 이용약관(Terms) 페이지·링크는 홈·다운로드·FAQ·About 어디에도 없었다(링크 목록 확인).
+
+- 다운로드 페이지 https://oracleselixir.com/tools/downloads
+  - "All data has been aggregated and released by Tim Sevenhuysen of OraclesElixir.com. It is provided free of charge, and is intended for use by analysts, commentators, and fans."
+  - "Data files are updated EVERY SIX HOURS. There is no value in downloading the files more frequently than this." (현재 구현 주기 86400초 = 24시간, 이 안내보다 드묾)
+  - "Game statistics are the property of Riot Games, and any usage of such data must follow Riot Games' terms and policies." (링크: developer.riotgames.com/policies/general)
+- About https://oracleselixir.com/about
+  - "If usage terms regarding specific Oracle's Elixir content are unclear, contact Tim Sevenhuysen with your questions to clarify what is and is not permitted."
+- 모든 페이지 하단: "Some content is provided courtesy of Leaguepedia, under a CC-BY-SA 3.0 license."
+- FAQ https://oracleselixir.com/faq: 이용 조건 문항 없음(데이터 출처: Match History, lolesports.com, lpl.QQ.com, Leaguepedia, Riot 솔로 랭크 API 등).
+
+정리(법률 자문 아님): OE 자체의 명시 조건은 '무료 제공·분석가·해설자·팬 용도 의도', '6시간보다 잦은 다운로드 불필요', '경기 통계는 Riot 소유 — Riot 약관·정책 준수'뿐이다. 상업 이용·가공 결과 재공개·원본 보관에 대한 명시 허용·금지는 없고, 불명확하면 운영자에게 문의하라고 안내한다 → 기존 OE 문의 메일 초안이 OE가 안내한 확인 경로다. Leaguepedia 유래 항목이 CSV에 포함되는지는 미확인(CC-BY-SA 3.0이면 출처 표시·동일 조건 의무 검토 필요).
