@@ -1261,3 +1261,11 @@ Codex관련41,동일Claude lint수정후영향12/타입/lint/빌드통과. PC/�
   - `draft-room.spec.mjs` 5개 × 2: 실시간 방 서버 주소(`VITE_DRAFT_ROOM_ENDPOINT`)가 있어야 하는 테스트. 이 실행은 방 서버 없이 Pages 빌드만 띄워 '현재 밴픽으로 방 만들기' 버튼이 없어 시간 초과. 방 기능 검증은 `test:room:e2e`(별도 설정) 대상이며 LM9(친구 방, 보류)와 묶임.
   - `roster-observation-context-core.spec.mjs` 1개 × 2: 화면 캡처 저장 경로를 `URL.pathname`으로 만들어 Windows에서 `C:\C:\...` 경로 오류(ENOENT). 테스트 보조 코드 문제, 제품 동작 단계(캡처 직전)까지는 진행.
 - 사람 확인이 남는 항목: 실기기 터치·글꼴·화면 회전·느린 회선 체감(LM13 체크리스트). 자동 검증으로 대체하지 않는다.
+
+## 2026-12-10 LM8 e2e 단독 재현·LMQ1 반영 (Claude 운영 세션)
+- 방식: 다른 무거운 작업 없이 단독, `--workers=1`, 단계별 결과 즉시 기록(1차 시도는 AIWS 전체 테스트와 겹쳐 메모리 부족으로 강제 종료돼 결과 0줄 — 환경 원인).
+- A `build:pages` 결과로 draft-room 스펙: 6 통과·나머지 실패 — 방 서버 주소 없이 만든 빌드로 방 기능 스펙을 돌린 절차 문제(코드 결함 아님).
+- B `build:room`(방 서버 주소 포함) 결과로 `test:room:e2e`: 10/10 통과(실측).
+- C roster 스펙(dev/launch): 2건 실패 — 캡처 경로가 `C:\C:\...`로 만들어지는 Windows 경로 결함(실제 결함).
+- D 같은 스펙(LMQ1 bc7dadc 적용본): 2/2 통과. LMQ1의 스펙 파일 변경만 dev/launch에 반영 후 재실행 2/2 통과(41.3초, 실측). 문서 충돌로 cherry-pick 대신 파일 단위 반영.
+- 테스트가 덮어쓴 `docs/captures` 이미지는 원래대로 되돌림.

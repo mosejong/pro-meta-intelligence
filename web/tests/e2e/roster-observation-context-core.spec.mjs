@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { enterDraftForReview } from "./enter-draft-review.mjs";
 import { showPanel } from "./studio-panels.mjs";
 
@@ -58,7 +59,7 @@ test("prepared roster observation context is saved with a practice and resumed o
   const asOf = await card.locator("time").getAttribute("datetime");
   await card.scrollIntoViewIfNeeded();
   await mkdir(captures, { recursive: true });
-  await observation.screenshot({ path: new URL(`prepared-${testInfo.project.name}.png`, captures).pathname });
+  await observation.screenshot({ path: fileURLToPath(new URL(`prepared-${testInfo.project.name}.png`, captures)) });
 
   // A→B→A withdraws the preparation.
   const redJungle = redSelects.nth(1);
@@ -106,7 +107,7 @@ test("prepared roster observation context is saved with a practice and resumed o
   await expect(redJungle).toHaveValue(jungleValue);
   await expect(nuguriSlot).toHaveValue(nuguri.id);
   await card.scrollIntoViewIfNeeded();
-  await observation.screenshot({ path: new URL(`restored-${testInfo.project.name}.png`, captures).pathname });
+  await observation.screenshot({ path: fileURLToPath(new URL(`restored-${testInfo.project.name}.png`, captures)) });
 
   // Not-restored path: only sources.retrieved_at changed (same catalog_id/cutoff, season refs still verify).
   await redJungle.selectOption(otherValue);
@@ -124,5 +125,5 @@ test("prepared roster observation context is saved with a practice and resumed o
   await expect(redJungle).toHaveValue(jungleValue);
   await expect(status).toContainText("준비된 관측 문맥 없음");
   await expect(observation.locator(".roster-observation-card")).toHaveCount(0);
-  await observation.screenshot({ path: new URL(`not-restored-${testInfo.project.name}.png`, captures).pathname });
+  await observation.screenshot({ path: fileURLToPath(new URL(`not-restored-${testInfo.project.name}.png`, captures)) });
 });
