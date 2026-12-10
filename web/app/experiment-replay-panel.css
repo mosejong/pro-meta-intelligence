@@ -22,6 +22,11 @@ main.draft-lab.draft-studio .experiment-replay input[type="number"] { min-width:
 main.draft-lab.draft-studio .experiment-replay input[aria-invalid="true"] { border-color: #e58b8b; }
 main.draft-lab.draft-studio .experiment-replay-field-help { color: var(--studio-muted); font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
 main.draft-lab.draft-studio .experiment-replay-issue { color: #e58b8b; font-size: 11px; }
+/* LM20b: draft → assumption suggestion (display only). */
+main.draft-lab.draft-studio .draft-suggestion-boundary,
+main.draft-lab.draft-studio .draft-suggestion-unavailable { color: var(--studio-muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+main.draft-lab.draft-studio .draft-suggestion { grid-column: 1 / -1; display: grid; gap: 4px; font-size: 12px; overflow-wrap: anywhere; }
+main.draft-lab.draft-studio .draft-suggestion-reasons { margin: 4px 0 0; padding-left: 16px; color: var(--studio-muted); font-size: 11px; line-height: 1.4; }
 main.draft-lab.draft-studio .experiment-replay-run { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
 main.draft-lab.draft-studio .experiment-replay-run .experiment-replay-field { width: min(180px, 100%); }
 main.draft-lab.draft-studio .experiment-replay button { min-height: 36px; padding: 6px 12px; font-size: 12px; }

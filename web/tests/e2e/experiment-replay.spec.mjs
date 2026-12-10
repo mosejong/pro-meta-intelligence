@@ -82,10 +82,19 @@ test("ready input → explicit run → pause/step/speed/seek/reset → later dra
   for (const side of ["blue", "red"]) for (const [i, role] of ROLES.entries()) await roleSlot(page, side, role).selectOption({ index: i + 1 });
   await expect(readiness(page).getByRole("status").filter({ hasText: "입력 준비 완료" })).toBeVisible();
 
-  // Neutral defaults, nothing pre-filled from teams/champions; invalid values block the run.
+  // LM20b: untouched inputs start from the draft suggestion (authored rules, editable), shown per team;
+  // invalid values block the run.
   const inputs = panel(page).locator('.experiment-replay-team input[type="number"]');
   await expect(inputs).toHaveCount(6);
-  for (let i = 0; i < 6; i += 1) await expect(inputs.nth(i)).toHaveValue("0");
+  await expect(panel(page).locator(".draft-suggestion-boundary")).toContainText("실제 경기에서 검증된 예측값: 검증된 예측 없음");
+  await expect(panel(page).locator(".draft-suggestion")).toHaveCount(2);
+  for (const box of await panel(page).locator(".draft-suggestion").all()) await expect(box).toContainText("입력값 = 제안값");
+  for (let i = 0; i < 6; i += 1) {
+    const value = Number(await inputs.nth(i).inputValue());
+    expect(Number.isFinite(value) && Math.abs(value) <= 1 && Math.abs(value * 10 - Math.round(value * 10)) < 1e-9).toBe(true);
+  }
+  // The rest of this flow starts from neutral values set by hand (the suggestion is editable).
+  for (let i = 0; i < 6; i += 1) await inputs.nth(i).fill("0");
   const helpIds = new Set();
   for (let i = 0; i < 6; i += 1) {
     const input = inputs.nth(i);

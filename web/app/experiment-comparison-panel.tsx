@@ -4,7 +4,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import { MIXED_SEASON_SCOPE, sameSimulationInput, type SimulationInputSnapshot } from "./simulation-scenario";
 import { ASSUMPTION_FIELDS, CORE_TEAM_IDS, type AssumptionDraft, type AssumptionField, type ExperimentRun } from "./experiment-replay";
 import { planBaselineInputs } from "./experiment-baseline-inputs";
-import { compareExperimentRuns, freezeBaseline, OUTCOME_STATS, type OutcomeComparison, type OutcomeStat } from "./experiment-comparison";
+import { compareExperimentRuns, freezeBaseline, OUTCOME_STATS, type DraftChange, type OutcomeComparison, type OutcomeStat } from "./experiment-comparison";
+import { matchesSuggestion, suggestAssumptions, suggestionValuesText, type AssumptionSuggestion, type TeamSuggestion } from "./draft-assumption-suggestion";
+import { RESULT_KIND_NOTE, SuggestionReasons } from "./draft-assumption-suggestion-panel";
+import { roleLabel } from "./champion-roles";
+import type { RadarReport } from "./radar-types";
 import { SimulationResultBoundary } from "./simulation-tool-notice";
 import { ExperimentBatchPanel } from "./experiment-batch-panel";
 import { ExperimentComparisonSharePanel } from "./experiment-comparison-share-panel";
@@ -21,7 +25,51 @@ type ExperimentComparisonPanelProps = {
   blocked?: boolean;
   /** Fills only the seed text and the two teams' assumption texts. Missing → load button disabled. */
   onLoadBaselineInputs?: (plan: { seedText: string; drafts: Record<string, AssumptionDraft> }) => void;
+  /** LM20b: report for the draft suggestion basis of A and B (display only). Missing → basis not shown. */
+  report?: RadarReport | null;
+  nameOf?: (championId: string) => string;
 };
+
+const sideText = (side: "BLUE" | "RED") => side === "BLUE" ? "블루" : "레드";
+
+/**
+ * LM20b: what differs between the A and B drafts, and how the draft suggestion (authored rules) moved
+ * each team's assumptions. The suggestion is recomputed from each run's own fixed input; it never
+ * re-runs the model. Whether the run used the suggestion or an edited value is stated per team.
+ */
+export function DraftChangeBasis({ change, baseline, run, report, nameOf, label }: {
+  change: DraftChange; baseline: ExperimentRun; run: ExperimentRun; report: RadarReport | null; nameOf: (id: string) => string; label: (sourceId: string) => string;
+}) {
+  const names = (ids: string[]) => ids.length ? ids.map(nameOf).join(", ") : "없음";
+  const sa: AssumptionSuggestion | null = report ? suggestAssumptions(report, baseline.snapshot, nameOf) : null;
+  const sb: AssumptionSuggestion | null = report ? suggestAssumptions(report, run.snapshot, nameOf) : null;
+  const usedOf = (r: ExperimentRun, sourceId: string) => CORE_TEAM_IDS.map((core) => r.teams[core]).find((team) => team.sourceId === sourceId)?.assumptions ?? null;
+  const followed = (used: Record<AssumptionField, number> | null, s: TeamSuggestion) =>
+    used ? matchesSuggestion({ lane: String(used.lane), tempo: String(used.tempo), teamfight: String(used.teamfight) }, s) : false;
+  return <section className="experiment-comparison-draft" aria-label="밴픽 차이와 가정값 제안 근거">
+    <h5>밴픽 차이 (A → B)</h5>
+    <p className="experiment-comparison-hint">밴픽은 모델에 직접 들어가지 않습니다. 밴픽이 바뀌면 작성 규칙의 가정값 제안이 바뀌고, 실행에 쓴 가정값을 통해서만 결과가 달라집니다.{change.firstPickChanged ? " 선픽 진영도 다릅니다." : ""}{change.previousGamesChanged ? " 이전 세트 기록도 다릅니다." : ""}</p>
+    <ul>{change.teams.map((team) => <li key={team.sourceId} data-source-id={team.sourceId}>
+      <b>{label(team.sourceId)}</b>{team.sideA !== team.sideB ? ` (진영 ${sideText(team.sideA)} → ${sideText(team.sideB)})` : ""}
+      {" · "}픽 추가 {names(team.picksAdded)} · 픽 제외 {names(team.picksRemoved)} · 밴 추가 {names(team.bansAdded)} · 밴 제외 {names(team.bansRemoved)}
+      {team.roles.length > 0 && <> · 역할 변경 {team.roles.map(([role, a, b]) => `${roleLabel[role]} ${nameOf(a)} → ${nameOf(b)}`).join(", ")}</>}
+    </li>)}</ul>
+    {sa?.ok && sb?.ok ? <div className="experiment-comparison-basis">
+      <h5>밴픽에서 나온 가정값 제안 (작성 규칙, 실제 경기에서 측정하지 않음)</h5>
+      {change.teams.map((team) => {
+        const ta = sa.teams[team.sourceId], tb = sb.teams[team.sourceId];
+        if (!ta || !tb) return null;
+        const usedA = usedOf(baseline, team.sourceId), usedB = usedOf(run, team.sourceId);
+        return <div key={team.sourceId} data-source-id={team.sourceId}>
+          <p><b>{label(team.sourceId)}</b> 제안 A {suggestionValuesText(ta)} → B {suggestionValuesText(tb)}
+            {" "}<small>(실행 A {followed(usedA, ta) ? "제안값 그대로" : "사용자가 고친 값"} · 실행 B {followed(usedB, tb) ? "제안값 그대로" : "사용자가 고친 값"})</small></p>
+          <details><summary>B 제안 이유</summary><SuggestionReasons team={tb} /></details>
+          <details><summary>A 제안 이유</summary><SuggestionReasons team={ta} /></details>
+        </div>;
+      })}
+    </div> : <p className="experiment-comparison-hint">현재 분석 자료로 두 실행의 가정값 제안 근거를 다시 만들 수 없어 근거를 표시하지 않습니다.</p>}
+  </section>;
+}
 
 const fieldLabels: Record<AssumptionField, string> = { lane: "라인", tempo: "운영", teamfight: "한타" };
 const statLabels: Record<OutcomeStat, string> = { gold: "모델 자원", kills: "모델 킬", objectives: "추상 오브젝트", base: "기지 내구도" };
@@ -59,7 +107,7 @@ export function ExperimentComparisonOutcome({ outcome, seed, label }: { outcome:
  * Optional A/B of two explicit assumption runs, collapsed by default. A lives only in this
  * component's memory; keeping, replacing or clearing it never changes the draft, run or playback.
  */
-export function ExperimentComparisonPanel({ run, shownMinute, readyInput, blocked = true, onLoadBaselineInputs }: ExperimentComparisonPanelProps) {
+export function ExperimentComparisonPanel({ run, shownMinute, readyInput, blocked = true, onLoadBaselineInputs, report = null, nameOf = (id) => id }: ExperimentComparisonPanelProps) {
   const [baseline, setBaseline] = useState<ExperimentRun | null>(null);
   const [message, setMessage] = useState("");
   const [focusRequest, setFocusRequest] = useState(0);
@@ -75,7 +123,7 @@ export function ExperimentComparisonPanel({ run, shownMinute, readyInput, blocke
     const kept = freezeBaseline(run, shownMinute);
     if (!kept.ok) { setMessage(kept.message); return; }
     setBaseline(kept.baseline);
-    setMessage(`실행 #${kept.baseline.runId}을 기준 A로 보관했습니다. 가정값을 바꿔 새로 실행한 뒤 끝까지 재생하면 비교합니다.`);
+    setMessage(`실행 #${kept.baseline.runId}을 기준 A로 보관했습니다. 가정값이나 밴픽을 바꿔 새로 실행한 뒤 끝까지 재생하면 비교합니다.`);
     setFocusRequest((n) => n + 1);
   }
   function clear() {
@@ -96,7 +144,9 @@ export function ExperimentComparisonPanel({ run, shownMinute, readyInput, blocke
   const loadReason = !baseline ? "" : !onLoadBaselineInputs ? "이 화면에서는 기준 A 가정값 불러오기를 사용할 수 없습니다."
     : loadPlan && !loadPlan.ok ? loadPlan.message : "";
 
-  const comparison = baseline && !isBaseline ? compareExperimentRuns(baseline, run, shownMinute) : null;
+  // LM20b: this panel is the draft-strategy path, so a different draft/role assignment is compared (and shown).
+  const comparison = baseline && !isBaseline ? compareExperimentRuns(baseline, run, shownMinute, { allowDraftChange: true }) : null;
+  const draftChange = comparison?.ok ? comparison.draftChange ?? null : null;
   const label = labeler(CORE_TEAM_IDS.map((core) => run.teams[core]));
   const baselineLabel = baseline ? labeler(CORE_TEAM_IDS.map((core) => baseline.teams[core])) : label;
   const bIsEarlier = readyInput ? !sameSimulationInput(run.snapshot, readyInput) : true;
@@ -104,7 +154,7 @@ export function ExperimentComparisonPanel({ run, shownMinute, readyInput, blocke
   return <details className="experiment-comparison">
     <summary>가정 비교 (기준 A ↔ 실행 B){baseline ? ` · 기준 A 실행 #${baseline.runId}` : ""}</summary>
     <div className="experiment-comparison-body">
-      <p className="experiment-comparison-boundary" role="note">같은 밴픽·로스터·역할·자료·재현 번호에서 가정값만 바꾼 두 실행의 <b>모델 내부 차이</b>입니다. 실제 승률·선수 기여도·인과 효과가 아니며, 두 실행은 이 브라우저 화면에만 있어 페이지를 떠나면 사라지며, 비교 요약 글만 복사할 수 있습니다.</p>
+      <p className="experiment-comparison-boundary" role="note">같은 팀·로스터·자료·재현 번호에서 가정값(밴픽을 바꿨다면 밴픽에서 나온 가정값 제안 포함)이 다른 두 실행의 <b>모델 내부 차이</b>입니다. {RESULT_KIND_NOTE} 실제 승률·선수 기여도·인과 효과가 아니며, 두 실행은 이 브라우저 화면에만 있어 페이지를 떠나면 사라지며, 비교 요약 글만 복사할 수 있습니다.</p>
 
       <div className="experiment-comparison-actions">
         {!baseline && <button type="button" disabled={!complete} onClick={keep}>이 실행을 비교 기준 A로 보관</button>}
@@ -125,7 +175,7 @@ export function ExperimentComparisonPanel({ run, shownMinute, readyInput, blocke
         })}</ul>
       </div>}
 
-      {baseline && isBaseline && <p className="experiment-comparison-hint">현재 실행이 기준 A입니다. 가정값을 바꾸고 같은 재현 번호로 새로 실행하면 실행 B로 비교합니다.</p>}
+      {baseline && isBaseline && <p className="experiment-comparison-hint">현재 실행이 기준 A입니다. 가정값이나 밴픽(같은 팀·로스터)을 바꾸고 같은 재현 번호로 새로 실행하면 실행 B로 비교합니다.</p>}
 
       {comparison && <section className="experiment-comparison-result" aria-label={`기준 A 실행 #${baseline!.runId}와 실행 B #${run.runId} 비교`}>
         <h4>실행 B · #{run.runId}{bIsEarlier ? " · 기존 실행끼리 비교 (B 실행 뒤 현재 밴픽 입력이 바뀌었습니다)" : ""}</h4>
@@ -133,8 +183,11 @@ export function ExperimentComparisonPanel({ run, shownMinute, readyInput, blocke
           <p>같은 조건이 아니어서 비교하지 않습니다.</p>
           <ul>{comparison.refusals.map((refusal) => <li key={refusal.code}>{refusal.message}</li>)}</ul>
         </div> : <>
+          {draftChange && <DraftChangeBasis change={draftChange} baseline={baseline!} run={run} report={report} nameOf={nameOf} label={label} />}
           <p className="experiment-comparison-kind">
-            {comparison.changeKind === "NONE" ? "가정 변경 없음 · 같은 가정·재현 번호이므로 모델 결과 차이는 0입니다."
+            {comparison.changeKind === "NONE" ? (draftChange
+              ? "밴픽은 다르지만 실행에 쓴 가정값이 같습니다 · 이 모델은 가정값만 읽으므로 모델 결과 차이는 0입니다."
+              : "가정 변경 없음 · 같은 가정·재현 번호이므로 모델 결과 차이는 0입니다.")
               : comparison.changeKind === "SINGLE" ? `가정 1개 변경: ${label(comparison.changes[0].sourceId)} ${fieldLabels[comparison.changes[0].field]} ${comparison.changes[0].a} → ${comparison.changes[0].b}`
               : `가정 ${comparison.changes.length}개 변경 · 여러 가정을 함께 바꿨으므로 차이를 한 가정 탓으로 나눌 수 없습니다.`}
           </p>
@@ -153,15 +206,18 @@ export function ExperimentComparisonPanel({ run, shownMinute, readyInput, blocke
           </div>
           {comparison.outcome ? <ExperimentComparisonOutcome outcome={comparison.outcome} seed={comparison.seed} label={label} />
             : <p className="experiment-comparison-pending">실행 B 재생이 끝나면 결과 비교를 표시합니다.</p>}
-          {comparison.outcome && <ExperimentComparisonHistoryPanel key={`${baseline!.runId}-${run.runId}`} baseline={baseline!} run={run} shownMinute={shownMinute} />}
+          {comparison.outcome && !draftChange && <ExperimentComparisonHistoryPanel key={`${baseline!.runId}-${run.runId}`} baseline={baseline!} run={run} shownMinute={shownMinute} />}
         </>}
       </section>}
 
-      {baseline && (baseline.snapshot.scope === MIXED_SEASON_SCOPE || run.snapshot.scope === MIXED_SEASON_SCOPE
+      {/* Summary text, history and batch keep the strict same-draft rule; for a draft A/B they are not offered. */}
+      {baseline && draftChange && <p className="experiment-comparison-hint experiment-comparison-draft-limits">밴픽이 다른 A/B는 이 화면 비교만 지원합니다. 비교 요약 복사·자원 흐름 비교·여러 재현 번호 반복은 같은 밴픽 A/B에서만 사용할 수 있습니다.</p>}
+
+      {baseline && !draftChange && (baseline.snapshot.scope === MIXED_SEASON_SCOPE || run.snapshot.scope === MIXED_SEASON_SCOPE
         ? <p className="experiment-mixed-unsupported" role="note">혼합 명단 실행의 A/B는 비교 문구 복사를 지원하지 않습니다(문구에 시즌 선수 문맥을 담지 않음).</p>
         : <ExperimentComparisonSharePanel baseline={baseline} run={run} shownMinute={shownMinute} />)}
 
-      {baseline && <ExperimentBatchPanel baseline={baseline} run={run} shownMinute={shownMinute}
+      {baseline && !draftChange && <ExperimentBatchPanel baseline={baseline} run={run} shownMinute={shownMinute}
         ready={!isBaseline && !!comparison?.ok && !!comparison.outcome} label={label} />}
     </div>
   </details>;

@@ -219,7 +219,14 @@ test("LM19: simulation tab is an assumption-based analysis tool with boundary, r
   assert.ok(start > 0 && notice > start && notice < html.indexOf('class="simulation-readiness"'), "notice heads the simulation panel");
   assert.ok(text.includes(`<h2 id="simulation-tool-title">${toolTitle}</h2>`));
   assert.match(text, /실제 경기 예측이 아니며, 어떤 픽이나 밴을 하라고 권하지 않습니다/);
-  assert.match(text, /밴픽만 바꿔서는 결과가 달라지지 않습니다/);
+  // LM20b: the draft now reaches the model only through the (editable) assumption suggestion.
+  assert.doesNotMatch(text, /밴픽만 바꿔서는 결과가 달라지지 않습니다/);
+  assert.match(text, /밴픽·선수는 모델 계산\(assumption-manager-v1\)에 직접 들어가지 않습니다/);
+  assert.match(text, /밴픽을 바꾸면 작성 규칙\(실제 경기에서 측정하지 않음\)으로 만든 가정값 제안이 바뀌고, 그 가정값을 통해서만 결과가 달라집니다/);
+  assert.match(text, /제안값은 고칠 수 있습니다\. 실제 경기에서 검증된 예측값: 검증된 예측 없음\./);
+  assert.match(text, /밴픽은 아래 가정값 제안\(작성 규칙, 고칠 수 있음\)을 통해서만 반영됩니다/);
+  // No ready input on the first render: no suggestion panel, no run.
+  assert.doesNotMatch(html, /class="draft-suggestion"/);
   // The first server render uses the bundled demo report (radar-dashboard.tsx initial state = sampleReport, fixture_only);
   // the client replaces it with the published feed (fixture_only false), so the demo notice appears once here.
   assert.equal(html.split('class="simulation-tool-fixture"').length - 1, 1, "demo notice follows the rendered (demo) report");

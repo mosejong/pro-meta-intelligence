@@ -6,6 +6,8 @@ import type { OpponentTeam, RadarReport } from "./radar-types";
 import { captureRoster, type LiveRoster, type RosterSlotRecord } from "./roster-comparison";
 import { basisKey, rosterBasis, ROSTER_ROLES, type RosterRole } from "./roster-scenario";
 import {
+  ASSUMPTION_SUGGESTION_RULES,
+  MANAGER_SCENARIO_SCHEMA,
   buildSimulationReadiness,
   championKey,
   emptyChampionRoles,
@@ -236,7 +238,9 @@ export function SimulationReadinessPanel({ report, blueTeam, redTeam, selections
     setReading(false);
     if (result.ok) {
       setReplay({ fileName: file.name, snapshot: result.snapshot });
-      setReplayMessage({ tone: "status", text: `"${file.name}" 파일의 입력을 다시 검증했고 기록된 준비 결과와 일치합니다. 읽기 전용으로 표시합니다.` });
+      const legacyNote = result.schemaVersion < MANAGER_SCENARIO_SCHEMA
+        ? ` 이전 형식(v${result.schemaVersion}) 파일이라 가정값 제안 규칙 기록이 없습니다. 가정값 제안은 현재 규칙(${ASSUMPTION_SUGGESTION_RULES})으로 다시 계산합니다.` : "";
+      setReplayMessage({ tone: "status", text: `"${file.name}" 파일의 입력을 다시 검증했고 기록된 준비 결과와 일치합니다. 읽기 전용으로 표시합니다.${legacyNote}` });
     } else {
       setReplay(null);
       setReplayMessage({ tone: "alert", text: `"${file.name}" 파일을 재현하지 못했습니다. ${result.message}` });

@@ -1303,7 +1303,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     {/* Assumption experiment on the validated ready input; runs only on its explicit button.
         Past-season players are not experiment input, so a stale ready input is never passed on. */}
     <RosterObservationSummary preparation={preparedObservation} />
-    <ExperimentReplayPanel readyInput={experimentReadyInput} blocked={!canSelect || room.active} nameOf={nameOf} />
+    <ExperimentReplayPanel readyInput={experimentReadyInput} blocked={!canSelect || room.active} nameOf={nameOf} report={report} />
     </div>
     </div>
     </div>

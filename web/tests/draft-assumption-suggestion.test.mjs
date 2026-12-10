@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 
-// LM20a: draft → default assumption suggestion (authored rules). Rule module only; screen wiring and the
-// draft-strategy A/B path are LM20b.
+// LM20a: draft → default assumption suggestion (authored rules).
+// LM20b: screen wiring (suggestion panel, result-kind boundary) and the draft-strategy A/B path.
 test("LM20a draft assumption suggestion rules", async (t) => {
   const vite = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false,
     publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
@@ -16,6 +18,10 @@ test("LM20a draft assumption suggestion rules", async (t) => {
     const R = await vite.ssrLoadModule("/app/roster-scenario.ts");
     const D = await vite.ssrLoadModule("/app/draft-agent.ts");
     const C = await vite.ssrLoadModule("/app/draft-comparison.ts");
+    const X = await vite.ssrLoadModule("/app/experiment-comparison.ts");
+    const { ExperimentReplayPanel } = await vite.ssrLoadModule("/app/experiment-replay-panel.tsx");
+    const { DraftChangeBasis } = await vite.ssrLoadModule("/app/experiment-comparison-panel.tsx");
+    const P = await vite.ssrLoadModule("/app/draft-assumption-suggestion-panel.tsx");
     const baseReport = JSON.parse(await readFile(new URL("../public/feed/current.json", import.meta.url), "utf8"));
     const ROLES = R.ROSTER_ROLES;
     const pp = (champion_id, role, game_count) => ({ champion_id, role, game_count, game_rate: 0.1, phase_1_count: 0, phase_2_count: 0, evidence_event_ids: [] });
@@ -57,10 +63,13 @@ test("LM20a draft assumption suggestion rules", async (t) => {
       RED: { TOP: plan.RED.PICK[2], JUNGLE: plan.RED.PICK[0], MID: plan.RED.PICK[1], BOTTOM: plan.RED.PICK[3], SUPPORT: plan.RED.PICK[4] },
     });
 
-    function snapshotOf(ctx, plan) {
+    /** `rosterShift` swaps team A's SUPPORT for a player outside the ten slots (roster-only difference). */
+    function snapshotOf(ctx, plan, { rosterShift = 0 } = {}) {
       const { report, tA, tB, slots } = ctx;
+      const players = [...R.buildRosterIndex(report.opponent_prep.teams).players.values()];
+      if (rosterShift) assert.ok(players.length > 10 + rosterShift, "the feed has a player outside the ten slots");
       const rosters = Object.fromEntries([tA.team_id, tB.team_id].map((id) => [id, Object.fromEntries(ROLES.map((role) => {
-        const p = slots[id][role];
+        const p = rosterShift && id === tA.team_id && role === "SUPPORT" ? players[10 + rosterShift] : slots[id][role];
         return [role, { source_team_id: p.source_team_id, player_id: p.player_id }];
       }))]));
       const roles = rolesOf(plan);
@@ -255,6 +264,123 @@ test("LM20a draft assumption suggestion rules", async (t) => {
       assert.deepEqual(assumptionsOf(r1), [sg1.teams[[A, B].sort()[0]].assumptions, sg1.teams[[A, B].sort()[1]].assumptions]);
       assert.deepEqual(r1.result, again.result, "same draft + same seed → same model result");
       assert.notDeepEqual(assumptionsOf(r1), assumptionsOf(r2), "a different draft reaches the model through different assumptions");
+    });
+
+    // ---- LM20b ----
+    const sg1 = G.suggestAssumptions(ctx.report, s1), sg2 = G.suggestAssumptions(ctx.report, s2);
+    const draftsOf = (sg) => ({ [A]: G.suggestionDraft(sg.teams[A]), [B]: G.suggestionDraft(sg.teams[B]) });
+    let counter = 0;
+    const run = (snap, seed, drafts) => { const r = E.buildExperimentRun(++counter, snap, seed, drafts); assert.equal(r.ok, true, JSON.stringify(r.issues)); return r.run; };
+
+    await t.test("LM20b draft-strategy A/B: strict by default, allowed only with the option; result follows assumptions only", () => {
+      const a = run(s1, "7", draftsOf(sg1)), b = run(s2, "7", draftsOf(sg2));
+      const strict = X.compareExperimentRuns(a, b, b.endMinute);
+      assert.equal(strict.ok, false);
+      assert.ok(strict.refusals.some((r) => r.code === "DRAFT"));
+      assert.equal("draftChange" in strict, false);
+      const c = X.compareExperimentRuns(a, b, b.endMinute, { allowDraftChange: true });
+      assert.equal(c.ok, true, JSON.stringify(c.refusals));
+      assert.notEqual(c.outcome, null);
+      assert.equal(c.changeKind, "MULTIPLE");
+      assert.deepEqual(c.changes.map((x) => [x.sourceId, x.field, x.a, x.b]).sort(), [
+        [A, "lane", 0.2, 0.1], [A, "tempo", 0.2, 0.1], [A, "teamfight", 0.1, 0.3],
+        [B, "lane", 0.1, 0], [B, "tempo", -0.1, -0.3], [B, "teamfight", -0.2, -0.1],
+      ].sort());
+      const team = (id) => c.draftChange.teams.find((x) => x.sourceId === id);
+      assert.deepEqual([team(A).picksAdded, team(A).picksRemoved, team(A).bansAdded, team(A).bansRemoved], [["Renekton"], ["Gnar"], ["Vi"], ["Kindred"]]);
+      assert.deepEqual(team(A).roles, [["TOP", "Gnar", "Renekton"]]);
+      assert.deepEqual(team(B).roles, [["JUNGLE", "Vi", "Sejuani"]]);
+      assert.deepEqual([team(B).picksAdded, team(B).picksRemoved, team(B).bansAdded, team(B).bansRemoved], [["Sejuani"], ["Vi"], [], []]);
+      assert.deepEqual([c.draftChange.firstPickChanged, c.draftChange.previousGamesChanged], [false, false]);
+      // Same draft with the option: no draft change, same numbers as the strict comparison.
+      const same = run(s1, "7", draftsOf(sg1));
+      const sameAllowed = X.compareExperimentRuns(a, same, same.endMinute, { allowDraftChange: true });
+      assert.equal(sameAllowed.draftChange, null);
+      const { draftChange: _d, ...rest } = sameAllowed; void _d;
+      assert.deepEqual(rest, X.compareExperimentRuns(a, same, same.endMinute));
+      // The draft alone never moves the model: neutral assumptions on both drafts → zero difference.
+      const neutral = { [A]: { ...E.NEUTRAL_DRAFT }, [B]: { ...E.NEUTRAL_DRAFT } };
+      const n = X.compareExperimentRuns(run(s1, "7", neutral), run(s2, "7", neutral), 999, { allowDraftChange: true });
+      assert.equal(n.ok, true, JSON.stringify(n.refusals));
+      assert.equal(n.changeKind, "NONE");
+      assert.notEqual(n.draftChange, null);
+      for (const row of n.outcome.teams) for (const stat of X.OUTCOME_STATS) assert.equal(row.delta[stat], 0);
+      // Other conditions stay strict on this path.
+      assert.deepEqual(X.compareExperimentRuns(a, run(s2, "8", draftsOf(sg2)), 999, { allowDraftChange: true }).refusals.map((r) => r.code), ["SEED"]);
+      const rosterChanged = run(snapshotOf(ctx, draft2, { rosterShift: 1 }), "7", draftsOf(sg2));
+      assert.deepEqual(X.compareExperimentRuns(a, rosterChanged, 999, { allowDraftChange: true }).refusals.map((r) => r.code), ["ROSTER"]);
+      // Only the literal `true` opens the path; anything else (including an inherited flag) is a no.
+      for (const bad of [null, 1, "yes", [], { allowDraftChange: "true" }, { allowDraftChange: 1 }, Object.create({ allowDraftChange: true })]) {
+        assert.equal(X.compareExperimentRuns(a, b, 999, bad).ok, false, `option ${JSON.stringify(bad)} is not a yes`);
+      }
+      // Untrusted copies are still refused with the option.
+      assert.deepEqual(X.compareExperimentRuns(structuredClone(a), b, 999, { allowDraftChange: true }).refusals.map((r) => r.code), ["UNTRUSTED"]);
+    });
+
+    await t.test("LM20b panel: inputs start from the suggestion, with reasons and the result-kind boundary", () => {
+      const html = renderToStaticMarkup(createElement(ExperimentReplayPanel, { readyInput: s1, blocked: false, nameOf: (id) => id, report: ctx.report }));
+      const text = html.replaceAll("<!-- -->", "");
+      const valueOf = (team, field) => html.match(new RegExp(`id="experiment-${field}-${team.replace(/[^A-Za-z0-9_-]/g, "_")}"[^>]*value="([^"]*)"`))?.[1];
+      assert.deepEqual([valueOf(A, "lane"), valueOf(A, "tempo"), valueOf(A, "teamfight")], ["0.2", "0.2", "0.1"]);
+      assert.deepEqual([valueOf(B, "lane"), valueOf(B, "tempo"), valueOf(B, "teamfight")], ["0.1", "-0.1", "-0.2"]);
+      assert.match(text, /계수는 작성 규칙이며 실제 경기에서 측정하지 않았습니다/);
+      assert.match(text, /실제 경기에서 검증된 예측값: 검증된 예측 없음 · 아래 실행 결과는 사용자 가정 기반 결과입니다/);
+      assert.match(text, /draft-assumption-rules-v1/);
+      assert.match(text, /밴픽 제안:<\/b> 라인 \+0\.2 · 운영 \+0\.2 · 한타 \+0\.1 <small>\(입력값 = 제안값\)/);
+      assert.equal((html.match(/class="draft-suggestion" data-source-id=/g) ?? []).length, 2);
+      assert.match(text, /<summary>제안 이유 \(작성 규칙, 실제 경기에서 측정하지 않음\)<\/summary>/);
+      assert.match(text, /data-rule="OWN_PRIORITY_PICKED"/);
+      assert.doesNotMatch(text, /현재 밴픽 제안값으로 채우기/, "nothing to restore while inputs equal the suggestion");
+      assert.doesNotMatch(text, /추천 픽|이 픽을 하(라|세요)|승률 \d|확률 \d/);
+      assert.doesNotMatch(html, /aria-label="가정 실험 재생"/, "no run on render");
+      // Draft 2 gives other start values (the draft reaches the inputs only through the suggestion).
+      const html2 = renderToStaticMarkup(createElement(ExperimentReplayPanel, { readyInput: s2, blocked: false, nameOf: (id) => id, report: ctx.report }));
+      const valueOf2 = (team, field) => html2.match(new RegExp(`id="experiment-${field}-${team.replace(/[^A-Za-z0-9_-]/g, "_")}"[^>]*value="([^"]*)"`))?.[1];
+      assert.deepEqual([valueOf2(A, "lane"), valueOf2(A, "tempo"), valueOf2(A, "teamfight")], ["0.1", "0.1", "0.3"]);
+      // A report that is not the fixed one, or no report: no suggestion, neutral inputs; the reason is shown when known.
+      const other = structuredClone(ctx.report); other.cutoff = "2000-01-01T00:00:00Z";
+      const refused = renderToStaticMarkup(createElement(ExperimentReplayPanel, { readyInput: s1, blocked: false, nameOf: (id) => id, report: other }));
+      assert.match(refused, /현재 분석 자료가 이 입력에 고정된 자료와 달라 가정값을 제안하지 않습니다/);
+      assert.match(refused, /입력란은 0\(중립\)에서 시작합니다/);
+      assert.doesNotMatch(refused, /class="draft-suggestion"/);
+      assert.equal((refused.match(/value="0"/g) ?? []).length, 6);
+      // The fallback note follows the inputs: edited teams keep their values, only unedited ones use 0.
+      const why = "자료가 다릅니다.";
+      assert.equal(P.suggestionUnavailableNote(why, 0), "자료가 다릅니다. 입력란은 0(중립)에서 시작합니다.");
+      assert.equal(P.suggestionUnavailableNote(why, 1), "자료가 다릅니다. 직접 고친 입력값은 그대로 두고, 고치지 않은 팀은 0(중립)을 씁니다.");
+      assert.equal(P.suggestionUnavailableNote(why, 2), "자료가 다릅니다. 직접 고친 입력값은 그대로 둡니다.");
+      for (const bad of [-1, 1.5, Number.NaN, Infinity, "1", null, undefined]) {
+        assert.equal(P.suggestionUnavailableNote(why, bad), "자료가 다릅니다. 입력란은 0(중립)에서 시작합니다.", String(bad));
+      }
+      assert.equal(P.suggestionUnavailableNote("", 0), "입력란은 0(중립)에서 시작합니다.");
+      assert.equal(P.suggestionUnavailableNote(undefined, 2), "직접 고친 입력값은 그대로 둡니다.");
+      const noReport = renderToStaticMarkup(createElement(ExperimentReplayPanel, { readyInput: s1, blocked: false, nameOf: (id) => id }));
+      assert.doesNotMatch(noReport, /class="draft-suggestion"|draft-suggestion-unavailable/);
+      assert.equal((noReport.match(/value="0"/g) ?? []).length, 6);
+    });
+
+    await t.test("LM20b comparison basis: draft difference and suggestion change per team (champion·role → assumptions)", () => {
+      const a = run(s1, "7", draftsOf(sg1));
+      const edited = draftsOf(sg2); edited[B] = { ...edited[B], lane: "0.5" };
+      const b = run(s2, "7", edited);
+      const c = X.compareExperimentRuns(a, b, b.endMinute, { allowDraftChange: true });
+      assert.equal(c.ok, true, JSON.stringify(c.refusals));
+      const props = { change: c.draftChange, baseline: a, run: b, nameOf: (id) => `이름:${id}`, label: (id) => `팀:${id}` };
+      const text = renderToStaticMarkup(createElement(DraftChangeBasis, { ...props, report: ctx.report })).replaceAll("<!-- -->", "");
+      assert.match(text, /<h5>밴픽 차이 \(A → B\)<\/h5>/);
+      assert.match(text, /픽 추가 이름:Renekton · 픽 제외 이름:Gnar · 밴 추가 이름:Vi · 밴 제외 이름:Kindred · 역할 변경 탑 이름:Gnar → 이름:Renekton/);
+      assert.match(text, /밴 추가 없음 · 밴 제외 없음 · 역할 변경 정글 이름:Vi → 이름:Sejuani/);
+      assert.match(text, new RegExp(`팀:${A.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</b> 제안 A 라인 \\+0\\.2 · 운영 \\+0\\.2 · 한타 \\+0\\.1 → B 라인 \\+0\\.1 · 운영 \\+0\\.1 · 한타 \\+0\\.3 <small>\\(실행 A 제안값 그대로 · 실행 B 제안값 그대로\\)`));
+      assert.match(text, /실행 A 제안값 그대로 · 실행 B 사용자가 고친 값/, "an edited value is labelled as the user's");
+      assert.match(text, /data-rule="OPPONENT_PRIORITY_BANNED"/);
+      assert.doesNotMatch(text, /선픽 진영도 다릅니다|이전 세트 기록도 다릅니다/);
+      // No report (or another one): the difference stays, the basis is not guessed.
+      for (const report of [null, Object.assign(structuredClone(ctx.report), { cutoff: "2000-01-01T00:00:00Z" })]) {
+        const fallback = renderToStaticMarkup(createElement(DraftChangeBasis, { ...props, report })).replaceAll("<!-- -->", "");
+        assert.match(fallback, /픽 추가 이름:Renekton/);
+        assert.match(fallback, /두 실행의 가정값 제안 근거를 다시 만들 수 없어 근거를 표시하지 않습니다/);
+        assert.doesNotMatch(fallback, /제안값 그대로|사용자가 고친 값/);
+      }
     });
   } finally {
     await vite.close();

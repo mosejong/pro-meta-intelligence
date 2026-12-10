@@ -5,10 +5,11 @@ import { ASSUMPTION_FIELDS, sourceTeamOrder, type AssumptionDraft, type Assumpti
 import type { OpponentTeam, RadarReport } from "./radar-types";
 import { ROSTER_ROLES, type RosterRole } from "./roster-scenario";
 import type { ManagerAssumptions } from "./simulation-core";
-import { simulationInputKey, type SimulationInputSnapshot } from "./simulation-scenario";
+import { ASSUMPTION_SUGGESTION_RULES, simulationInputKey, type SimulationInputSnapshot } from "./simulation-scenario";
 
 /**
- * LM20a: draft → default assumption suggestion (pure, authored rules). Screen wiring is LM20b.
+ * LM20a: draft → default assumption suggestion (pure, authored rules). Wired to the screen in LM20b
+ * (`experiment-replay-panel.tsx`, `experiment-comparison-panel.tsx`).
  *
  * The model (`assumption-manager-v1`) still reads only the three assumptions per team. This module turns
  * the fixed draft of one run into *suggested* starting values for those assumptions, with a reason line per
@@ -22,7 +23,8 @@ import { simulationInputKey, type SimulationInputSnapshot } from "./simulation-s
  * measured or fitted on real games. Same report + same snapshot → same suggestion (no randomness, no clock).
  */
 
-export const SUGGESTION_RULES_VERSION = "draft-assumption-rules-v1";
+/** Same string as the scenario file record (`assumption_suggestion_rules`, manager-scenario v2). */
+export const SUGGESTION_RULES_VERSION: typeof ASSUMPTION_SUGGESTION_RULES = ASSUMPTION_SUGGESTION_RULES;
 export const SUGGESTION_COEFFICIENT_NOTE = "계수는 작성 규칙이며 실제 경기에서 측정하지 않았습니다.";
 export const VERIFIED_PREDICTION_NOTE = "실제 경기에서 검증된 예측값: 검증된 예측 없음";
 

@@ -166,9 +166,13 @@ test("simulation input readiness: explicit roles, current rosters, detached snap
     assert.equal(exported.ok, true);
     const file = JSON.parse(exported.text);
 
-    await t.test("export: schema 1, one report, no outcome fields; replay reproduces the same input", () => {
+    await t.test("export: schema 2, one report, no outcome fields; replay reproduces the same input", () => {
       assert.equal(file.artifact_type, "manager-scenario");
-      assert.equal(file.schema_version, 1);
+      assert.equal(file.schema_version, 2);
+      assert.equal(file.assumption_suggestion_rules, "draft-assumption-rules-v1");
+      assert.equal(file.assumption_suggestion_rules, S.ASSUMPTION_SUGGESTION_RULES);
+      assert.deepEqual(Object.keys(file).filter((key) => key.startsWith("assumption")), ["assumption_suggestion_rules"], "suggested values are recomputed, never stored");
+      assert.deepEqual(Object.keys(file.input).filter((key) => key.startsWith("assumption")), []);
       assert.equal(file.input.roster.evidence_scope, "CURRENT_REPORT_PLAYER_OBSERVATIONS");
       assert.equal(file.readiness.outcome_computed, false);
       assert.equal(file.readiness.season_history_included, false);
@@ -176,6 +180,7 @@ test("simulation input readiness: explicit roles, current rosters, detached snap
       assert.doesNotMatch(exported.text, /"winner"|win_probability/);
       const replay = S.replayManagerScenario(exported.text);
       assert.equal(replay.ok, true, replay.message);
+      assert.equal(replay.schemaVersion, 2);
       assert.equal(S.sameSimulationInput(replay.snapshot, snapshot), true);
       const otherReport = structuredClone(report); otherReport.cutoff = "2000-01-01T00:00:00Z";
       assert.equal(S.serializeManagerScenario(otherReport, snapshot).ok, false);
@@ -188,8 +193,16 @@ test("simulation input readiness: explicit roles, current rosters, detached snap
         assert.equal(result.ok, false, label);
         return result.message;
       };
-      assert.match(reject((f) => { f.schema_version = 2; }, "future"), /버전/);
+      assert.match(reject((f) => { f.schema_version = 3; }, "future"), /버전/);
       assert.match(reject((f) => { f.schema_version = "1"; }, "string version"), /버전/);
+      assert.match(reject((f) => { f.schema_version = "2"; }, "string current version"), /버전/);
+      for (const bad of [0, -1, 1.5, Number.MAX_SAFE_INTEGER, null]) reject((f) => { f.schema_version = bad; }, `version ${bad}`);
+      // v2 needs the suggestion rules record, with the current rules version only.
+      reject((f) => { delete f.assumption_suggestion_rules; }, "v2 without rules record");
+      assert.match(reject((f) => { f.assumption_suggestion_rules = "draft-assumption-rules-v0"; }, "other rules version"), /제안 규칙 버전/);
+      reject((f) => { f.assumption_suggestion_rules = 1; }, "non-string rules version");
+      // v1 must not carry the v2 key.
+      reject((f) => { f.schema_version = 1; }, "v1 with the v2 key");
       reject((f) => { f.artifact_type = "assumption-manager-run"; }, "type");
       reject((f) => { f.winner = f.input.blue_team.team_id; }, "extra outcome field");
       reject((f) => { f.input.winner = "x"; }, "extra input field");
@@ -213,6 +226,21 @@ test("simulation input readiness: explicit roles, current rosters, detached snap
       reject((f) => { f.analysis_snapshot.cutoff = "x"; }, "report edit");
       assert.equal(S.replayManagerScenario("{").ok, false);
       assert.equal(S.replayManagerScenario("x".repeat(S.MAX_MANAGER_SCENARIO_BYTES + 1)).ok, false);
+    });
+
+    await t.test("LM20b: legacy v1 files (no suggestion rules record) are still read", () => {
+      const legacy = structuredClone(file);
+      legacy.schema_version = 1;
+      delete legacy.assumption_suggestion_rules;
+      const replay = S.replayManagerScenario(JSON.stringify(legacy, null, 2));
+      assert.equal(replay.ok, true, replay.message);
+      assert.equal(replay.schemaVersion, 1);
+      assert.equal(S.sameSimulationInput(replay.snapshot, snapshot), true);
+      assert.deepEqual(S.MANAGER_SCENARIO_LEGACY_SCHEMAS, [1]);
+      assert.equal(S.MANAGER_SCENARIO_SCHEMA, 2);
+      // Tampering is still refused on the legacy path.
+      const tampered = structuredClone(legacy); tampered.readiness.input_fingerprint = "0000000000000000";
+      assert.equal(S.replayManagerScenario(JSON.stringify(tampered)).ok, false);
     });
 
     await t.test("file entry: oversize by metadata, read failure and bad content never throw", async () => {

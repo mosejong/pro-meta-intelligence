@@ -1,7 +1,16 @@
 # 현재 인계 상태
 
 - 갱신: 2026-12-07 · 브랜치 `dev/launch`
-- 방금 한 작업: LM20a — 밴픽 → 가정값 기본 제안 규칙 모듈과 단위 테스트(`docs/DEVELOPMENT_LOG.md` LM20a 항목). 화면·모델·재현 파일은 변경 없음.
+- 방금 한 작업: LM20b — LM20a 제안 규칙을 시뮬레이션 화면에 연결(`docs/DEVELOPMENT_LOG.md` LM20b 항목). 모델 계산 변경 없음.
+  - 제안 패널: 입력란이 밴픽 제안값에서 시작하고 고칠 수 있다. 제안 이유와 `실제 경기에서 검증된 예측값: 검증된 예측 없음 · 아래 실행 결과는 사용자 가정 기반 결과입니다`를 함께 보여 준다(`experiment-replay-panel.tsx`, 새 `draft-assumption-suggestion-panel.tsx`, `draft-lab.tsx`가 `report`를 넘김).
+  - 다른 밴픽 A/B: `compareExperimentRuns(…, { allowDraftChange: true })`에서만 허용하고, 기본은 엄격 비교다. 비교 패널의 `DraftChangeBasis`가 챔피언·역할 차이와 제안 A→B를 보여 준다. 다른 밴픽일 때 공유·기록·여러 재현 번호 패널은 숨긴다.
+  - LM19 문구 `밴픽만 바꿔서는 결과가 달라지지 않습니다`를 바꿨다(`simulation-tool-notice.tsx`).
+  - 시나리오 파일 `schema_version` 2(`assumption_suggestion_rules` 키 추가)로 올렸다. v1도 계속 읽고, 읽을 때 이전 형식 안내를 보여 준다.
+  - 테스트 수정: `draft-assumption-suggestion.test.mjs`(하위 15개), `rendered-html`·`simulation-scenario`, e2e 3개(`simulation-readiness`·`experiment-replay`·`experiment-comparison`). 실행 결과: 미측정(AIWS 실행 예정). 타입 검사·lint·e2e·브라우저 동작: 미확인.
+  - 교차 검수 1회차 반영: 제안할 수 없을 때의 안내가 실제 입력 상태를 따른다(`suggestionUnavailableNote`, 고친 팀은 값 유지). `docs/DEVLOG.md`를 새로 만들었다(본문 기록 위치 안내 + LM20b 요약).
+  - `docs/wip/lm20_20261207/`: 이 작업에서 지우지 않았지만 2026-12-10 확인 때 이미 없었다. 누가 언제 제거했는지는 미확인이다. 내용은 그 전에 코드·테스트로 옮겼다.
+  - 화면 상태 전환(입력 수정 유지·제안값 복원·밴픽 변경 후 A/B)은 자동 테스트가 없다(미확인).
+- 이전 작업: LM20a — 밴픽 → 가정값 기본 제안 규칙 모듈과 단위 테스트(`docs/DEVELOPMENT_LOG.md` LM20a 항목). 화면·모델·재현 파일은 변경 없음.
   - 새 `web/app/draft-assumption-suggestion.ts`: `suggestAssumptions(report, snapshot, nameOf?)`(규칙 `draft-assumption-rules-v1`, 규칙 5개, 0.1 단위, 상한 있음, 이유 문장). 표시 상수 `SUGGESTION_COEFFICIENT_NOTE`·`VERIFIED_PREDICTION_NOTE`, 보조 함수 `suggestionDraft`·`matchesSuggestion`·`suggestionValuesText`·`signedValue`.
   - 챔피언 분류(근접·돌진) 자료가 저장소에 없어, 팀 우선 픽·선수 관측 챔피언·밴픽·역할 배정만 쓴다.
   - 교차 검수 1회차 반영:
@@ -9,7 +18,7 @@
     - 자료 식별자를 report 사본으로 계산한다. `evidenceIdentityOf`가 객체마다 캐시하므로 제자리 수정을 잡기 위해서다.
     - 두 팀 기록이 없으면 거절한다.
   - 새 `web/tests/draft-assumption-suggestion.test.mjs`(하위 12개), `web/package.json` test 목록에 추가. 실행 결과: 미측정(AIWS 실행 예정).
-  - 다음 LM20b가 할 일: 화면 연결, 다른 밴픽 A/B 허용(`experiment-comparison.ts`), LM19 문구 수정, rendered-html 단언. `docs/wip/lm20_20261207/`의 `tracked.diff`와 패널 초안을 재사용한다. 패널 초안의 `suggestionValuesText`·`signedValue` 정의는 지우고 이 모듈에서 가져온다. 테스트 초안의 A/B·패널 하위 테스트 2개도 LM20b에서 옮긴다. 옮긴 뒤 wip 폴더를 지운다. LM20a에서는 LM20b가 쓸 자료라 남겨 두었다.
+  - (LM20b에서 처리함. wip 폴더는 2026-12-10 확인 때 이미 없음) 다음 LM20b가 할 일: 화면 연결, 다른 밴픽 A/B 허용(`experiment-comparison.ts`), LM19 문구 수정, rendered-html 단언. `docs/wip/lm20_20261207/`의 `tracked.diff`와 패널 초안을 재사용한다. 패널 초안의 `suggestionValuesText`·`signedValue` 정의는 지우고 이 모듈에서 가져온다. 테스트 초안의 A/B·패널 하위 테스트 2개도 LM20b에서 옮긴다. 옮긴 뒤 wip 폴더를 지운다. LM20a에서는 LM20b가 쓸 자료라 남겨 두었다.
 - 이전 작업: LM19 — 시뮬레이션 화면을 '밴픽 전략 검증 분석 도구 — 사용자 가정 기반 실험'으로 정리(`docs/DEVELOPMENT_LOG.md` LM19 항목). 모델 계산 변경 없음.
   - 새 `web/app/simulation-tool-notice.tsx`/`.css`: 탭 맨 위 도구 안내 + 데모 자료(`fixture_only`) 안내, 결과 수치 옆 `사용자 가정 기반 실험, 실제 경기 예측 아님 · 반복 N회`(단일 실행 1회, 여러 재현 번호 비교는 분모).
   - 문구 수정: `experiment-batch-panel.tsx`(승리 → 이 팀 쪽으로 끝난 반복), `experiment-batch-summary.ts`(이긴 횟수·경기 끝난 분 → 반복·모델 실행, 경계 줄 추가), `experiment-replay-panel.tsx`·`experiment-result-text.ts`(기지·자원 점수 → 기지 내구도·모델 자원 비교), `draft-lab.tsx`(안내 삽입).

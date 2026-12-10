@@ -114,7 +114,8 @@ test("20 turns → explicit roles → fix → export → read-only replay → ro
   await (await downloadPromise).saveAs(filePath);
   const artifact = JSON.parse(await readFile(filePath, "utf8"));
   expect(artifact.artifact_type).toBe("manager-scenario");
-  expect(artifact.schema_version).toBe(1);
+  expect(artifact.schema_version).toBe(2);
+  expect(artifact.assumption_suggestion_rules).toBe("draft-assumption-rules-v1");
   expect(artifact.input.roster.evidence_scope).toBe("CURRENT_REPORT_PLAYER_OBSERVATIONS");
   expect(artifact.readiness.outcome_computed).toBe(false);
   const blueId = artifact.input.blue_team.team_id;
@@ -154,7 +155,7 @@ test("20 turns → explicit roles → fix → export → read-only replay → ro
   // Invalid files are rejected without touching the current work.
   const mutate = (fn) => { const copy = structuredClone(artifact); fn(copy); return Buffer.from(JSON.stringify(copy)); };
   for (const [name, buffer, message] of [
-    ["future.json", mutate((f) => { f.schema_version = 2; }), "지원하지 않는 시나리오 파일 버전"],
+    ["future.json", mutate((f) => { f.schema_version = 3; }), "지원하지 않는 시나리오 파일 버전"],
     ["tampered.json", mutate((f) => { f.readiness.input_fingerprint = "0000000000000000"; }), "준비 결과"],
     ["ghost.json", mutate((f) => { f.input.roster.rosters[blueId].TOP.player_id = "ghost-id"; }), "가상 로스터"],
     ["broken.json", Buffer.from("{"), "JSON 파일을 읽을 수 없습니다"],

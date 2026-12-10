@@ -59,6 +59,8 @@ test("keep finished run as A → change one assumption → B hidden until its en
   const outcomeTable = compare.getByTestId("experiment-comparison-outcome");
   const pending = compare.locator(".experiment-comparison-pending");
 
+  // LM20b: inputs start from the draft suggestion; this flow sets neutral values by hand first.
+  for (let i = 0; i < 6; i += 1) await inputs.nth(i).fill("0");
   await seed.fill("4242");
   await runButton.click();
   await expect(result.locator(".experiment-replay-identity")).toContainText("실행 #1");

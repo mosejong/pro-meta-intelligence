@@ -32,6 +32,9 @@ import { ExperimentEventLogPanel } from "./experiment-event-log-panel";
 import "./experiment-replay-panel.css";
 import { ExperimentFixedInput } from "./experiment-fixed-input";
 import { SimulationResultBoundary } from "./simulation-tool-notice";
+import { matchesSuggestion, suggestAssumptions, suggestionDraft, suggestionValuesText } from "./draft-assumption-suggestion";
+import { SuggestionBoundary, SuggestionReasons, suggestionUnavailableNote } from "./draft-assumption-suggestion-panel";
+import type { RadarReport } from "./radar-types";
 
 type ExperimentReplayPanelProps = {
   /** Parent's current validated readiness snapshot (detached), or null when not ready. */
@@ -39,6 +42,11 @@ type ExperimentReplayPanelProps = {
   /** Room, restore, import or data loading: no new run. */
   blocked: boolean;
   nameOf: (championId: string) => string;
+  /**
+   * LM20b: the current analysis report. When it is the report fixed in `readyInput`, untouched assumption
+   * inputs start from the draft suggestion (authored rules); missing → neutral 0 as before.
+   */
+  report?: RadarReport | null;
 };
 
 const fieldLabels: Record<AssumptionField, string> = { lane: "라인", tempo: "운영", teamfight: "한타" };
@@ -86,7 +94,7 @@ export function ExperimentReplayOutcome({ run, frame }: { run: ExperimentRun; fr
  * Assumption experiment on the fixed draft input. Runs the abstract manager model once per explicit
  * click; playback, seek and speed only change what part of the frozen run is shown.
  */
-export function ExperimentReplayPanel({ readyInput, blocked, nameOf }: ExperimentReplayPanelProps) {
+export function ExperimentReplayPanel({ readyInput, blocked, nameOf, report = null }: ExperimentReplayPanelProps) {
   const [seedText, setSeedText] = useState(DEFAULT_SEED);
   const [drafts, setDrafts] = useState<Record<string, AssumptionDraft>>({});
   const [run, setRun] = useState<ExperimentRun | null>(null);
@@ -103,8 +111,15 @@ export function ExperimentReplayPanel({ readyInput, blocked, nameOf }: Experimen
   }, [playback.playing, playback.cursor, playback.speed, playback.runId]);
 
   const order = readyInput ? sourceTeamOrder(readyInput) : null;
+  // Draft suggestion (pure, authored rules). Only computed with a report; refused when it is not the fixed one.
+  const suggestion = useMemo(() => readyInput && report ? suggestAssumptions(report, readyInput, nameOf) : null, [readyInput, report, nameOf]);
+  const suggested = (id: string) => suggestion?.ok ? suggestion.teams[id] ?? null : null;
   const currentDrafts: Record<string, AssumptionDraft> = {};
-  if (order) for (const id of order) currentDrafts[id] = Object.hasOwn(drafts, id) ? drafts[id] : { ...NEUTRAL_DRAFT };
+  // A team the user has not edited follows the current draft's suggestion; an edited team keeps its text.
+  if (order) for (const id of order) {
+    const team = suggested(id);
+    currentDrafts[id] = Object.hasOwn(drafts, id) ? drafts[id] : team ? suggestionDraft(team) : { ...NEUTRAL_DRAFT };
+  }
   const validation = validateRunInputs(readyInput, seedText, currentDrafts);
   const canRun = Boolean(readyInput) && !blocked && validation.ok;
 
@@ -121,7 +136,19 @@ export function ExperimentReplayPanel({ readyInput, blocked, nameOf }: Experimen
     CORE_TEAM_IDS.every((core) => draftsEqual(currentDrafts[run.teams[core].sourceId], run.teams[core].assumptions));
 
   function edit(teamId: string, field: AssumptionField, value: string) {
-    setDrafts((current) => ({ ...current, [teamId]: { ...(current[teamId] ?? NEUTRAL_DRAFT), [field]: value } }));
+    // The first edit of a team starts from what the inputs show (the suggestion, if any), not from neutral.
+    const base = currentDrafts[teamId] ?? NEUTRAL_DRAFT;
+    setDrafts((current) => ({ ...current, [teamId]: { ...(Object.hasOwn(current, teamId) ? current[teamId] : base), [field]: value } }));
+  }
+
+  /** Back to the current draft's suggestion: the team follows the suggestion again (no run). */
+  function applySuggestion(teamId: string) {
+    setDrafts((current) => {
+      if (!Object.hasOwn(current, teamId)) return current;
+      const next = { ...current };
+      delete next[teamId];
+      return next;
+    });
   }
 
   /** Link apply / baseline A load: only the two teams' assumption texts and the seed text. No run, no other state. */
@@ -150,7 +177,7 @@ export function ExperimentReplayPanel({ readyInput, blocked, nameOf }: Experimen
   return <section className="experiment-replay" lang="ko" aria-labelledby="experiment-replay-title">
     <header>
       <h3 id="experiment-replay-title">고정 밴픽 가정 실험·재생</h3>
-      <p className="experiment-replay-boundary" role="note">사용자 가정에 따른 추상 모델 실행입니다. 실제 LoL 승률이나 실제 경기 재현이 아니며, 챔피언·선수·시즌 기록은 모델 계산에 들어가지 않습니다.</p>
+      <p className="experiment-replay-boundary" role="note">사용자 가정에 따른 추상 모델 실행입니다. 실제 LoL 승률이나 실제 경기 재현이 아니며, 챔피언·선수·시즌 기록은 모델 계산에 들어가지 않습니다. 밴픽은 아래 가정값 제안(작성 규칙, 고칠 수 있음)을 통해서만 반영됩니다.</p>
     </header>
     <details className="experiment-replay-help">
       <summary>모델 설명</summary>
@@ -162,6 +189,9 @@ export function ExperimentReplayPanel({ readyInput, blocked, nameOf }: Experimen
 
     {/* The parser is the single authority; native constraint checks must never silently block a valid run. */}
     <form className="experiment-replay-inputs" noValidate onSubmit={(event) => { event.preventDefault(); execute(); }} aria-label="실험 가정 입력">
+      {suggestion && (suggestion.ok ? <SuggestionBoundary />
+        : <p className="draft-suggestion-unavailable" role="status">
+          {suggestionUnavailableNote(suggestion.message, (order ?? []).filter((id) => Object.hasOwn(drafts, id)).length)}</p>)}
       {order && readyInput ? <div className="experiment-replay-teams">{order.map((id) => {
         const side = readyInput.draft.teams.BLUE.id === id ? "BLUE" : "RED";
         const name = readyInput.draft.teams[side].name;
@@ -179,6 +209,19 @@ export function ExperimentReplayPanel({ readyInput, blocked, nameOf }: Experimen
               {issue && <small id={`${inputId}-issue`} className="experiment-replay-issue">{issue}</small>}
             </div>;
           })}
+          {(() => {
+            const team = suggested(id);
+            if (!team) return null;
+            const same = matchesSuggestion(currentDrafts[id], team);
+            return <div className="draft-suggestion" data-source-id={id}>
+              <p><b>밴픽 제안:</b> {suggestionValuesText(team)} <small>({same ? "입력값 = 제안값" : "입력값이 현재 밴픽 제안과 다름"})</small></p>
+              {!same && <button type="button" onClick={() => applySuggestion(id)}>현재 밴픽 제안값으로 채우기</button>}
+              <details>
+                <summary>제안 이유 (작성 규칙, 실제 경기에서 측정하지 않음)</summary>
+                <SuggestionReasons team={team} />
+              </details>
+            </div>;
+          })()}
         </fieldset>;
       })}</div> : null}
       <div className="experiment-replay-run">
@@ -208,7 +251,7 @@ export function ExperimentReplayPanel({ readyInput, blocked, nameOf }: Experimen
         <ul>{CORE_TEAM_IDS.map((core) => {
           const team = teamOf(core);
           return <li key={core}><b>{team.name}</b> ({sideLabel(team.sideAtRun)}) 라인 {team.assumptions.lane} · 운영 {team.assumptions.tempo} · 한타 {team.assumptions.teamfight}
-            <small>참고 고정 맥락(모델 미사용): {ROSTER_ROLES.map((role) => `${roleLabels[role]} ${nameOf(run.snapshot.roles[team.sourceId][role])}`).join(" · ")}</small></li>;
+            <small>참고 고정 맥락(모델 직접 미사용, 가정값 제안 규칙의 근거):{ROSTER_ROLES.map((role) => `${roleLabels[role]} ${nameOf(run.snapshot.roles[team.sourceId][role])}`).join(" · ")}</small></li>;
         })}</ul>
         <ExperimentFixedInput snapshot={run.snapshot} nameOf={nameOf} />
       </details>
@@ -247,7 +290,7 @@ export function ExperimentReplayPanel({ readyInput, blocked, nameOf }: Experimen
       <ExperimentResultSharePanel run={run} shownMinute={frame.minute} nameOf={nameOf} />
     </section>}
     {run && frame && <ExperimentComparisonPanel run={run} shownMinute={frame.minute} readyInput={readyInput}
-      blocked={blocked} onLoadBaselineInputs={applyAssumptionInputs} />}
+      blocked={blocked} onLoadBaselineInputs={applyAssumptionInputs} report={report} nameOf={nameOf} />}
   </section>;
 }
 

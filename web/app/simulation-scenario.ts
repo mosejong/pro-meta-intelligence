@@ -16,7 +16,7 @@ import { basisKey, rosterBasis, ROSTER_ROLES, type RosterRole } from "./roster-s
 import { canonicalText, type RosterObservationContext } from "./roster-observation-context";
 
 /**
- * Simulation input readiness (manager-scenario v1), before any outcome is computed.
+ * Simulation input readiness (manager-scenario v2; v1 still read), before any outcome is computed.
  *
  * Fixes one completed draft, the edited rosters of both teams and an explicit, user-assigned
  * champion for every role of each team. Roles are never inferred from pick order, champion
@@ -26,7 +26,15 @@ import { canonicalText, type RosterObservationContext } from "./roster-observati
  */
 
 export const MANAGER_SCENARIO_ARTIFACT = "manager-scenario";
-export const MANAGER_SCENARIO_SCHEMA = 1;
+/**
+ * LM20b: v2 adds `assumption_suggestion_rules` (the authored draft → assumption suggestion rules the
+ * input's default assumptions follow). Suggested values are not stored: they are recomputed from the
+ * embedded report and input. v1 files (no such key) are still read.
+ */
+export const MANAGER_SCENARIO_SCHEMA = 2;
+export const MANAGER_SCENARIO_LEGACY_SCHEMAS: readonly number[] = Object.freeze([1]);
+/** Draft → assumption suggestion rules version (defined here so the file format has no import cycle). */
+export const ASSUMPTION_SUGGESTION_RULES = "draft-assumption-rules-v1";
 export const MAX_MANAGER_SCENARIO_BYTES = MAX_DRAFT_FILE_BYTES;
 export const ROLE_SOURCE = "USER_ASSIGNED";
 const FORMAT = "HARD_FEARLESS_5_BAN_5_PICK";
@@ -201,7 +209,8 @@ function readinessRecord(snapshot: SimulationInputSnapshot) {
 
 export type ManagerScenarioExport = { ok: true; text: string; bytes: number } | { ok: false; message: string };
 
-const TOP_KEYS = ["artifact_type", "schema_version", "format", "model_version", "patch_id", "cutoff", "evidence", "analysis_snapshot", "input", "readiness", "boundary"] as const;
+const TOP_KEYS_V1 = ["artifact_type", "schema_version", "format", "model_version", "patch_id", "cutoff", "evidence", "analysis_snapshot", "input", "readiness", "boundary"] as const;
+const TOP_KEYS = [...TOP_KEYS_V1, "assumption_suggestion_rules"] as const;
 const INPUT_KEYS = ["blue_team", "red_team", "first_pick_side", "previous_games", "selections", "roster", "champion_roles"] as const;
 
 /** One embedded report, the fixed input and its readiness record. No winner or outcome field exists. */
@@ -228,13 +237,15 @@ export function serializeManagerScenario(report: RadarReport, snapshot: Simulati
     },
     readiness: readinessRecord(snapshot),
     boundary: BOUNDARY,
+    assumption_suggestion_rules: ASSUMPTION_SUGGESTION_RULES,
   }, null, 2);
   const bytes = new TextEncoder().encode(text).byteLength;
   if (bytes > MAX_MANAGER_SCENARIO_BYTES) return { ok: false, message: "시나리오 파일이 16MB를 넘어 저장하지 않았습니다." };
   return { ok: true, text, bytes };
 }
 
-export type ManagerScenarioReplay = { ok: true; snapshot: SimulationInputSnapshot } | { ok: false; message: string };
+/** `schemaVersion` is the file's own version (1 = legacy, read without a suggestion rules record). */
+export type ManagerScenarioReplay = { ok: true; snapshot: SimulationInputSnapshot; schemaVersion: number } | { ok: false; message: string };
 
 /** File entry point: oversize files are rejected from metadata before reading. Never throws. */
 export async function replayManagerScenarioFile(file: Pick<Blob, "size" | "text">): Promise<ManagerScenarioReplay> {
@@ -250,8 +261,13 @@ export function replayManagerScenario(text: string): ManagerScenarioReplay {
   let value: unknown;
   try { value = JSON.parse(text); } catch { return { ok: false, message: "JSON 파일을 읽을 수 없습니다." }; }
   if (!isObject(value) || value.artifact_type !== MANAGER_SCENARIO_ARTIFACT) return { ok: false, message: "시뮬레이션 입력 시나리오 파일이 아닙니다." };
-  if (value.schema_version !== MANAGER_SCENARIO_SCHEMA) return { ok: false, message: "지원하지 않는 시나리오 파일 버전입니다." };
-  if (!exactKeys(value, TOP_KEYS) || value.format !== FORMAT) return { ok: false, message: "시나리오 파일에 지원하지 않는 항목이 있거나 형식이 다릅니다." };
+  const legacy = typeof value.schema_version === "number" && MANAGER_SCENARIO_LEGACY_SCHEMAS.includes(value.schema_version);
+  if (value.schema_version !== MANAGER_SCENARIO_SCHEMA && !legacy) return { ok: false, message: "지원하지 않는 시나리오 파일 버전입니다." };
+  const schemaVersion = value.schema_version as number;
+  if (!exactKeys(value, legacy ? TOP_KEYS_V1 : TOP_KEYS) || value.format !== FORMAT) return { ok: false, message: "시나리오 파일에 지원하지 않는 항목이 있거나 형식이 다릅니다." };
+  if (!legacy && value.assumption_suggestion_rules !== ASSUMPTION_SUGGESTION_RULES) {
+    return { ok: false, message: "가정값 제안 규칙 버전이 달라 재현할 수 없습니다." };
+  }
   if (value.model_version !== DRAFT_MODEL_VERSION) return { ok: false, message: "분석 모델 버전이 달라 재현할 수 없습니다." };
   const report = value.analysis_snapshot;
   if (!isRadarReport(report) || !report.opponent_prep) return { ok: false, message: "분석 데이터가 없거나 손상되었습니다." };
@@ -281,5 +297,5 @@ export function replayManagerScenario(text: string): ManagerScenarioReplay {
   if (JSON.stringify(readinessRecord(result.snapshot)) !== JSON.stringify(value.readiness)) {
     return { ok: false, message: "기록된 준비 결과가 입력을 다시 검증한 결과와 다릅니다." };
   }
-  return result;
+  return { ok: true, snapshot: result.snapshot, schemaVersion };
 }

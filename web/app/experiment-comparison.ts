@@ -11,6 +11,8 @@ import {
   type ExperimentRun,
 } from "./experiment-replay";
 import { sameSimulationInput, simulationInputKey } from "./simulation-scenario";
+import { championKey, teamPicks } from "./champion-roles";
+import { ROSTER_ROLES, type RosterRole } from "./roster-scenario";
 
 /**
  * A/B comparison of two explicit assumption-experiment runs (pure).
@@ -21,6 +23,10 @@ import { sameSimulationInput, simulationInputKey } from "./simulation-scenario";
  * assumptions, and the result is a model-internal difference under those assumptions. Nothing here
  * calls the simulation model (baseline copy, comparison and display read the frozen runs only), ranks
  * teams, estimates win rate, contribution or causal effect.
+ *
+ * LM20b: with `{ allowDraftChange: true }` (used only by the comparison panel's draft-strategy path) the
+ * draft and role assignment may differ; the difference is returned as `draftChange`. Without the option
+ * (summary text, history, batch) the strict same-draft rule above is unchanged.
  */
 
 export type ComparisonRefusalCode = "UNTRUSTED" | "RULESET" | "SEED" | "SCOPE" | "CONTEXT" | "EVIDENCE" | "TEAMS" | "DRAFT" | "ROSTER" | "ROLES" | "INPUT";
@@ -40,6 +46,29 @@ export type TeamOutcomeDiff = { sourceId: string; name: string; a: ManagerState;
 export type EndOf = { minute: number; reason: "BASE_DESTROYED" | "TIME_LIMIT" };
 export type OutcomeComparison = { teams: TeamOutcomeDiff[]; end: { a: EndOf; b: EndOf; minuteDelta: number } };
 
+/** LM20b: per-team draft difference of an allowed draft-strategy A/B (by source team ID, current set only). */
+export type TeamDraftChange = {
+  sourceId: string;
+  sideA: "BLUE" | "RED";
+  sideB: "BLUE" | "RED";
+  picksAdded: string[];
+  picksRemoved: string[];
+  bansAdded: string[];
+  bansRemoved: string[];
+  /** Roles whose assigned champion differs: [role, A champion, B champion]. */
+  roles: [RosterRole, string, string][];
+};
+export type DraftChange = { teams: TeamDraftChange[]; firstPickChanged: boolean; previousGamesChanged: boolean };
+
+export type ComparisonOptions = {
+  /**
+   * LM20b draft-strategy path only: a different draft and role assignment are allowed (reported in
+   * `draftChange`) when everything else — teams, roster, evidence, context, ruleset, seed — is the same.
+   * The model still reads only the assumptions; the draft reaches it only through them.
+   */
+  allowDraftChange?: boolean;
+};
+
 export type ExperimentComparison =
   | { ok: false; refusals: ComparisonRefusal[] }
   | {
@@ -50,6 +79,8 @@ export type ExperimentComparison =
     changeKind: ChangeKind;
     /** null until B has been played to its end: no final state, end minute or end kind before that. */
     outcome: OutcomeComparison | null;
+    /** Present only with `allowDraftChange`: null when the drafts are the same. */
+    draftChange?: DraftChange | null;
   };
 
 export type FreezeResult = { ok: true; baseline: ExperimentRun } | { ok: false; message: string };
@@ -152,14 +183,19 @@ function inputRefusals(a: ExperimentRun, b: ExperimentRun): ComparisonRefusal[] 
  * Compare B against A. `shownMinute` is the minute of B currently on screen: outcome numbers are
  * returned only when that is B's end. Returned objects never reference either run.
  */
-export function compareExperimentRuns(baseline: unknown, candidate: unknown, shownMinute: number): ExperimentComparison {
+export function compareExperimentRuns(baseline: unknown, candidate: unknown, shownMinute: number, options?: ComparisonOptions): ExperimentComparison {
   const a = trustedRun(baseline), b = trustedRun(candidate);
   if (!a || !b) return { ok: false, refusals: [{ code: "UNTRUSTED", message: UNTRUSTED }] };
+  // Only the literal `true` opens the draft-strategy path (strings, numbers, inherited props are a no).
+  const allowDraft = isObject(options) && Object.hasOwn(options, "allowDraftChange") && options.allowDraftChange === true;
   const refusals: ComparisonRefusal[] = [];
   if (a.input.ruleset !== b.input.ruleset) refusals.push({ code: "RULESET", message: "모델 규칙 버전이 다릅니다." });
   if (a.seed !== b.seed) refusals.push({ code: "SEED", message: `재현 번호가 다릅니다 (A ${a.seed} · B ${b.seed}). 같은 조건이 아니므로 비교하지 않습니다.` });
-  refusals.push(...inputRefusals(a, b));
-  if (!refusals.length && !sameSimulationInput(a.snapshot, b.snapshot)) refusals.push({ code: "INPUT", message: "고정 입력이 다릅니다." });
+  const parts = inputRefusals(a, b);
+  const draftDiffers = parts.some((refusal) => refusal.code === "DRAFT" || refusal.code === "ROLES");
+  refusals.push(...(allowDraft ? parts.filter((refusal) => refusal.code !== "DRAFT" && refusal.code !== "ROLES") : parts));
+  // The full-input check covers the draft too, so it applies only when the drafts are not the allowed difference.
+  if (!refusals.length && !(allowDraft && draftDiffers) && !sameSimulationInput(a.snapshot, b.snapshot)) refusals.push({ code: "INPUT", message: "고정 입력이 다릅니다." });
   if (refusals.length) return { ok: false, refusals };
 
   // Teams are matched by source team ID, never by side or display name.
@@ -194,5 +230,30 @@ export function compareExperimentRuns(baseline: unknown, candidate: unknown, sho
       },
     };
   }
-  return { ok: true, seed: a.seed, teams, changes, changeKind, outcome };
+  const result: Extract<ExperimentComparison, { ok: true }> = { ok: true, seed: a.seed, teams, changes, changeKind, outcome };
+  if (allowDraft) result.draftChange = draftDiffers ? draftChangeOf(a, b, order) : null;
+  return result;
+}
+
+/** Items of `from` (in order) whose champion key is not in `to`. Display ids come from `from`. */
+function difference(from: readonly string[], to: readonly string[]) {
+  const keys = new Set(to.map(championKey));
+  return from.filter((id) => !keys.has(championKey(id)));
+}
+const bansOf = (run: ExperimentRun, side: "BLUE" | "RED") => run.snapshot.draft.selections
+  .filter((item) => item.kind === "BAN" && item.side === side).sort((l, r) => l.slot - r.slot).map((item) => item.champion_id);
+
+function draftChangeOf(a: ExperimentRun, b: ExperimentRun, order: [string, string]): DraftChange {
+  const sideOf = (run: ExperimentRun, id: string) => run.snapshot.draft.teams.BLUE.id === id ? "BLUE" as const : "RED" as const;
+  const teams = order.map((id): TeamDraftChange => {
+    const sa = sideOf(a, id), sb = sideOf(b, id);
+    const pa = teamPicks(a.snapshot.draft.selections, sa), pb = teamPicks(b.snapshot.draft.selections, sb);
+    const ba = bansOf(a, sa), bb = bansOf(b, sb);
+    const roles = ROSTER_ROLES.filter((role) => championKey(a.snapshot.roles[id][role]) !== championKey(b.snapshot.roles[id][role]))
+      .map((role): [RosterRole, string, string] => [role, a.snapshot.roles[id][role], b.snapshot.roles[id][role]]);
+    return { sourceId: id, sideA: sa, sideB: sb, picksAdded: difference(pb, pa), picksRemoved: difference(pa, pb), bansAdded: difference(bb, ba), bansRemoved: difference(ba, bb), roles };
+  });
+  const gamesKey = (run: ExperimentRun) => JSON.stringify(run.snapshot.draft.games.map((game) => [game.blue_team_id, game.red_team_id,
+    game.selections.map((item) => [item.side, item.kind, item.slot, championKey(item.champion_id)])]));
+  return { teams, firstPickChanged: a.snapshot.draft.firstPickSide !== b.snapshot.draft.firstPickSide, previousGamesChanged: gamesKey(a) !== gamesKey(b) };
 }
