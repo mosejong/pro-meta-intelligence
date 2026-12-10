@@ -1,8 +1,11 @@
 name: Refresh official schedule
 
 on:
-  schedule:
-    - cron: "17 */8 * * *"
+  # LM24 (2026-12-10 owner decision ②, LAUNCH_DECISION D2-A): scheduled runs are stopped for the
+  # first launch so they do not resume after merging to main. Manual runs stay possible.
+  # To restore, uncomment the two lines below (and set VITE_SCHEDULE_ENABLED=true for the web build).
+  # schedule:
+  #   - cron: "17 */8 * * *"
   workflow_dispatch:
 
 permissions:

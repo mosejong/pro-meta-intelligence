@@ -18,6 +18,9 @@ Open `http://localhost:3000`. The onboarding home separates the product into foc
 - `/creator/` — evidence-locked YouTube, Shorts, and editor JSON exports. **Off by default (LM23):**
   only a build with `VITE_CREATOR_ENABLED=true` shows the creator menu links, this page and the
   Creator Export Lab; otherwise `/creator/` shows a "준비 중" notice and no splash art is loaded.
+- Official schedule areas — **off by default (LM24):** only a build with `VITE_SCHEDULE_ENABLED=true`
+  requests `feed/schedule.json`/`schedule-changes.json` and shows the trust-bar schedule signal, the
+  team-lens schedule state, the "선택한 상대 다음 경기" card, the next-fixture box and the match-day panel.
 - `/radar/` — full regional signal, audit, history, and raw evidence exploration.
 
 Each workspace requests the same-origin

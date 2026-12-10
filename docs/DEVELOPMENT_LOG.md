@@ -1,5 +1,23 @@
 # Pro Meta Intelligence — 개발일지
 
+## 2026-12-10 · LM24 경기 일정 화면을 첫 출시에서 숨김(빌드 변수, 기본 꺼짐)
+
+- 근거: 2026-12-10 대표 승인 ②(LAUNCH_DECISION D2-A). 일정 수집·OE 수집 워크플로는 이미 수동 정지(작업 지시 기준, 이번 작업에서 `gh`로 다시 확인하지 않음)라 발행된 `schedule.json`은 계속 오래된다. 오래된 일정이 최신처럼 보이지 않게 한다.
+- 새 `web/app/schedule-launch.ts`: 빌드 변수 `VITE_SCHEDULE_ENABLED`(정확히 `true`만 켜짐, 기본 꺼짐). `scheduleEnabled(raw)`는 순수 판정 함수, 환경값은 `SCHEDULE_ENABLED`에서만 읽는다(LM23과 같은 규칙).
+- 꺼진 빌드에서 바뀌는 것(`web/app/radar-dashboard.tsx`):
+  - `schedule.json`·`schedule-changes.json`을 요청하지 않는다(`loadScheduleAndChanges` 호출 1곳을 변수 조건으로). 일정 상태는 처음부터 `unavailable`이라 상대 우선순위·긴급 브리프 계산에 일정이 들어가지 않는다.
+  - 숨긴 영역: 내 팀 렌즈의 일정 상태 줄과 일정 검토 메모, 빠른 시작 '선택한 상대 다음 경기' 카드, 내 팀 카드의 'NEXT OFFICIAL FIXTURE' 상자, 경기 당일 패널(`TargetMatchDayPanel`).
+  - 문구: 상대 준비 순서 설명과 점수 설명에서 '공식 대진 일정'·'확정 대진 선배치·공식 대진 최대 30'을 뺐다. 빠른 시작 카드 번호는 01부터 다시 매긴다. 카드 수에 따라 `two-up`/새 `one-up` 배치(`globals.css`).
+- `web/app/data-trust-bar.tsx`: 새 선택 속성 `scheduleEnabled`(생략 시 기존처럼 표시). 끄면 '공식 일정' 신호·설명 문단·원본 링크를 빼고, 자동 보호 판정을 분석 데이터만으로 한다(일정 미연결 때문에 '일정 보호'가 뜨지 않음). 영역 이름은 '데이터 최신성 상태', 2칸 배치 `.no-schedule`.
+- 워크플로: `schedule-refresh.yml`·`hosted-oe-sync.yml`의 `schedule:`/`cron` 줄을 주석으로 바꿨다(복구용 값은 주석에 남김). 수동 실행(`workflow_dispatch`)은 그대로.
+- 바꾸지 않은 것: 수집 코드, 레지스트리, 공개 피드 파일(`web/public/feed/schedule*.json`), 일정 계산 모듈(`team-context`·`target-match-day`·`schedule-review`), `production-watchdog.yml`의 예약 실행.
+- 교차 검수 1회차 반영: `/proof` 소개 문구 3곳(`web/app/submission-proof.tsx` — '다음 공식 일정을 동일 시점으로 고정', '공식 일정과 상대 연결', '공식 일정, 공개 선수 선택, 상대 우선순위')을 같은 변수로 조건화했다. 꺼진 빌드에서는 공개 픽·상대 선택만 설명한다. `rendered-html.test.mjs`의 `/proof` 테스트에 세 문구 없음(켜진 빌드에서는 있음)과 '공식 일정' 글자 없음 단언을 추가했다.
+- 테스트:
+  - 새 `web/tests/schedule-launch.test.mjs`(2개): 판정 경계값, `DataTrustBar` 꺼짐 상태 4가지에서 '일정' 글자·원본 링크 없음, 생략 시 기존 표시. `web/package.json` test 목록에 추가.
+  - `rendered-html.test.mjs`: 새 LM24 테스트 1개(기본 빌드에서 `/team`·`/radar`·`/proof`에 일정 영역 표시 11종 없음, `/team`에 '공식 일정' 없음, 요청 1곳·영역 게이트 소스 확인, 변수를 켠 빌드에서는 건너뜀). 기존 팀 화면 테스트의 일정 단언은 `SCHEDULE_ON` 조건으로.
+  - Python: `test_ops_scripts.py`(새 도우미 `assert_schedule_trigger_paused` — 실제로 읽히는 줄에 `schedule:`/`cron:` 없음, 수동 실행 유지, 주석에 복구값), `test_hosted_history_acquisition.py`(cron 줄이 주석).
+  - 실행 결과: 미측정(AIWS 실행 예정). 기본 빌드 건너뜀은 없음(새 LM24 테스트는 변수를 켠 빌드에서만 건너뜀). 타입 검사·lint·e2e·실제 브라우저 화면: 미확인.
+
 ## 2026-12-10 · LM23 크리에이터 기능을 첫 출시에서 끔(빌드 변수, 기본 꺼짐)
 
 - 근거: 2026-12-10 대표 승인 ③(LAUNCH_DECISION D4 A+E), `docs/SOURCE_DEPENDENCY_MAP_2026-12-04.md` 4장 대안 E(메뉴 링크 + `/creator/` 직접 경로 + `CreatorExportLab` 렌더링을 모두 막아야 스플래시 사용이 멈춤).

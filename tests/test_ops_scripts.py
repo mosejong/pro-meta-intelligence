@@ -22,6 +22,21 @@ def assert_action_major_at_least(workflow: str, action: str, minimum: int) -> No
     )
 
 
+def active_yaml_lines(workflow: str) -> list[str]:
+    """Workflow lines that YAML actually reads (comment-only lines removed)."""
+    return [line for line in workflow.splitlines() if not line.lstrip().startswith("#")]
+
+
+def assert_schedule_trigger_paused(workflow: str, cron: str) -> None:
+    """LM24: the cron line is kept only as a comment, so a merge to main cannot restart it."""
+    active = active_yaml_lines(workflow)
+    assert not any(re.match(r"\s*schedule:\s*$", line) for line in active), "active schedule trigger"
+    assert not any("cron:" in line for line in active), "active cron line"
+    assert any(re.match(r"\s*workflow_dispatch:", line) for line in active), "manual run must stay"
+    commented = [line for line in workflow.splitlines() if line.lstrip().startswith("#")]
+    assert any(f'cron: "{cron}"' in line for line in commented), "restore value kept as a comment"
+
+
 def test_github_workflows_avoid_deprecated_node20_action_runtimes() -> None:
     workflow = "\n".join(
         path.read_text(encoding="utf-8")
@@ -70,7 +85,7 @@ def test_scheduled_runner_requires_an_explicit_publish_switch() -> None:
 def test_github_schedule_refresh_respects_policy_interval_and_narrow_publish_scope() -> None:
     workflow = (ROOT / ".github" / "workflows" / "schedule-refresh.yml").read_text(encoding="utf-8")
 
-    assert 'cron: "17 */8 * * *"' in workflow
+    assert_schedule_trigger_paused(workflow, "17 */8 * * *")
     assert "contents: write" in workflow
     assert "pages: write" in workflow
     assert "id-token: write" in workflow
@@ -158,7 +173,7 @@ def test_hosted_oe_collector_restores_private_state_and_publishes_only_safe_head
     ):
         assert private not in publish
 
-    assert 'cron: "13 */3 * * *"' in workflow
+    assert_schedule_trigger_paused(workflow, "13 */3 * * *")
     assert 'cron: "13 7 * * *"' not in workflow
     assert "SourceAttemptLedger" in (ROOT / "src/pro_meta_intelligence/cli.py").read_text(
         encoding="utf-8"

@@ -68,7 +68,10 @@ def test_history_only_input_is_manual_boolean_default_false_and_adds_no_schedule
     assert "default: false" in history
     assert "type: boolean" in history
     assert WORKFLOW.count("cron:") == 1
-    assert 'cron: "13 */3 * * *"' in WORKFLOW
+    # LM24: the only cron line is commented out for the first launch (no scheduled runs at all).
+    cron_line = next(line for line in WORKFLOW.splitlines() if "cron:" in line)
+    assert cron_line.lstrip().startswith("#")
+    assert 'cron: "13 */3 * * *"' in cron_line
     # Scheduled runs carry no inputs, so history mode can only come from a manual dispatch.
     assert (
         "HISTORY_ONLY: ${{ github.event_name == 'workflow_dispatch' && "

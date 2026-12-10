@@ -2,6 +2,15 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-10 · LM24 경기 일정 화면 첫 출시에서 숨김(기본 꺼짐)
+
+- 내용: 빌드 변수 `VITE_SCHEDULE_ENABLED`(정확히 `true`일 때만 켜짐, 기본 꺼짐). 꺼지면 `schedule.json`·`schedule-changes.json`을 요청하지 않고, 신뢰 막대의 '공식 일정' 신호, 내 팀 렌즈 일정 상태, '선택한 상대 다음 경기' 카드, 다음 공식 경기 상자, 경기 당일 패널을 숨긴다. `schedule-refresh.yml`·`hosted-oe-sync.yml`의 예약 실행 줄은 주석 처리(수동 실행 유지).
+- 바꾸지 않음: 수집 코드·레지스트리·피드 파일·`production-watchdog.yml`.
+- 교차 검수 1회차 반영: `/proof` 소개 문구 3곳의 일정 언급도 같은 변수로 조건화하고, `/proof` 테스트에 꺼진 빌드의 문구 없음 단언을 추가했다.
+- 테스트: 새 `schedule-launch.test.mjs`(2개), `rendered-html.test.mjs` 새 1개 + 기존 일정 단언 조건화, Python 워크플로 단언 2곳 갱신.
+- 테스트 결과: 미측정(AIWS 실행 예정). 변수를 켠 빌드·e2e·타입 검사: 미확인.
+- 본문: `DEVELOPMENT_LOG.md`의 'LM24' 항목.
+
 ## 2026-12-10 · LM23 크리에이터 기능 첫 출시에서 끔(기본 꺼짐)
 
 - 내용: 빌드 변수 `VITE_CREATOR_ENABLED`(정확히 `true`일 때만 켜짐, 기본 꺼짐) 하나로 세 곳을 함께 막았다. ① 하단·상단 메뉴와 팀·레이더 화면의 크리에이터 링크/카드 숨김 ② `/creator/` 직접 경로는 '크리에이터 기능은 준비 중입니다' 안내 + Riot 고지만 표시 ③ `CreatorExportLab` 렌더링(스플래시를 쓰는 유일한 곳) 차단. 챔피언 아이콘·고지문은 그대로.

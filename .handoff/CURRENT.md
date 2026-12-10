@@ -1,13 +1,20 @@
 # 현재 인계 상태
 
 - 갱신: 2026-12-10 · 브랜치 `dev/launch`
-- 방금 한 작업: LM23 — 크리에이터 기능을 첫 출시에서 끔(`docs/DEVELOPMENT_LOG.md` LM23 항목).
+- 방금 한 작업: LM24 — 경기 일정 화면을 첫 출시에서 숨김(`docs/DEVELOPMENT_LOG.md` LM24 항목).
+  - 새 `web/app/schedule-launch.ts`: 빌드 변수 `VITE_SCHEDULE_ENABLED`(정확히 `true`만 켜짐, 기본 꺼짐). 빌드·배포 설정에는 넣지 않았다.
+  - 꺼지면 `schedule.json`·`schedule-changes.json` 요청 없음(일정 상태 `unavailable` 고정), 숨김: 신뢰 막대 '공식 일정' 신호·설명·원본 링크(`data-trust-bar.tsx` 새 선택 속성 `scheduleEnabled`), 내 팀 렌즈 일정 상태·검토 메모, 빠른 시작 '선택한 상대 다음 경기' 카드, NEXT OFFICIAL FIXTURE 상자, `TargetMatchDayPanel`. 일정 언급 설명 문구 2곳 조건화. 크리에이터도 꺼진 기본 빌드에서 빠른 시작은 카드 1개(`one-up`).
+  - 워크플로 `schedule-refresh.yml`·`hosted-oe-sync.yml`의 `schedule:`/`cron` 줄 주석 처리(수동 실행 유지, 복구값은 주석).
+  - 그대로: 수집 코드·레지스트리·피드 파일·일정 계산 모듈·`production-watchdog.yml` 예약 실행.
+  - 교차 검수 1회차 반영: `/proof`(`submission-proof.tsx`) 소개 문구 3곳의 일정 언급을 변수로 조건화, `/proof` 서버 렌더링 테스트에 꺼진 빌드 문구 없음 단언 추가.
+  - 테스트: 새 `web/tests/schedule-launch.test.mjs`(2개, package.json 추가), `rendered-html.test.mjs` 새 LM24 테스트 1개 + 팀 화면 일정 단언 `SCHEDULE_ON` 조건화, `tests/test_ops_scripts.py`·`tests/test_hosted_history_acquisition.py` cron 단언을 '주석 처리됨'으로. 실행 결과: 미측정(AIWS 실행 예정). 변수를 켠 빌드·타입 검사·lint·e2e·실제 화면: 미확인.
+- 이전 작업: LM23 — 크리에이터 기능을 첫 출시에서 끔(`docs/DEVELOPMENT_LOG.md` LM23 항목).
   - 새 `web/app/creator-launch.ts`: 빌드 변수 `VITE_CREATOR_ENABLED`(정확히 `true`만 켜짐, 기본 꺼짐). 빌드·배포 설정에는 넣지 않았다.
   - 막은 곳: ① `app-navigation.tsx`·`workspace-header.tsx` 메뉴의 크리에이터 링크, `radar-dashboard.tsx` 빠른 시작 '영상 아이템 만들기' 카드(남은 두 카드는 `globals.css` `.two-up`으로 한 줄) ② `/creator/`는 준비 중 안내 + 모의 밴픽 링크 + Riot 고지(`RiotLegalNotice`로 기존 고지 공용화, 문구 동일) ③ `CreatorExportLab` 렌더링 1곳을 변수 조건으로.
   - 그대로: 챔피언 아이콘, 고지, 크리에이터 모듈 코드, `/creator/` 정적 페이지·제목, 크리에이터 브리프 JSON 불러오기(스플래시 주소 없음).
   - 테스트: 새 `web/tests/creator-launch.test.mjs`(2개, package.json 추가), `rendered-html.test.mjs` 새 2개 + 기존 크리에이터 단언을 `CREATOR_ON` 조건으로, `workspace-header.test.mjs` 조건화. 기본 빌드에서 건너뜀 1개 증가 예상(크리에이터 흐름 테스트). 실행 결과: 미측정(AIWS 실행 예정). 변수를 켠 빌드 실행·타입 검사·lint: 미확인.
   - 교차 검수 1회차 반영: `creatorEnabled(raw)`는 순수 판정 함수(환경값 기본 인자 제거, 환경값은 `CREATOR_ENABLED`에서만 읽음). 새 e2e `web/tests/e2e/creator-off.spec.mjs`(2개, 켠 빌드에서는 건너뜀)는 7개 화면에서 스플래시 요청 0건(가로채 막음)·캔버스 인코딩 0회·크리에이터 링크/버튼 0개·`/creator/` 안내와 고지를 확인한다. e2e 실행 결과: 미측정.
-- 이전 작업: LM22 — 출시 최소 계측 어댑터(GoatCounter), 기본 꺼짐, 외부 연결 없음(`docs/DEVELOPMENT_LOG.md` LM22 항목).
+- 그 전 작업: LM22 — 출시 최소 계측 어댑터(GoatCounter), 기본 꺼짐, 외부 연결 없음(`docs/DEVELOPMENT_LOG.md` LM22 항목).
   - 새 `web/app/usage-analytics.ts`: 빌드 변수 `VITE_GOATCOUNTER_CODE`가 비어 있으면(기본값) 요청 0·저장 0·스크립트 삽입 없음. 보내는 것은 `location.pathname`에서 고정 화면 경로만(그 밖은 `/(other)`, 검색 문자열·hash 미사용), 허용 목록 `ref`(yt·ig·tt·inven·etc, 밖은 etc, 없으면 미전송), 이벤트 4개(속성 없음)뿐이다. 재방문 날짜 하나로 1~7일 재방문 때 `return_7d` 1회.
   - 새 `web/app/usage-stats-settings.tsx`: `UsagePageview`(`radar-dashboard.tsx`에 연결), `UsageStatsSettings`('이용 통계 보내지 않기' + 개인정보 처리방침 자리, 밴픽 화면 하단에만 표시).
   - 이벤트 연결: `draft-lab.tsx`(20번째 선택 확정 경로에서만 — 직접·방 선택, 자동 상대 — 복원·불러오기는 미집계), `draft-share-panel.tsx`·`draft-result-panel.tsx`(공유 링크), `experiment-comparison-panel.tsx`(A↔B 쌍당 1회).

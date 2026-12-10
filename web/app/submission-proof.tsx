@@ -8,6 +8,7 @@ import { useChampionNames } from "./champion-names";
 import type { CollectionStatus } from "./collection-status";
 import { productSpaceHref, type ProductSpace } from "./product-space";
 import type { RadarReport } from "./radar-types";
+import { SCHEDULE_ENABLED } from "./schedule-launch";
 
 type SubmissionProofProps = {
   currentSpace: ProductSpace;
@@ -86,14 +87,14 @@ export function SubmissionProof({
 
     <section className="submission-problem" aria-labelledby="submission-problem-title">
       <header><span>01 · PROBLEM</span><h2 id="submission-problem-title">좋은 픽을 맞히는 것보다, 검토 목록에서 빠뜨리지 않는 것</h2></header>
-      <div><article><b>INPUT</b><h3>흩어진 공개 신호</h3><p>패치 변화, 지역 차이, 팀 집중도, 선수 공개 픽과 다음 공식 일정을 동일 시점으로 고정합니다.</p></article><article><b>DECISION</b><h3>연습 우선순위</h3><p>찬성 근거만 보여주지 않고 반론, 확인 질문, 중단 조건을 함께 만들어 검토 비용을 줄입니다.</p></article><article><b>BOUNDARY</b><h3>모르는 것은 모른다고</h3><p>스크림 결과, 선수 컨디션, 상대의 비공개 계획과 픽 의도는 공개 데이터로 추정하지 않습니다.</p></article></div>
+      <div><article><b>INPUT</b><h3>흩어진 공개 신호</h3><p>{SCHEDULE_ENABLED ? "패치 변화, 지역 차이, 팀 집중도, 선수 공개 픽과 다음 공식 일정을 동일 시점으로 고정합니다." : "패치 변화, 지역 차이, 팀 집중도, 선수 공개 픽을 동일 시점으로 고정합니다."}</p></article><article><b>DECISION</b><h3>연습 우선순위</h3><p>찬성 근거만 보여주지 않고 반론, 확인 질문, 중단 조건을 함께 만들어 검토 비용을 줄입니다.</p></article><article><b>BOUNDARY</b><h3>모르는 것은 모른다고</h3><p>스크림 결과, 선수 컨디션, 상대의 비공개 계획과 픽 의도는 공개 데이터로 추정하지 않습니다.</p></article></div>
     </section>
 
     <section className="submission-case" aria-labelledby="submission-case-title">
       <header><span>02 · LIVE T1 CASE</span><h2 id="submission-case-title">현재 공개 스냅샷으로 재현되는 분석 흐름</h2><p>아래 수치는 고정 문구가 아니라 배포된 피드에서 읽습니다.</p></header>
       <div className="submission-case-grid">
         <article className="submission-candidate">{topCandidate && <img src={championImageUrl(topCandidate.champion_id)} alt="" />}<div><span>검토 후보 #{topCandidate?.rank ?? "-"}</span><h3>{topCandidate ? `${nameOf(topCandidate.champion_id)} · ${roleLabels[topCandidate.role] ?? topCandidate.role}` : "후보 확인 대기"}</h3><p>{topCandidate ? `${topCandidate.metrics.current_distinct_team_count}개 팀 관측 · 근거 이벤트 ${topCandidate.evidence_event_ids.length}건` : "공개 피드를 확인하고 있습니다."}</p></div></article>
-        <ol><li><b>1</b><div><strong>T1 공개 프로필 확인</strong><span>최신 관측 5인과 과거 관측을 분리</span></div></li><li><b>2</b><div><strong>공식 일정과 상대 연결</strong><span>TBD 상대는 확정된 것처럼 연결하지 않음</span></div></li><li><b>3</b><div><strong>픽·밴 충돌을 5개 라인으로 압축</strong><span>보호·경합·견제 검토·교환 시나리오</span></div></li><li><b>4</b><div><strong>근거 JSON과 한 장 브리프 전달</strong><span>분석가가 원문 이벤트까지 역추적 가능</span></div></li></ol>
+        <ol><li><b>1</b><div><strong>T1 공개 프로필 확인</strong><span>최신 관측 5인과 과거 관측을 분리</span></div></li><li><b>2</b><div>{SCHEDULE_ENABLED ? <><strong>공식 일정과 상대 연결</strong><span>TBD 상대는 확정된 것처럼 연결하지 않음</span></> : <><strong>내 팀과 상대 선택</strong><span>공개 경기 표본으로 상대 준비 순서를 계산</span></>}</div></li><li><b>3</b><div><strong>픽·밴 충돌을 5개 라인으로 압축</strong><span>보호·경합·견제 검토·교환 시나리오</span></div></li><li><b>4</b><div><strong>근거 JSON과 한 장 브리프 전달</strong><span>분석가가 원문 이벤트까지 역추적 가능</span></div></li></ol>
       </div>
       <footer><a href={productSpaceHref(currentSpace, "DRAFT")}>밴픽 화면 열기 →</a><a href={productSpaceHref(currentSpace, "TEAM")}>팀 분석 화면 열기 →</a></footer>
     </section>
@@ -119,7 +120,7 @@ export function SubmissionProof({
 
     <section className="submission-demo" aria-labelledby="submission-demo-title">
       <header><span>04 · 3 MINUTE DEMO</span><h2 id="submission-demo-title">설명 순서까지 준비된 제출 시나리오</h2></header>
-      <ol><li><time>00:00</time><div><b>문제</b><p>“팀이 검토할 후보를 놓치지 않으면서 연습 시간을 어떻게 아낄까?”</p></div></li><li><time>00:25</time><div><b>T1 오늘 준비</b><p>공식 일정, 공개 선수 선택, 상대 우선순위를 한 화면에서 확인합니다.</p></div></li><li><time>01:05</time><div><b>근거 추적</b><p>후보 카드에서 지역·팀·경기 이벤트로 내려가 산식과 원자료 연결을 보여줍니다.</p></div></li><li><time>01:50</time><div><b>의사결정 출력</b><p>반대 근거, 연습 질문, 중단 조건과 한 장 PDF를 확인합니다.</p></div></li><li><time>02:30</time><div><b>신뢰 경계</b><p>백테스트와 AI가 준비되지 않았을 때 자동으로 잠기는 이유를 설명합니다.</p></div></li></ol>
+      <ol><li><time>00:00</time><div><b>문제</b><p>“팀이 검토할 후보를 놓치지 않으면서 연습 시간을 어떻게 아낄까?”</p></div></li><li><time>00:25</time><div><b>T1 오늘 준비</b><p>{SCHEDULE_ENABLED ? "공식 일정, 공개 선수 선택, 상대 우선순위를 한 화면에서 확인합니다." : "공개 선수 선택과 상대 우선순위를 한 화면에서 확인합니다."}</p></div></li><li><time>01:05</time><div><b>근거 추적</b><p>후보 카드에서 지역·팀·경기 이벤트로 내려가 산식과 원자료 연결을 보여줍니다.</p></div></li><li><time>01:50</time><div><b>의사결정 출력</b><p>반대 근거, 연습 질문, 중단 조건과 한 장 PDF를 확인합니다.</p></div></li><li><time>02:30</time><div><b>신뢰 경계</b><p>백테스트와 AI가 준비되지 않았을 때 자동으로 잠기는 이유를 설명합니다.</p></div></li></ol>
     </section>
 
     <footer className="submission-footer"><div><b>지금 제출할 수 있는 것</b><p>배포 서비스 · 재현 가능한 T1 시연 · 공개 근거 계약 · 테스트된 코드</p><a href={productSpaceHref(currentSpace, "ONBOARDING") + "briefs/worlds-strategy-brief.pdf"} download>월즈 전략 브리프·검증 사례 PDF · 2026-09-15</a></div><div><b>제출 전 계속 채울 것</b><p>연속 관측 성숙 · 독립 표본 검증 · 실제 사용자 효과 측정 · 사람 대비 AI 30건</p></div><a href={productSpaceHref(currentSpace, "ONBOARDING")}>제품 홈으로 돌아가기 →</a></footer>

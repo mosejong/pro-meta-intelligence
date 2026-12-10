@@ -12,6 +12,7 @@ import { DataTrustBar } from "./data-trust-bar";
 // Eager: the server-rendered team page streams it ahead of the workspace (rendered-html.test.mjs).
 import { CreatorExportLab } from "./creator-export";
 import { CREATOR_ENABLED, CREATOR_UNAVAILABLE_DETAIL, CREATOR_UNAVAILABLE_TITLE } from "./creator-launch";
+import { SCHEDULE_ENABLED } from "./schedule-launch";
 import type { AIValidationStatus } from "./ai-validation";
 import type { CreatorBrief } from "./creator-storyboard";
 import {
@@ -307,7 +308,8 @@ function RadarDashboardContent({ initialSpace = "ONBOARDING" }: { initialSpace?:
   const [collectionStatus, setCollectionStatus] = useState<CollectionStatus | null>(null);
   const [scheduleCheckedAt, setScheduleCheckedAt] = useState<string | null>(null);
   const [feedCheckedAt, setFeedCheckedAt] = useState<string | null>(null);
-  const [scheduleState, setScheduleState] = useState<"connecting" | "connected" | "stale" | "unavailable">("connecting");
+  // LM24: with the schedule switch off the schedule is never requested, so it starts (and stays) unavailable.
+  const [scheduleState, setScheduleState] = useState<"connecting" | "connected" | "stale" | "unavailable">(SCHEDULE_ENABLED ? "connecting" : "unavailable");
   // "" = no explicit choice: the neutral ranking below supplies the opponent (never the user's own team).
   const [opponentId, setOpponentId] = useState("");
   const [feedState, setFeedState] = useState<FeedState>({
@@ -409,6 +411,9 @@ function RadarDashboardContent({ initialSpace = "ONBOARDING" }: { initialSpace?:
   const quickFixtureDetail = targetMatchDayBrief?.fixture.start_at
     ? `${formatScheduleTime(targetMatchDayBrief.fixture.start_at)} KST · ${targetMatchDayBrief.fixture.league ?? "리그 미정"} ${targetMatchDayBrief.fixture.block ?? ""} · ${targetMatchDayBrief.fixture.best_of ? `Bo${targetMatchDayBrief.fixture.best_of}` : "형식 미정"}`
     : "공식 일정이 들어오면 상대와 준비 상태를 자동 연결합니다.";
+  // LM24/LM23: the schedule card and the creator card are each behind a build switch; the "versus" card always shows.
+  const quickStartCardCount = 1 + (SCHEDULE_ENABLED ? 1 : 0) + (CREATOR_ENABLED ? 1 : 0);
+  const quickStartGridClass = quickStartCardCount === 3 ? "quick-start-grid" : quickStartCardCount === 2 ? "quick-start-grid two-up" : "quick-start-grid one-up";
 
   const cancelFeedRequest = useCallback(() => {
     feedRequestSeq.current += 1;
@@ -487,7 +492,8 @@ function RadarDashboardContent({ initialSpace = "ONBOARDING" }: { initialSpace?:
         setDecisionOutcomes(outcomes);
       }, () => setDecisionOutcomes(null)),
       guard(loadAIValidation(context), setAIValidation, () => setAIValidation(null)),
-      guard(loadScheduleAndChanges(context, checkedAt), (result) => {
+      // LM24: schedule.json / schedule-changes.json are requested only when the schedule switch is on.
+      SCHEDULE_ENABLED && guard(loadScheduleAndChanges(context, checkedAt), (result) => {
         setSchedule(result.schedule);
         setScheduleChanges(result.changes);
         setScheduleCheckedAt(checkedAt);
@@ -911,6 +917,7 @@ function RadarDashboardContent({ initialSpace = "ONBOARDING" }: { initialSpace?:
         scheduleRetrievedAt={schedule?.retrieved_at ?? null}
         scheduleState={scheduleState}
         scheduleSourceUrl={schedule?.source_url ?? null}
+        scheduleEnabled={SCHEDULE_ENABLED}
         collectionStatus={collectionStatus}
       />
 
@@ -919,8 +926,8 @@ function RadarDashboardContent({ initialSpace = "ONBOARDING" }: { initialSpace?:
           <span>STEP 1 · MY TEAM LENS</span>
           <strong>{selectedMyTeam ? selectedMyTeam.team_name : "소속 팀을 먼저 선택하세요"}</strong>
           <p>{selectedMyTeam ? `${selectedMyTeam.leagues.join(" · ")} · 공개 경기 ${selectedMyTeam.game_count}개를 기준으로 상대 준비 순서를 다시 계산합니다.` : "선택 전에는 글로벌 메타만 표시합니다. 팀 선택값은 이 브라우저에만 저장됩니다."}</p>
-          <em className={`schedule-state ${scheduleState}`}>{scheduleState === "connected" ? `공식 일정 연결 · ${effectiveSchedule?.events.length ?? 0}경기${scheduleReview.withheld.length ? ` · 검토 보류 ${scheduleReview.withheld.length}` : ""}` : scheduleState === "stale" ? "공식 일정 36시간 경과 · 우선순위에서 제외" : scheduleState === "connecting" ? "공식 일정 연결 중" : "공식 일정 미연결 · 분석 점수만 사용"}</em>
-          {scheduleState === "connected" && scheduleReview.withheld.map((item) => <p key={item.event_id} className="schedule-review-note" role="note">일정 검토 · {item.reason} ({item.checked_on} 확인 · <a href={item.sources[0]} target="_blank" rel="noreferrer">경기 결과 보도</a>)</p>)}
+          {SCHEDULE_ENABLED && <em className={`schedule-state ${scheduleState}`}>{scheduleState === "connected" ? `공식 일정 연결 · ${effectiveSchedule?.events.length ?? 0}경기${scheduleReview.withheld.length ? ` · 검토 보류 ${scheduleReview.withheld.length}` : ""}` : scheduleState === "stale" ? "공식 일정 36시간 경과 · 우선순위에서 제외" : scheduleState === "connecting" ? "공식 일정 연결 중" : "공식 일정 미연결 · 분석 점수만 사용"}</em>}
+          {SCHEDULE_ENABLED && scheduleState === "connected" && scheduleReview.withheld.map((item) => <p key={item.event_id} className="schedule-review-note" role="note">일정 검토 · {item.reason} ({item.checked_on} 확인 · <a href={item.sources[0]} target="_blank" rel="noreferrer">경기 결과 보도</a>)</p>)}
         </div>
         <TeamChooser label="내 팀 선택" teams={opponentTeams} value={myTeamId} onChange={selectMyTeam} allowClear />
         <div className="team-lens-actions">
@@ -979,21 +986,21 @@ function RadarDashboardContent({ initialSpace = "ONBOARDING" }: { initialSpace?:
           <p>처음부터 모든 표를 읽을 필요 없습니다. 목적을 선택하면 필요한 구역으로 바로 이동합니다.</p>
           <b>{viewMode === "QUICK" ? "핵심만 표시 중" : "전체 근거 표시 중"}</b>
         </header>
-        <div className={CREATOR_ENABLED ? "quick-start-grid" : "quick-start-grid two-up"}>
-          <a className="match" href="#target-match-day">
+        <div className={quickStartGridClass}>
+          {SCHEDULE_ENABLED && <a className="match" href="#target-match-day">
             <span><b>01</b>선택한 상대 다음 경기</span>
             <strong>{quickFixtureTitle}</strong>
             <p>{quickFixtureDetail}</p>
             <small>일정·상대·라인 준비 보기 <b>→</b></small>
-          </a>
+          </a>}
           <a className="versus" href="#team-setup">
-            <span><b>02</b>내 팀 vs 선택한 상대</span>
+            <span><b>{SCHEDULE_ENABLED ? "02" : "01"}</b>내 팀 vs 선택한 상대</span>
             <strong>{selectedMyTeam ? `${selectedMyTeam.team_name} 기준 준비됨` : "내 팀을 한 번만 선택"}</strong>
             <p>{selectedMyTeam ? "상대 우선순위와 드래프트 충돌을 내 팀 관점으로 계산했습니다." : `${opponentTeams.length}개 공개 팀 중 내 팀과 상대를 고르면 준비 자료가 열립니다.`}</p>
             <small>{selectedMyTeam ? "상대 준비실로 이동" : "분석 기준 설정"} <b>→</b></small>
           </a>
           {CREATOR_ENABLED && <a className="creator" href="#creator-export">
-            <span><b>03</b>영상 아이템 만들기</span>
+            <span><b>{SCHEDULE_ENABLED ? "03" : "02"}</b>영상 아이템 만들기</span>
             <strong>{todayDecisions[0] ? `${nameOf(todayDecisions[0].entry.champion_id)}부터 시작` : "주제 후보 수집 중"}</strong>
             <p>같은 검증 근거를 유튜브·쇼츠용 화면 카드와 편집 JSON으로 변환합니다.</p>
             <small>Creator Studio 열기 <b>→</b></small>
@@ -1129,7 +1136,7 @@ function RadarDashboardContent({ initialSpace = "ONBOARDING" }: { initialSpace?:
           <div>
             <p className="eyebrow">02 · MY TEAM → OPPONENT PRIORITY</p>
             <h2>내 팀 기준 상대 준비 순서</h2>
-            <p className="section-description">공식 대진 일정, 동일 리그, 양 팀의 픽 충돌, 현재 메타와의 겹침, 공개 경기 표본을 합쳐 먼저 볼 상대를 정합니다.</p>
+            <p className="section-description">{SCHEDULE_ENABLED ? "공식 대진 일정, 동일 리그" : "동일 리그"}, 양 팀의 픽 충돌, 현재 메타와의 겹침, 공개 경기 표본을 합쳐 먼저 볼 상대를 정합니다.</p>
           </div>
           {selectedOpponent && <div className="opponent-controls">
             <TeamChooser label="준비할 상대 선택" teams={rankedOpponentTeams} value={selectedOpponent.team_id} onChange={selectOpponent} />
@@ -1142,7 +1149,7 @@ function RadarDashboardContent({ initialSpace = "ONBOARDING" }: { initialSpace?:
           <article className="my-team-card">
             <header><div className="team-monogram" aria-hidden="true">{selectedMyTeam?.team_name.slice(0, 2).toUpperCase()}</div><div><span>MY TEAM · ANALYSIS ANCHOR</span><h3>{selectedMyTeam?.team_name}</h3><p>{selectedMyTeam?.leagues.join(" · ")}</p></div></header>
             <div className="my-team-stats"><span><b>{selectedMyTeam?.game_count}</b> 공개 경기</span><span><b>{percent(selectedMyTeam?.first_pick_rate ?? null)}</b> 선픽</span><span><b>{selectedMyTeam?.evidence.draft_event_ids.length}</b> 근거 기록</span></div>
-            <div className={`next-fixture ${nextOwnEvent ? "scheduled" : "empty"}`}><span>NEXT OFFICIAL FIXTURE</span>{nextOwnEvent ? <><strong>{nextOwnEvent.participants.map((participant) => participant.code).join(" vs ")}</strong><small>{formatScheduleTime(nextOwnEvent.start_at)} KST · {nextOwnEvent.league} {nextOwnEvent.block} · {nextOwnEvent.best_of ? `Bo${nextOwnEvent.best_of}` : "형식 미정"}</small></> : <><strong>{scheduleState === "connected" ? "확정 상대 일정 없음" : scheduleState === "stale" ? "일정 갱신 필요" : "일정 미연결"}</strong><small>{scheduleState === "connected" ? "TBD가 확정되면 다음 수집에서 자동 반영" : scheduleState === "stale" ? "36시간이 지난 일정은 우선순위에서 제외" : "공개 경기 분석 점수만 유지"}</small></>}</div>
+            {SCHEDULE_ENABLED && <div className={`next-fixture ${nextOwnEvent ? "scheduled" : "empty"}`}><span>NEXT OFFICIAL FIXTURE</span>{nextOwnEvent ? <><strong>{nextOwnEvent.participants.map((participant) => participant.code).join(" vs ")}</strong><small>{formatScheduleTime(nextOwnEvent.start_at)} KST · {nextOwnEvent.league} {nextOwnEvent.block} · {nextOwnEvent.best_of ? `Bo${nextOwnEvent.best_of}` : "형식 미정"}</small></> : <><strong>{scheduleState === "connected" ? "확정 상대 일정 없음" : scheduleState === "stale" ? "일정 갱신 필요" : "일정 미연결"}</strong><small>{scheduleState === "connected" ? "TBD가 확정되면 다음 수집에서 자동 반영" : scheduleState === "stale" ? "36시간이 지난 일정은 우선순위에서 제외" : "공개 경기 분석 점수만 유지"}</small></>}</div>}
             <div className="my-team-picks"><span>관측된 우선 픽</span><div>{selectedMyTeam?.priority_picks.slice(0, 3).map((pick) => <div key={`${pick.champion_id}:${pick.role}`}><img src={championImageUrl(pick.champion_id)} alt="" /><strong>{nameOf(pick.champion_id)}</strong><small>{roleLabels[pick.role ?? ""] ?? pick.role}</small></div>)}</div></div>
             <p className="team-data-boundary">공개 경기 성향만 사용 · 선수 숙련도와 스크림 미포함</p>
           </article>
@@ -1159,13 +1166,13 @@ function RadarDashboardContent({ initialSpace = "ONBOARDING" }: { initialSpace?:
                 <span className="priority-score"><strong>{priority.score}</strong><small>/ 100</small></span>
               </button>;
             })}</div>
-            <footer><b>점수</b><span>선택한 상대를 맨 앞에 표시하되 점수는 변경하지 않음 · 확정 대진은 경기 시간순 선배치 · 공식 대진 최대 30 · 동일 리그 30 · 상승 메타 최대 24 · 픽 충돌 최대 18 · 표본 최대 18 · 품질 경고 감점</span></footer>
+            <footer><b>점수</b><span>선택한 상대를 맨 앞에 표시하되 점수는 변경하지 않음 · {SCHEDULE_ENABLED ? "확정 대진은 경기 시간순 선배치 · 공식 대진 최대 30 · " : ""}동일 리그 30 · 상승 메타 최대 24 · 픽 충돌 최대 18 · 표본 최대 18 · 품질 경고 감점</span></footer>
           </div>
         </div> : <div className="team-priority-setup">
           <span>STEP 01</span><h3>내 팀을 선택하면 상대 우선순위가 열립니다.</h3><p>현재 발행본의 {opponentTeams.length}개 팀 중 소속 팀을 고르면, 자기 팀을 제외한 상대만 공개 근거로 다시 정렬합니다.</p><a href="#top">위에서 내 팀 선택 ↑</a>
         </div>}
 
-        {targetMatchDayBrief && <TargetMatchDayPanel brief={targetMatchDayBrief} onDownload={downloadTargetMatchDayBrief} />}
+        {SCHEDULE_ENABLED && targetMatchDayBrief && <TargetMatchDayPanel brief={targetMatchDayBrief} onDownload={downloadTargetMatchDayBrief} />}
 
         {targetProfile && <TargetProfilePanel profile={targetProfile} onDownload={downloadTargetProfile} />}
 

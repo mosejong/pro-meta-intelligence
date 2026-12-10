@@ -13,6 +13,9 @@ const templateRoot = new URL("../", import.meta.url);
 const CREATOR_ON = process.env.VITE_CREATOR_ENABLED?.trim().toLowerCase() === "true";
 const CREATOR_ON_ONLY = CREATOR_ON ? {} : { skip: "LM23: creator feature is off in this build (set VITE_CREATOR_ENABLED=true to run)" };
 const CREATOR_OFF_ONLY = CREATOR_ON ? { skip: "LM23: creator feature is on in this build" } : {};
+// LM24: same pattern for the official schedule areas (app/schedule-launch.ts). Default (unset) = hidden.
+const SCHEDULE_ON = process.env.VITE_SCHEDULE_ENABLED?.trim().toLowerCase() === "true";
+const SCHEDULE_OFF_ONLY = SCHEDULE_ON ? { skip: "LM24: schedule areas are on in this build" } : {};
 
 test("publishes the reviewed submission brief in the Worker asset output", async () => {
   const brief = await readFile(new URL("../dist/client/briefs/worlds-strategy-brief.pdf", import.meta.url));
@@ -195,6 +198,36 @@ test("LM23: CreatorExportLab and the quick-start creator card are rendered only 
   for (const file of ["radar-dashboard.tsx", "draft-lab.tsx", "app-navigation.tsx", "workspace-header.tsx"]) {
     assert.doesNotMatch(await readFile(new URL(`app/${file}`, templateRoot), "utf8"), /championSplashUrl|champion\/splash\//, file);
   }
+});
+
+test("LM24: default build shows no schedule area and never requests the schedule files", SCHEDULE_OFF_ONLY, async () => {
+  const areaMarkers = [
+    /class="schedule-state/, /class="schedule-review-note"/, /class="next-fixture/, /id="target-match-day"/,
+    /href="#target-match-day"/, /MATCH-DAY CONTROL/, /NEXT VERIFIED FIXTURE/, /NEXT OFFICIAL FIXTURE/,
+    /선택한 상대 다음 경기/, /데이터 최신성과 일정 신뢰 상태/, /공식 대진/,
+  ];
+  for (const path of ["/team", "/radar", "/proof"]) {
+    const html = await (await render(path)).text();
+    for (const marker of areaMarkers) assert.doesNotMatch(html, marker, `${path}: ${marker}`);
+  }
+  // The proof page does not describe the hidden schedule feature either (copy checked in the proof test).
+  const proofSource = await readFile(new URL("app/submission-proof.tsx", templateRoot), "utf8");
+  assert.match(proofSource, /import \{ SCHEDULE_ENABLED \} from "\.\/schedule-launch";/);
+  // The analyst page still renders, with the trust bar reduced to analysis data + guard.
+  const team = (await (await render("/team")).text()).replaceAll("<!-- -->", "");
+  assert.match(team, /<section class="data-trust-bar no-schedule" aria-label="데이터 최신성 상태"/);
+  assert.doesNotMatch(team, /공식 일정/);
+  assert.match(team, /내 팀 vs 선택한 상대/);
+  assert.match(team, new RegExp(`class="quick-start-grid ${CREATOR_ON ? "two-up" : "one-up"}"`));
+  // Source: the only schedule request is behind the switch, and every area is gated.
+  const source = await readFile(new URL("app/radar-dashboard.tsx", templateRoot), "utf8");
+  assert.equal([...source.matchAll(/loadScheduleAndChanges\(/g)].length, 1, "one schedule request site");
+  assert.match(source, /SCHEDULE_ENABLED && guard\(loadScheduleAndChanges\(context, checkedAt\)/);
+  assert.match(source, /\{SCHEDULE_ENABLED && targetMatchDayBrief && <TargetMatchDayPanel /);
+  assert.match(source, /\{SCHEDULE_ENABLED && <a className="match" href="#target-match-day">/);
+  assert.match(source, /\{SCHEDULE_ENABLED && <div className=\{`next-fixture /);
+  assert.match(source, /\{SCHEDULE_ENABLED && <em className=\{`schedule-state /);
+  assert.match(source, /scheduleEnabled=\{SCHEDULE_ENABLED\}/);
 });
 
 // Launch checklist (LM4). Freshness rules (DataTrustBar), label wording (feed-display-label.test.mjs) and
@@ -429,13 +462,17 @@ test("server-renders the team analyst surface", async () => {
   assert.match(html, /용어가 어렵다면 20초 설명 보기/);
   assert.match(html, /좋다고 확정한 픽이 아니라 먼저 검토할 픽/);
   assert.match(html, /전체 근거 보기/);
-  assert.match(html, /데이터 최신성과 일정 신뢰 상태/);
+  if (SCHEDULE_ON) {
+    assert.match(html, /데이터 최신성과 일정 신뢰 상태/);
+    assert.match(html, /공식 일정/);
+    assert.match(html, /선택한 상대 다음 경기/);
+  } else {
+    assert.match(html, /aria-label="데이터 최신성 상태"/);
+  }
   assert.match(html, /분석 데이터/);
-  assert.match(html, /공식 일정/);
   assert.match(html, /자동 보호/);
   assert.match(html, /10-SECOND START/);
   assert.match(html, /원하는 결과부터 고르세요/);
-  assert.match(html, /선택한 상대 다음 경기/);
   assert.match(html, /내 팀 vs 선택한 상대/);
   if (CREATOR_ON) assert.match(html, /영상 아이템 만들기/);
   else assert.doesNotMatch(html, /영상 아이템 만들기/);
@@ -457,7 +494,7 @@ test("server-renders the team analyst surface", async () => {
   assert.match(html, /T1 중심 안전·정확도 30개/);
   assert.match(html, /균형 과제/);
   assert.match(html, /기기 로컬 선수 성향 기준선을 확인하는 중/);
-  assert.match(html, /NEXT VERIFIED FIXTURE/);
+  if (SCHEDULE_ON) assert.match(html, /NEXT VERIFIED FIXTURE/);
   assert.match(html, /전체 메타 신호 탐색/);
   assert.match(styles, /\.quick-view \.audit-notice[^\n]+\.quick-view \.method[^\n]+display: none/);
   assert.doesNotMatch(styles, /\.quick-view[^\n]+\.workspace/);
@@ -490,13 +527,15 @@ test("server-renders the team analyst surface", async () => {
   assert.match(html, /MY TEAM → OPPONENT PRIORITY/);
   assert.match(html, /내 팀 기준 상대 준비 순서/);
   assert.match(html, /OPPONENT PROFILE/);
-  assert.match(html, /MATCH-DAY CONTROL/);
-  assert.match(html, /일정과 준비 상태/);
-  assert.match(html, /MATCH-DAY JSON/);
-  assert.match(html, /5-LANE REPORT ARMED/);
-  assert.match(html, /상대 확정 시 라인별 충돌 보고서 자동 생성/);
-  assert.match(html, /WAITING FOR VERIFIED OPPONENT/);
-  assert.match(html, /CHANGE LOG UNAVAILABLE/);
+  if (SCHEDULE_ON) {
+    assert.match(html, /MATCH-DAY CONTROL/);
+    assert.match(html, /일정과 준비 상태/);
+    assert.match(html, /MATCH-DAY JSON/);
+    assert.match(html, /5-LANE REPORT ARMED/);
+    assert.match(html, /상대 확정 시 라인별 충돌 보고서 자동 생성/);
+    assert.match(html, /WAITING FOR VERIFIED OPPONENT/);
+    assert.match(html, /CHANGE LOG UNAVAILABLE/);
+  }
   assert.match(html, /의 이번 패치에서 바뀐 것/);
   assert.match(html, /최근 관측 라인업의 챔피언 풀/);
   assert.match(html, /최근 경기 타임라인/);
@@ -510,7 +549,7 @@ test("server-renders the team analyst surface", async () => {
   assert.match(html.replaceAll("<!-- -->", ""), /전체 리그 · \d+개 팀/);
   assert.match(html, /팀 분석 진행 단계/);
   assert.match(html, /드래프트 배틀카드/);
-  assert.match(html, /공식 일정 연결 중/);
+  if (SCHEDULE_ON) assert.match(html, /공식 일정 연결 중/);
   assert.match(html, /OPPONENT PRIORITY QUEUE|STEP 01/);
   assert.match(html, /DRAFT BATTLECARD/);
   assert.match(html, /보호 자원 · 픽 충돌 · 견제 검토 · 교환 시나리오/);
@@ -597,6 +636,18 @@ test("server-renders a truthful submission proof and demo script", async () => {
   assert.match(html, /예측 효용은 아직 주장하지 않으며/);
   assert.match(html, /인쇄 \/ PDF/);
   assert.doesNotMatch(html, /chatgpt|openai|gpt login|sign in/i);
+  // LM24: the proof copy describes the schedule feature only when the schedule build switch is on.
+  const scheduleCopy = [/다음 공식 일정을 동일 시점으로 고정/, /공식 일정과 상대 연결/, /공식 일정, 공개 선수 선택, 상대 우선순위/];
+  for (const copy of scheduleCopy) {
+    if (SCHEDULE_ON) assert.match(html, copy);
+    else assert.doesNotMatch(html, copy);
+  }
+  if (!SCHEDULE_ON) {
+    assert.doesNotMatch(html, /공식 일정/);
+    assert.match(html, /선수 공개 픽을 동일 시점으로 고정/);
+    assert.match(html, /내 팀과 상대 선택/);
+    assert.match(html, /공개 선수 선택과 상대 우선순위를 한 화면에서 확인/);
+  }
 });
 
 test("server-renders an actual-turn-order Draft Lab with a bounded agent", async () => {
