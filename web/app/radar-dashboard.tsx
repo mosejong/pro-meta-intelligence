@@ -12,6 +12,8 @@ import { DataTrustBar } from "./data-trust-bar";
 // Eager: the server-rendered team page streams it ahead of the workspace (rendered-html.test.mjs).
 import { CreatorExportLab } from "./creator-export";
 import { CREATOR_ENABLED, CREATOR_UNAVAILABLE_DETAIL, CREATOR_UNAVAILABLE_TITLE } from "./creator-launch";
+// Same notice on the workspace pages and the creator "준비 중" notice (LM23 keeps it; LM26 shared constants).
+import { RiotLegalNotice } from "./legal-notice";
 import { SCHEDULE_ENABLED } from "./schedule-launch";
 import type { AIValidationStatus } from "./ai-validation";
 import type { CreatorBrief } from "./creator-storyboard";
@@ -276,13 +278,6 @@ function BattlecardSignalList({ items, emptyLabel }: { items: BattlecardSignal[]
 }
 
 type ActiveProductSpace = Exclude<ProductSpace, "T1">;
-
-// Same wording on the workspace pages and the creator "준비 중" notice (LM23 keeps the notice).
-function RiotLegalNotice() {
-  return <section className="legal-notice" aria-label="Riot Games 비제휴 고지">
-    캐릭터 이미지는 Riot Games Data Dragon을 통해 제공됩니다. Pro Meta Intelligence isn&apos;t endorsed by Riot Games and doesn&apos;t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
-  </section>;
-}
 
 function RadarDashboardContent({ initialSpace = "ONBOARDING" }: { initialSpace?: ActiveProductSpace }) {
   const { matches: matchesChampion, nameOf } = useChampionNames();

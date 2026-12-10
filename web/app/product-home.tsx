@@ -14,6 +14,7 @@ import { PUBLICATION_FRESHNESS_POLICY, snapshotFreshness } from "./freshness";
 import type { ProductSpace } from "./product-space";
 import { productSpaceHref } from "./product-space";
 import { MenuIcon } from "./menu-icon";
+import { RiotLegalNotice } from "./legal-notice";
 
 type ChampionFocus = {
   championId: string;
@@ -178,6 +179,6 @@ export function ProductHome({
     <section className="home-principles"><article><b>01</b><h3>결론부터</h3><p>먼저 세 줄로 보고, 궁금한 내용만 자세히 펼칩니다.</p></article><article><b>02</b><h3>모르면 대기</h3><p>TBD 상대, 스크림, 선수 컨디션과 팀 내부 계획은 추정하지 않습니다.</p></article><article><b>03</b><h3>근거는 그대로</h3><p>쉬운 설명과 팀 자료, 영상 소재가 같은 공개 경기 근거를 공유합니다.</p></article></section>
 
     <footer className="home-footer"><span>PRO META INTELLIGENCE</span><p>공개 경기 근거를 누구나 이해할 수 있는 T1 브리프와 분석 콘텐츠로 전환합니다.</p><a href={productSpaceHref(currentSpace, "PROOF")}>제출 증거와 검증 상태 →</a></footer>
-    <section className="legal-notice" aria-label="Riot Games 비제휴 고지">캐릭터 이미지는 Riot Games Data Dragon을 통해 제공됩니다. Pro Meta Intelligence isn&apos;t endorsed by Riot Games and doesn&apos;t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing League of Legends properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</section>
+    <RiotLegalNotice />
   </main>;
 }

@@ -1,5 +1,25 @@
 # Pro Meta Intelligence — 개발일지
 
+## 2026-12-10 · LM26 Riot 비제휴 고지문 원문 일치 정정과 고지 한 곳 모음
+
+- 근거: ROADMAP LM26, 2026-12-10 대표 결정('필요한 Riot 비제휴 및 팬 콘텐츠 정책 고지문을 반영').
+- 원문 대조 출처: Business-HQ `projects/lol-manager/IP_TERMS_REVIEW_2026-12-10.md` 3-1절 원문 사본(2026-12-10 운영 세션이 이 작업에 제공, 원출처는 Riot 팬 콘텐츠 정책 6절 영문/한국어 공식 문구와 개발자 공통 정책 비제휴 고지). 보조 대조: 저장소 `docs/SOURCE_POLICY_EVIDENCE_2026-12-07.md`(Legal Jibber Jabber 6절 영문)와 기존 밴픽 화면 고지(LM4 단언 문구). 문서 파일 자체는 작업 폴더 밖이라 열지 않았다.
+- 새 `web/app/legal-notice.tsx`: 제품명 자리 `LEGAL_PRODUCT_NAME`(현재 `Pro Meta Intelligence`, LM25에서 이 한 곳만 바꾼다), `IMAGE_SOURCE_NOTE`, `RIOT_NON_AFFILIATION_NOTICE`('Riot Games properties'), `FAN_CONTENT_NOTICE`(6절 한국어 공식 문구, 화면 표시), `FAN_CONTENT_NOTICE_EN`(6절 영문, 대조용·화면 미표시), `MATCH_DATA_SOURCE_NOTE`(`경기 자료: Oracle's Elixir`), 표시 순서 `LEGAL_NOTICE_LINES`, 컴포넌트 `LegalNoticeLines`(문단만)·`RiotLegalNotice`(`section.legal-notice`).
+- 화면 연결: `product-home.tsx`(인라인 고지 → `<RiotLegalNotice />`, 'League of Legends properties' 제거), `radar-dashboard.tsx`(지역 `RiotLegalNotice` 함수 삭제 → 공용 import, `/creator/` 준비 중 안내도 같은 컴포넌트), `draft-lab.tsx`(하단 footer 고지 문단 → `<LegalNoticeLines />`). `globals.css`에 `.legal-notice p` 간격 2줄.
+- 문구 변화: 분석 화면·홈의 출처 줄 '캐릭터 이미지는'을 밴픽 화면과 같은 '챔피언 이름·이미지는'으로 맞췄다. 팬 콘텐츠 고지·출처 표기 줄이 세 화면에 새로 생긴다.
+- 팬 콘텐츠 고지(한국어 화면): 공식 문구를 그대로 쓰고 `[본인 프로젝트의 이름]` 자리만 제품명으로 채웠다. 굽은 따옴표(“ ”)와 조사 '은'도 원문 그대로다(제품명 뒤 조사를 고치지 않음 — 문구 변경 금지 지시).
+- 테스트:
+  - 새 `web/tests/legal-notice.test.mjs`(5개, 아래 교차 검수 반영 포함): 상수 = 원문(테스트에 3-1 원문 틀을 대괄호 자리까지 직접 적고 자리만 제품명으로 채워 비교), 한국어 화면에는 한국어 공식 문구만 있고 영문은 없음, 굽은 따옴표 유지, 'League of Legends properties' 없음, 제품명은 자리 상수로만 시작, 렌더링 결과에 Riot 고지·팬 콘텐츠 고지·출처 표기 존재, 세 화면 소스가 공용 모듈을 import하고 인라인 고지 문구가 남지 않음. `web/package.json` test 목록에 추가.
+  - `rendered-html.test.mjs`: 새 LM26 테스트 1개(`/`·`/team`·`/radar`·`/creator`(크리에이터 꺼진 빌드만) 서버 렌더링에 세 줄이 순서대로 있음). 기존 LM4 고지 전문 단언은 그대로 통과하도록 첫 줄 문자열을 유지했다.
+  - 홈(`ProductHome`)은 라우트에 연결되지 않아(LM14) 서버 경로 대신 컴포넌트를 직접 렌더링해 확인한다(교차 검수 1회차 반영).
+  - 실행 결과: 미측정(AIWS 실행 예정). 건너뜀·todo 증가 없음(예상). 타입 검사·lint·e2e·실제 화면: 미확인.
+- 교차 검수 1회차 반영:
+  - `legal-notice.test.mjs`에 `ProductHome` 직접 렌더링 테스트를 추가했다(가짜 최소 props). 공용 고지 블록과 완전히 같고, 고지 블록이 1개이며, 'League of Legends properties'가 없음을 단언한다.
+  - 한국어 번역 누락을 테스트에 드러냈다. '팬 콘텐츠 고지가 공식 한국어 번역' 테스트를 `todo`로 추가해, 영어 원문 단언이 완료처럼 보이지 않게 했다. 실패로 세지 않으며, 번역 반영 뒤 `todo`를 빼면 일반 테스트가 된다.
+  - 한국어 번역은 '나중 결정'이 아니라 이미 정해진 요구사항이다. 참조 문서 첨부 요청으로 바꿨다. 임의 번역은 넣지 않았다.
+- 작업 부산물: 실수로 만든 `docs/DEVELOPMENT_LOG.md.lm26-tmp`(1바이트, 추적 안 됨)는 2026-12-10 운영 세션이 지웠다(파일 검색으로 없음 확인). 앞으로 작업 중 만든 임시 파일은 커밋 전에 직접 지운다(운영 세션 지시).
+- 참조 문서 사본 수령 후 마무리(2026-12-10, 운영 세션 답변 — 선택지 A): `FAN_CONTENT_NOTICE`를 한국어 공식 문구로 바꾸고 영문은 `FAN_CONTENT_NOTICE_EN`으로 남겼다. todo 테스트를 일반 테스트로 바꿨다. `rendered-html.test.mjs` 기대 문자열을 한국어로 바꾸고 'Legal Jibber Jabber'(영문) 미표시 단언을 더했다.
+
 ## 2026-12-10 · LM24 경기 일정 화면을 첫 출시에서 숨김(빌드 변수, 기본 꺼짐)
 
 - 근거: 2026-12-10 대표 승인 ②(LAUNCH_DECISION D2-A). 일정 수집·OE 수집 워크플로는 이미 수동 정지(작업 지시 기준, 이번 작업에서 `gh`로 다시 확인하지 않음)라 발행된 `schedule.json`은 계속 오래된다. 오래된 일정이 최신처럼 보이지 않게 한다.

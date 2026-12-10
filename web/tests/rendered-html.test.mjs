@@ -230,6 +230,25 @@ test("LM24: default build shows no schedule area and never requests the schedule
   assert.match(source, /scheduleEnabled=\{SCHEDULE_ENABLED\}/);
 });
 
+test("LM26: draft, analysis and creator pages render the same notice lines (Riot, fan content, data source)", async () => {
+  const lines = [
+    "챔피언 이름·이미지는 Riot Games Data Dragon을 통해 제공됩니다. Pro Meta Intelligence isn&#x27;t endorsed by Riot Games"
+      + " and doesn&#x27;t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties."
+      + " Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.",
+    // Riot fan content policy 6절, official Korean wording (IP_TERMS_REVIEW 3-1); curly quotes are not escaped.
+    "Pro Meta Intelligence은 라이엇 게임즈의 “지식재산 이용 정책”에 따라 라이엇 게임즈 소유의 자산을 이용하여 제작되었습니다."
+      + " 라이엇 게임즈는 이 프로젝트를 지지하거나 후원하지 않습니다.",
+    "경기 자료: Oracle&#x27;s Elixir",
+  ];
+  const expected = lines.map((line) => `<p>${line}</p>`).join("");
+  // "/creator" is checked here in its default (off) form; the on form is covered by the creator tests.
+  for (const path of ["/", "/team", "/radar", ...(CREATOR_ON ? [] : ["/creator"])]) {
+    const text = (await (await render(path)).text()).replaceAll("<!-- -->", "");
+    assert.ok(text.includes(expected), `${path}: notice lines in order`);
+    assert.doesNotMatch(text, /League of Legends properties|Legal Jibber Jabber/, path);
+  }
+});
+
 // Launch checklist (LM4). Freshness rules (DataTrustBar), label wording (feed-display-label.test.mjs) and
 // form-link parsing (tester-feedback.test.mjs) are covered elsewhere; this checks what the launched page shows.
 test("launch checklist: room entry stays 'preparing', Riot notice and source, feedback fallback, stale label", async () => {

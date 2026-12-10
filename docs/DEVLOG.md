@@ -2,6 +2,16 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-10 · LM26 Riot 고지문 원문 일치 정정과 공용 상수
+
+- 내용: 새 `web/app/legal-notice.tsx`에 제품명 자리·Riot 비제휴 고지('Riot Games properties')·팬 콘텐츠 정책 6절 고지(한국어 공식 문구)·`경기 자료: Oracle's Elixir`를 모았다. 홈(`product-home.tsx`)·분석 화면(`radar-dashboard.tsx`)·밴픽 화면(`draft-lab.tsx`)이 모두 여기서 가져온다. 홈의 'League of Legends properties'는 사라졌다.
+- 원문 대조 출처: Business-HQ `IP_TERMS_REVIEW_2026-12-10.md` 3-1절 원문 사본(2026-12-10 운영 세션 제공, 원출처 Riot 팬 콘텐츠 정책 6절 영문/한국어 공식 문구).
+- 테스트: 새 `legal-notice.test.mjs`(5개), `rendered-html.test.mjs` 새 1개.
+- 작업 부산물: 실수로 만든 `docs/DEVELOPMENT_LOG.md.lm26-tmp`는 운영 세션이 지웠다(없음 확인).
+- 교차 검수 1회차 반영: 홈 컴포넌트 직접 렌더링 테스트를 추가했다. 번역 누락을 테스트로 드러냈고, 원문 사본을 받은 뒤 한국어 공식 문구로 바꿔 일반 테스트로 전환했다.
+- 테스트 결과: 미측정(AIWS 실행 예정). 타입 검사·lint·e2e: 미확인.
+- 본문: `DEVELOPMENT_LOG.md`의 'LM26' 항목.
+
 ## 2026-12-10 · LM24 경기 일정 화면 첫 출시에서 숨김(기본 꺼짐)
 
 - 내용: 빌드 변수 `VITE_SCHEDULE_ENABLED`(정확히 `true`일 때만 켜짐, 기본 꺼짐). 꺼지면 `schedule.json`·`schedule-changes.json`을 요청하지 않고, 신뢰 막대의 '공식 일정' 신호, 내 팀 렌즈 일정 상태, '선택한 상대 다음 경기' 카드, 다음 공식 경기 상자, 경기 당일 패널을 숨긴다. `schedule-refresh.yml`·`hosted-oe-sync.yml`의 예약 실행 줄은 주석 처리(수동 실행 유지).

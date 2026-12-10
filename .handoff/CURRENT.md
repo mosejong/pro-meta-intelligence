@@ -1,14 +1,22 @@
 # 현재 인계 상태
 
 - 갱신: 2026-12-10 · 브랜치 `dev/launch`
-- 방금 한 작업: LM24 — 경기 일정 화면을 첫 출시에서 숨김(`docs/DEVELOPMENT_LOG.md` LM24 항목).
+- 방금 한 작업: LM26 — Riot 고지문 원문 일치 정정과 공용 상수(`docs/DEVELOPMENT_LOG.md` LM26 항목).
+  - 새 `web/app/legal-notice.tsx`: `LEGAL_PRODUCT_NAME`(LM25에서 이 한 곳만 바꿈)·`RIOT_NON_AFFILIATION_NOTICE`('Riot Games properties')·`FAN_CONTENT_NOTICE`(6절)·`MATCH_DATA_SOURCE_NOTE`·`LEGAL_NOTICE_LINES`, 컴포넌트 `LegalNoticeLines`·`RiotLegalNotice`.
+  - `product-home.tsx`·`radar-dashboard.tsx`(지역 함수 삭제)·`draft-lab.tsx`가 이 모듈만 쓴다. 출처 줄은 '챔피언 이름·이미지는'으로 통일.
+  - 팬 콘텐츠 고지: 화면에는 Riot 공식 한국어 문구(`FAN_CONTENT_NOTICE`, 굽은 따옴표·조사 '은' 원문 그대로, 제품명 자리만 채움), 영문은 `FAN_CONTENT_NOTICE_EN`(대조용, 미표시). 대조 출처: Business-HQ `IP_TERMS_REVIEW_2026-12-10.md` 3-1 원문 사본(2026-12-10 운영 세션 제공).
+  - 테스트: 새 `web/tests/legal-notice.test.mjs`(5개, package.json 추가), `rendered-html.test.mjs` 새 LM26 테스트 1개.
+  - 교차 검수 1회차 반영: `ProductHome` 직접 렌더링 테스트 추가. 번역 누락을 테스트로 드러낸 뒤, 원문 사본을 받아 한국어 문구로 바꾸고 일반 테스트로 전환.
+  - 작업 부산물 정리 완료: 실수로 만든 `docs/DEVELOPMENT_LOG.md.lm26-tmp`(1바이트, 추적 안 됨)는 2026-12-10 운영 세션이 선택지 A로 지웠다(파일 검색으로 없음 확인).
+  - 운영 규칙(2026-12-10 운영 세션): 작업 중 만든 임시 파일은 커밋 전에 직접 지운다. 되돌릴 수 있는 정리라 결정 요청 대상이 아니다. 실행 결과: 미측정(AIWS 실행 예정). 타입 검사·lint·e2e·실제 화면: 미확인.
+- 이전 작업: LM24 — 경기 일정 화면을 첫 출시에서 숨김(`docs/DEVELOPMENT_LOG.md` LM24 항목).
   - 새 `web/app/schedule-launch.ts`: 빌드 변수 `VITE_SCHEDULE_ENABLED`(정확히 `true`만 켜짐, 기본 꺼짐). 빌드·배포 설정에는 넣지 않았다.
   - 꺼지면 `schedule.json`·`schedule-changes.json` 요청 없음(일정 상태 `unavailable` 고정), 숨김: 신뢰 막대 '공식 일정' 신호·설명·원본 링크(`data-trust-bar.tsx` 새 선택 속성 `scheduleEnabled`), 내 팀 렌즈 일정 상태·검토 메모, 빠른 시작 '선택한 상대 다음 경기' 카드, NEXT OFFICIAL FIXTURE 상자, `TargetMatchDayPanel`. 일정 언급 설명 문구 2곳 조건화. 크리에이터도 꺼진 기본 빌드에서 빠른 시작은 카드 1개(`one-up`).
   - 워크플로 `schedule-refresh.yml`·`hosted-oe-sync.yml`의 `schedule:`/`cron` 줄 주석 처리(수동 실행 유지, 복구값은 주석).
   - 그대로: 수집 코드·레지스트리·피드 파일·일정 계산 모듈·`production-watchdog.yml` 예약 실행.
   - 교차 검수 1회차 반영: `/proof`(`submission-proof.tsx`) 소개 문구 3곳의 일정 언급을 변수로 조건화, `/proof` 서버 렌더링 테스트에 꺼진 빌드 문구 없음 단언 추가.
   - 테스트: 새 `web/tests/schedule-launch.test.mjs`(2개, package.json 추가), `rendered-html.test.mjs` 새 LM24 테스트 1개 + 팀 화면 일정 단언 `SCHEDULE_ON` 조건화, `tests/test_ops_scripts.py`·`tests/test_hosted_history_acquisition.py` cron 단언을 '주석 처리됨'으로. 실행 결과: 미측정(AIWS 실행 예정). 변수를 켠 빌드·타입 검사·lint·e2e·실제 화면: 미확인.
-- 이전 작업: LM23 — 크리에이터 기능을 첫 출시에서 끔(`docs/DEVELOPMENT_LOG.md` LM23 항목).
+- 그 전 작업: LM23 — 크리에이터 기능을 첫 출시에서 끔(`docs/DEVELOPMENT_LOG.md` LM23 항목).
   - 새 `web/app/creator-launch.ts`: 빌드 변수 `VITE_CREATOR_ENABLED`(정확히 `true`만 켜짐, 기본 꺼짐). 빌드·배포 설정에는 넣지 않았다.
   - 막은 곳: ① `app-navigation.tsx`·`workspace-header.tsx` 메뉴의 크리에이터 링크, `radar-dashboard.tsx` 빠른 시작 '영상 아이템 만들기' 카드(남은 두 카드는 `globals.css` `.two-up`으로 한 줄) ② `/creator/`는 준비 중 안내 + 모의 밴픽 링크 + Riot 고지(`RiotLegalNotice`로 기존 고지 공용화, 문구 동일) ③ `CreatorExportLab` 렌더링 1곳을 변수 조건으로.
   - 그대로: 챔피언 아이콘, 고지, 크리에이터 모듈 코드, `/creator/` 정적 페이지·제목, 크리에이터 브리프 JSON 불러오기(스플래시 주소 없음).
