@@ -5,6 +5,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 
+// LM23: Vite exposes VITE_* from the process environment, so this mirrors app/creator-launch.ts.
+const CREATOR_ON = process.env.VITE_CREATOR_ENABLED?.trim().toLowerCase() === "true";
+const RESOURCES = ["TEAM", "RADAR", ...(CREATOR_ON ? ["CREATOR"] : []), "PROOF"];
+
 test("shared header SSR preserves routes, locale, active resources and the main return link", async () => {
   const vite = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false,
     publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
@@ -33,7 +37,9 @@ test("shared header SSR preserves routes, locale, active resources and the main 
         assert.equal(new URL(mainHref, rootBase).pathname, space === "ONBOARDING" ? "/" : "/draft/");
         assert.equal(main.includes('aria-current="page"'), ["ONBOARDING", "DRAFT"].includes(space));
         const menu = html.match(/<div class="workspace-resource-menu">([\s\S]*?)<\/div>/)[1];
-        for (const resource of ["TEAM", "RADAR", "CREATOR", "PROOF"]) {
+        if (!CREATOR_ON) assert.doesNotMatch(menu, /creator\//, `${space}: creator link hidden while the feature is off`);
+        assert.equal(menu.match(/<a /g)?.length, RESOURCES.length, `${space}: resource link count`);
+        for (const resource of RESOURCES) {
           const link = menu.match(new RegExp(`<a href="([^"]+)"([^>]*)>${m[`space.${resource}`]}</a>`));
           assert.ok(link, `${space}: ${resource} is server-rendered`);
           assert.equal(new URL(link[1], base).pathname, `/nested/${resource.toLowerCase()}/`);

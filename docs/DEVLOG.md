@@ -2,6 +2,14 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-10 · LM23 크리에이터 기능 첫 출시에서 끔(기본 꺼짐)
+
+- 내용: 빌드 변수 `VITE_CREATOR_ENABLED`(정확히 `true`일 때만 켜짐, 기본 꺼짐) 하나로 세 곳을 함께 막았다. ① 하단·상단 메뉴와 팀·레이더 화면의 크리에이터 링크/카드 숨김 ② `/creator/` 직접 경로는 '크리에이터 기능은 준비 중입니다' 안내 + Riot 고지만 표시 ③ `CreatorExportLab` 렌더링(스플래시를 쓰는 유일한 곳) 차단. 챔피언 아이콘·고지문은 그대로.
+- 테스트: 새 `creator-launch.test.mjs`(2개), `rendered-html.test.mjs` 새 테스트 2개, 기존 크리에이터 단언은 변수를 켠 조건으로 유지(꺼진 빌드에서 건너뜀 1개 추가), `workspace-header.test.mjs` 조건화.
+- 교차 검수 1회차 반영: 판정 함수 `creatorEnabled(raw)`가 환경값을 기본값으로 쓰지 않게 했다(변수를 켠 빌드에서 경계값 단언이 실패하던 모순 해소). 새 e2e `creator-off.spec.mjs`(2개)는 기본 Pages 빌드를 브라우저로 열어 스플래시 요청 0건·캔버스 PNG 인코딩 0회·링크/버튼 0개를 확인한다.
+- 테스트 결과: 미측정(AIWS 실행 예정). 변수를 켠 빌드 실행: 미확인.
+- 본문: `DEVELOPMENT_LOG.md`의 'LM23' 항목.
+
 ## 2026-12-10 · LM22 출시 최소 계측 어댑터(기본 꺼짐)
 
 - 내용: GoatCounter 계측 어댑터(`web/app/usage-analytics.ts`). 사이트 코드 없으면 요청 0. 경로는 `location.pathname`에서 고정 화면 경로만(그 밖은 `/(other)`), `ref`는 허용 목록(yt·ig·tt·inven·etc), 이벤트 4개만(속성 없음), 재방문 날짜 하나로 `return_7d` 1회. '이용 통계 보내지 않기' 설정과 개인정보 처리방침 자리(문구는 대표 확정)를 추가했다.

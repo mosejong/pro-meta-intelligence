@@ -3,9 +3,11 @@
 import type { ReactNode } from "react";
 import { useLocale, type MessageKey } from "./locale";
 import { productSpaceHref, type ProductSpace } from "./product-space";
+import { CREATOR_ENABLED } from "./creator-launch";
 import "./workspace-header.css";
 
-const resources = ["TEAM", "RADAR", "CREATOR", "PROOF"] as const;
+// LM23: the creator entry is listed only when the creator feature is switched on at build time.
+const resources = (["TEAM", "RADAR", "CREATOR", "PROOF"] as const).filter((space) => CREATOR_ENABLED || space !== "CREATOR");
 
 /** Shared navigation; page-specific controls stay mounted in the action slot. */
 export function WorkspaceHeader({ currentSpace, children }: { currentSpace: ProductSpace; children?: ReactNode }) {

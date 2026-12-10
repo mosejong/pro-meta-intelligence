@@ -15,7 +15,9 @@ Open `http://localhost:3000`. The onboarding home separates the product into foc
 - `/t1/` — official T1 fixture, one-page staff brief, target profile, and match-day control.
 - `/proof/` — submission narrative, live readiness gates, T1 case flow, and a printable three-minute demo script.
 - `/draft/` — T1-first, standard 20-turn pick/ban simulation with evidence-bounded agent options.
-- `/creator/` — evidence-locked YouTube, Shorts, and editor JSON exports.
+- `/creator/` — evidence-locked YouTube, Shorts, and editor JSON exports. **Off by default (LM23):**
+  only a build with `VITE_CREATOR_ENABLED=true` shows the creator menu links, this page and the
+  Creator Export Lab; otherwise `/creator/` shows a "준비 중" notice and no splash art is loaded.
 - `/radar/` — full regional signal, audit, history, and raw evidence exploration.
 
 Each workspace requests the same-origin

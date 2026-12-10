@@ -8,6 +8,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 
 const templateRoot = new URL("../", import.meta.url);
+// LM23: `npm test` builds dist/ with the same environment, so this mirrors the build-time switch
+// (app/creator-launch.ts). Default (unset) = creator feature off.
+const CREATOR_ON = process.env.VITE_CREATOR_ENABLED?.trim().toLowerCase() === "true";
+const CREATOR_ON_ONLY = CREATOR_ON ? {} : { skip: "LM23: creator feature is off in this build (set VITE_CREATOR_ENABLED=true to run)" };
+const CREATOR_OFF_ONLY = CREATOR_ON ? { skip: "LM23: creator feature is on in this build" } : {};
 
 test("publishes the reviewed submission brief in the Worker asset output", async () => {
   const brief = await readFile(new URL("../dist/client/briefs/worlds-strategy-brief.pdf", import.meta.url));
@@ -108,7 +113,8 @@ test("server-renders the home page as the mock draft studio, not a long product 
   assert.doesNotMatch(text, /시뮬레이션 완료|승률 \d+%/);
   assertNoPinnedTeam(html);
   assert.match(html, /href="\.\/team\/"/);
-  assert.match(html, /href="\.\/creator\/"/);
+  if (CREATOR_ON) assert.match(html, /href="\.\/creator\/"/);
+  else assert.doesNotMatch(html, /href="(?:\.{1,2}\/)*creator\/"/);
   assert.match(html, /href="\.\/radar\/"/);
   assert.match(html, /href="\.\/proof\/"/);
   // Home is the draft studio: the "밴픽" entry stays on "./" and is the current page.
@@ -117,7 +123,7 @@ test("server-renders the home page as the mock draft studio, not a long product 
   assert.equal(nav.html.match(/aria-current="page"/g)?.length, 2, "밴픽 tab and its full-menu entry");
   assert.deepEqual(nav.menu, [
     ["./", "모의 밴픽"], ["./team/", "팀 분석"],
-    ["./radar/", "메타 레이더"], ["./creator/", "크리에이터"], ["./proof/", "검증 상태"],
+    ["./radar/", "메타 레이더"], ...(CREATOR_ON ? [["./creator/", "크리에이터"]] : []), ["./proof/", "검증 상태"],
   ]);
   assert.doesNotMatch(html, /chatgpt|openai|gpt login|sign in/i);
 });
@@ -141,6 +147,55 @@ function bottomNavigation(html) {
   const menu = [...more.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((match) => [match[1], match[2]]);
   return { html: nav, menu };
 }
+
+// LM23: no creator lab on the page = no Data Dragon splash URL (screen background or scene JSON),
+// no PNG export button and no in-page jump to the lab.
+function assertNoCreatorLab(html) {
+  assert.doesNotMatch(html, /ddragon\.leagueoflegends\.com\/cdn\/img\/champion\/splash\//);
+  assert.doesNotMatch(html, /champion\/splash\//);
+  assert.doesNotMatch(html, /class="creator-export"|id="creator-export"|href="#creator-export"/);
+  assert.doesNotMatch(html, /CREATOR EXPORT LAB|PNG 저장|장면 JSON|CANVAS FALLBACK READY|HTML-IN-CANVAS READY/);
+}
+
+test("LM23: default build hides the creator feature on every route (menu, /creator/, CreatorExportLab)", CREATOR_OFF_ONLY, async () => {
+  for (const path of ["/", "/draft", "/team", "/t1", "/radar", "/proof", "/creator"]) {
+    const response = await render(path);
+    assert.equal(response.status, 200, path);
+    const html = await response.text();
+    // ③ the lab (the only splash user and PNG writer) is not rendered on any page.
+    assertNoCreatorLab(html);
+    // ① no menu, header or home link to the creator page.
+    assert.doesNotMatch(html, /href="(?:\.{1,2}\/)*creator\/"/, `${path}: creator link`);
+    assert.doesNotMatch(html, /CREATOR STUDIO|Creator Studio 열기|영상 아이템 만들기/, `${path}: creator entry`);
+  }
+  // ② the direct route shows only the "준비 중" notice, and keeps the Riot notice.
+  const creator = await (await render("/creator")).text();
+  const text = creator.replaceAll("<!-- -->", "");
+  assert.match(creator, /<main class="legacy-workspace creator-unavailable">/);
+  assert.match(text, /role="status"[^>]*>[\s\S]*<h1>크리에이터 기능은 준비 중입니다<\/h1>/);
+  assert.match(text, /첫 출시에서는 모의 밴픽과 분석 화면만 제공합니다/);
+  assert.match(creator, /href="\.\.\/draft\/"/);
+  assert.match(creator, /aria-label="Riot Games 비제휴 고지"/);
+  assert.match(creator, /isn&#x27;t endorsed by Riot Games/i);
+  assert.doesNotMatch(creator, /세 줄로 먼저 이해하세요|STORYBOARD V1|HUMAN REVIEW GATE/);
+  // Champion portraits (icons) and the Riot notice stay on the analysis pages.
+  const team = await (await render("/team")).text();
+  assert.match(team, /cdn\/16\.16\.1\/img\/champion\/RekSai\.png/);
+  assert.match(team, /isn&#x27;t endorsed by Riot Games/i);
+});
+
+test("LM23: CreatorExportLab and the quick-start creator card are rendered only behind the build switch", async () => {
+  const source = await readFile(new URL("app/radar-dashboard.tsx", templateRoot), "utf8");
+  const uses = [...source.matchAll(/<CreatorExportLab\b/g)];
+  assert.equal(uses.length, 1, "one render site");
+  assert.match(source, /\{CREATOR_ENABLED && <CreatorExportLab report=\{report\} brief=\{creatorBrief\} \/>\}/);
+  assert.match(source, /\{CREATOR_ENABLED && <a className="creator" href="#creator-export">/);
+  assert.match(source, /if \(initialSpace === "CREATOR" && !CREATOR_ENABLED\) \{/);
+  // The splash URL helper is used only by the creator lab module.
+  for (const file of ["radar-dashboard.tsx", "draft-lab.tsx", "app-navigation.tsx", "workspace-header.tsx"]) {
+    assert.doesNotMatch(await readFile(new URL(`app/${file}`, templateRoot), "utf8"), /championSplashUrl|champion\/splash\//, file);
+  }
+});
 
 // Launch checklist (LM4). Freshness rules (DataTrustBar), label wording (feed-display-label.test.mjs) and
 // form-link parsing (tester-feedback.test.mjs) are covered elsewhere; this checks what the launched page shows.
@@ -382,7 +437,8 @@ test("server-renders the team analyst surface", async () => {
   assert.match(html, /원하는 결과부터 고르세요/);
   assert.match(html, /선택한 상대 다음 경기/);
   assert.match(html, /내 팀 vs 선택한 상대/);
-  assert.match(html, /영상 아이템 만들기/);
+  if (CREATOR_ON) assert.match(html, /영상 아이템 만들기/);
+  else assert.doesNotMatch(html, /영상 아이템 만들기/);
   assert.match(html, /3개 공개 팀 중 내 팀과 상대를 고르면/);
   assert.match(html, /핵심만 표시 중/);
   assert.match(html, /전체 분석 보기/);
@@ -473,12 +529,16 @@ test("server-renders the team analyst surface", async () => {
   assert.match(html, /EARLIEST POSSIBLE/);
   assert.match(html, /보장 날짜가 아닙니다/);
   assert.match(html, /EVIDENCE REMAINING/);
-  assert.match(html, /CREATOR EXPORT LAB/);
-  assert.match(html, /분석을 바로 영상 장면으로/);
-  assert.match(html, /16:9 유튜브/);
-  assert.match(html, /9:16 쇼츠/);
-  assert.match(html, /PNG 저장/);
-  assert.match(html, /CANVAS FALLBACK READY/);
+  if (CREATOR_ON) {
+    assert.match(html, /CREATOR EXPORT LAB/);
+    assert.match(html, /분석을 바로 영상 장면으로/);
+    assert.match(html, /16:9 유튜브/);
+    assert.match(html, /9:16 쇼츠/);
+    assert.match(html, /PNG 저장/);
+    assert.match(html, /CANVAS FALLBACK READY/);
+  } else {
+    assertNoCreatorLab(html);
+  }
   assert.match(html, /3분 브리프/);
   assert.match(html, /내 팀 기준 상대 준비 순서/);
   assert.match(html, /상대가 한 밴/);
@@ -499,14 +559,19 @@ test("server-renders the team analyst surface", async () => {
   assert.ok(html.indexOf('class="decision-flow"') < html.indexOf('class="team-brief"'));
   assert.ok(html.indexOf('class="team-brief"') < html.indexOf('class="history-readiness'));
   assert.ok(html.indexOf('class="history-readiness') < html.indexOf('class="opponent-prep"'));
-  assert.ok(html.indexOf('class="opponent-prep"') < html.indexOf('class="creator-export"'));
-  assert.ok(html.indexOf('class="creator-export"') < html.indexOf('class="workspace"'));
+  if (CREATOR_ON) {
+    assert.ok(html.indexOf('class="opponent-prep"') < html.indexOf('class="creator-export"'));
+    assert.ok(html.indexOf('class="creator-export"') < html.indexOf('class="workspace"'));
+  } else {
+    assert.ok(html.indexOf('class="opponent-prep"') < html.indexOf('class="workspace"'));
+  }
 });
 
 test("server-renders every focused workspace route", async () => {
   const cases = [
     ["/t1", "space-team", "TEAM ROOM", "내 팀 선택"],
-    ["/creator", "space-creator", "CREATOR STUDIO", "영상 장면 만들기"],
+    // LM23: with the creator feature off, /creator is the "준비 중" notice (checked in its own test).
+    ...(CREATOR_ON ? [["/creator", "space-creator", "CREATOR STUDIO", "영상 장면 만들기"]] : []),
     ["/radar", "space-radar", "META RADAR", "후보와 근거 보기"],
   ];
 
@@ -548,7 +613,7 @@ test("server-renders an actual-turn-order Draft Lab with a bounded agent", async
   assert.equal(studioTabState(html, "studio-panel-details").hidden, true);
   assert.ok(text.indexOf('id="studio-panel-details"') >= 0);
   assert.ok(text.indexOf('id="studio-panel-details"') < text.indexOf("TURN-BY-TURN EVIDENCE AGENT"));
-  for (const href of ["../team/", "../radar/", "../creator/", "../proof/"]) assert.match(html, new RegExp(`href="${href.replaceAll(".", "\\.")}"`));
+  for (const href of ["../team/", "../radar/", ...(CREATOR_ON ? ["../creator/"] : []), "../proof/"]) assert.match(html, new RegExp(`href="${href.replaceAll(".", "\\.")}"`));
   assert.match(html, /TURN 1 \/ 20/);
   assert.match(html, /챔피언 선택판/);
   assert.ok(html.indexOf('aria-label="실시간 가상 밴픽"') < html.indexOf('class="draft-comparison"'));
@@ -557,7 +622,7 @@ test("server-renders an actual-turn-order Draft Lab with a bounded agent", async
   assert.match(html, /aria-current="page"/);
   const draftNav = bottomNavigation(html);
   assert.match(draftNav.html, /<a href="\.\.\/draft\/" aria-current="page">/);
-  assert.deepEqual(draftNav.menu.map(([href]) => href), ["../draft/", "../team/", "../radar/", "../creator/", "../proof/"]);
+  assert.deepEqual(draftNav.menu.map(([href]) => href), ["../draft/", "../team/", "../radar/", ...(CREATOR_ON ? ["../creator/"] : []), "../proof/"]);
   assert.match(html, /aria-haspopup="dialog"/);
   assert.match(html, /밴 확정/);
   assert.match(html, /BLUE TEAM/);
@@ -768,7 +833,7 @@ test("restores complete fearless inputs and rejects incompatible or illegal sess
   } finally { await vite.close(); }
 });
 
-test("server-renders a five-scene creator workflow with human review", async () => {
+test("server-renders a five-scene creator workflow with human review", CREATOR_ON_ONLY, async () => {
   const response = await render("/creator");
   assert.equal(response.status, 200);
   const html = await response.text();

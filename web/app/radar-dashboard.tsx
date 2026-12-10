@@ -11,6 +11,7 @@ import type { CollectionStatus } from "./collection-status";
 import { DataTrustBar } from "./data-trust-bar";
 // Eager: the server-rendered team page streams it ahead of the workspace (rendered-html.test.mjs).
 import { CreatorExportLab } from "./creator-export";
+import { CREATOR_ENABLED, CREATOR_UNAVAILABLE_DETAIL, CREATOR_UNAVAILABLE_TITLE } from "./creator-launch";
 import type { AIValidationStatus } from "./ai-validation";
 import type { CreatorBrief } from "./creator-storyboard";
 import {
@@ -274,6 +275,13 @@ function BattlecardSignalList({ items, emptyLabel }: { items: BattlecardSignal[]
 }
 
 type ActiveProductSpace = Exclude<ProductSpace, "T1">;
+
+// Same wording on the workspace pages and the creator "준비 중" notice (LM23 keeps the notice).
+function RiotLegalNotice() {
+  return <section className="legal-notice" aria-label="Riot Games 비제휴 고지">
+    캐릭터 이미지는 Riot Games Data Dragon을 통해 제공됩니다. Pro Meta Intelligence isn&apos;t endorsed by Riot Games and doesn&apos;t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+  </section>;
+}
 
 function RadarDashboardContent({ initialSpace = "ONBOARDING" }: { initialSpace?: ActiveProductSpace }) {
   const { matches: matchesChampion, nameOf } = useChampionNames();
@@ -796,6 +804,19 @@ function RadarDashboardContent({ initialSpace = "ONBOARDING" }: { initialSpace?:
     PUBLICATION_FRESHNESS_POLICY,
   ).level === "STALE";
 
+  // LM23: with the creator feature off, /creator/ shows only a "준비 중" notice — no creator lab,
+  // so no splash image request and no PNG export from this route.
+  if (initialSpace === "CREATOR" && !CREATOR_ENABLED) {
+    return <main className="legacy-workspace creator-unavailable">
+      <WorkspaceHeader currentSpace={initialSpace} />
+      <section className="section-portal-hero" id="top" role="status">
+        <div><h1>{CREATOR_UNAVAILABLE_TITLE}</h1><p>{CREATOR_UNAVAILABLE_DETAIL}</p></div>
+        <a href={productSpaceHref(initialSpace, "DRAFT")}>모의 밴픽으로 가기 <b>→</b></a>
+      </section>
+      <RiotLegalNotice />
+    </main>;
+  }
+
   if (initialSpace === "PROOF") {
     return <div className="legacy-workspace legacy-proof"><WorkspaceHeader currentSpace={initialSpace} /><SubmissionProof
       currentSpace={initialSpace}
@@ -958,7 +979,7 @@ function RadarDashboardContent({ initialSpace = "ONBOARDING" }: { initialSpace?:
           <p>처음부터 모든 표를 읽을 필요 없습니다. 목적을 선택하면 필요한 구역으로 바로 이동합니다.</p>
           <b>{viewMode === "QUICK" ? "핵심만 표시 중" : "전체 근거 표시 중"}</b>
         </header>
-        <div className="quick-start-grid">
+        <div className={CREATOR_ENABLED ? "quick-start-grid" : "quick-start-grid two-up"}>
           <a className="match" href="#target-match-day">
             <span><b>01</b>선택한 상대 다음 경기</span>
             <strong>{quickFixtureTitle}</strong>
@@ -971,12 +992,12 @@ function RadarDashboardContent({ initialSpace = "ONBOARDING" }: { initialSpace?:
             <p>{selectedMyTeam ? "상대 우선순위와 드래프트 충돌을 내 팀 관점으로 계산했습니다." : `${opponentTeams.length}개 공개 팀 중 내 팀과 상대를 고르면 준비 자료가 열립니다.`}</p>
             <small>{selectedMyTeam ? "상대 준비실로 이동" : "분석 기준 설정"} <b>→</b></small>
           </a>
-          <a className="creator" href="#creator-export">
+          {CREATOR_ENABLED && <a className="creator" href="#creator-export">
             <span><b>03</b>영상 아이템 만들기</span>
             <strong>{todayDecisions[0] ? `${nameOf(todayDecisions[0].entry.champion_id)}부터 시작` : "주제 후보 수집 중"}</strong>
             <p>같은 검증 근거를 유튜브·쇼츠용 화면 카드와 편집 JSON으로 변환합니다.</p>
             <small>Creator Studio 열기 <b>→</b></small>
-          </a>
+          </a>}
         </div>
         <footer><span>QUICK VIEW</span><p>백테스트 준비도·원본 통계·전체 메타 탐색은 숨겨져 있지만 모든 근거와 경계는 유지됩니다.</p><button type="button" onClick={toggleViewMode}>{viewMode === "QUICK" ? "전체 분석 보기" : "핵심만 보기"}</button></footer>
       </section>
@@ -1238,7 +1259,8 @@ function RadarDashboardContent({ initialSpace = "ONBOARDING" }: { initialSpace?:
 
       <AIValidationPanel status={aiValidation} report={report} defaultTrack={initialSpace === "TEAM" ? "PLAYER" : "RADAR"} />
 
-      <CreatorExportLab report={report} brief={creatorBrief} />
+      {/* LM23: the only splash-art user; rendered on no page unless the creator feature is on. */}
+      {CREATOR_ENABLED && <CreatorExportLab report={report} brief={creatorBrief} />}
 
       <section className="workspace" id="radar">
         <div className="section-heading">
@@ -1296,9 +1318,7 @@ function RadarDashboardContent({ initialSpace = "ONBOARDING" }: { initialSpace?:
         </div>
       </section>
       <footer className="site-footer"><span>{initialSpace === "TEAM" ? "PUBLIC TEAM EVIDENCE" : initialSpace === "CREATOR" ? "HUMAN REVIEW REQUIRED" : "종합 점수 없음"}</span><p>{initialSpace === "TEAM" ? "공개 경기로 준비 순서를 만들되 스크림과 내부 계획은 추정하지 않습니다." : initialSpace === "CREATOR" ? "생성된 장면은 발행 승인이 아니라 편집 시작점입니다." : "팀 수요 속도 → 픽 점유율 변화 → 지역 편차 순서로 읽습니다."}</p><b>SCHEMA v{report.schema_version}</b></footer>
-      <section className="legal-notice" aria-label="Riot Games 비제휴 고지">
-        캐릭터 이미지는 Riot Games Data Dragon을 통해 제공됩니다. Pro Meta Intelligence isn&apos;t endorsed by Riot Games and doesn&apos;t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
-      </section>
+      <RiotLegalNotice />
 
       {evidenceOpen && selected && (
         <div className="dialog-backdrop">

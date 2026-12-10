@@ -4,6 +4,7 @@ import { productSpaceHref, type ProductSpace } from "./product-space";
 import "./app-navigation.css";
 import { MenuIcon } from "./menu-icon";
 import { useLocale, type MessageKey } from "./locale";
+import { CREATOR_ENABLED } from "./creator-launch";
 
 // The home page is the mock draft studio, so "밴픽" covers both "/" and "/draft/".
 const destinations = [
@@ -12,13 +13,15 @@ const destinations = [
   { space: "RADAR", label: "nav.radar" },
 ] as const satisfies ReadonlyArray<{ space: ProductSpace; label: MessageKey }>;
 
-const allSpaces: Array<{ space: ProductSpace; label: MessageKey }> = [
+// LM23: the creator entry is listed only when the creator feature is switched on at build time.
+const spaceMenu: Array<{ space: ProductSpace; label: MessageKey }> = [
   { space: "DRAFT", label: "space.DRAFT" },
   { space: "TEAM", label: "space.TEAM" },
   { space: "RADAR", label: "space.RADAR" },
   { space: "CREATOR", label: "space.CREATOR" },
   { space: "PROOF", label: "space.PROOF" },
 ];
+const allSpaces = spaceMenu.filter((item) => CREATOR_ENABLED || item.space !== "CREATOR");
 
 const isDraftSpace = (space: ProductSpace) => space === "ONBOARDING" || space === "DRAFT";
 const isCurrent = (current: ProductSpace, target: ProductSpace) =>

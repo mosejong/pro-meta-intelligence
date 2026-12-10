@@ -1,7 +1,13 @@
 # 현재 인계 상태
 
 - 갱신: 2026-12-10 · 브랜치 `dev/launch`
-- 방금 한 작업: LM22 — 출시 최소 계측 어댑터(GoatCounter), 기본 꺼짐, 외부 연결 없음(`docs/DEVELOPMENT_LOG.md` LM22 항목).
+- 방금 한 작업: LM23 — 크리에이터 기능을 첫 출시에서 끔(`docs/DEVELOPMENT_LOG.md` LM23 항목).
+  - 새 `web/app/creator-launch.ts`: 빌드 변수 `VITE_CREATOR_ENABLED`(정확히 `true`만 켜짐, 기본 꺼짐). 빌드·배포 설정에는 넣지 않았다.
+  - 막은 곳: ① `app-navigation.tsx`·`workspace-header.tsx` 메뉴의 크리에이터 링크, `radar-dashboard.tsx` 빠른 시작 '영상 아이템 만들기' 카드(남은 두 카드는 `globals.css` `.two-up`으로 한 줄) ② `/creator/`는 준비 중 안내 + 모의 밴픽 링크 + Riot 고지(`RiotLegalNotice`로 기존 고지 공용화, 문구 동일) ③ `CreatorExportLab` 렌더링 1곳을 변수 조건으로.
+  - 그대로: 챔피언 아이콘, 고지, 크리에이터 모듈 코드, `/creator/` 정적 페이지·제목, 크리에이터 브리프 JSON 불러오기(스플래시 주소 없음).
+  - 테스트: 새 `web/tests/creator-launch.test.mjs`(2개, package.json 추가), `rendered-html.test.mjs` 새 2개 + 기존 크리에이터 단언을 `CREATOR_ON` 조건으로, `workspace-header.test.mjs` 조건화. 기본 빌드에서 건너뜀 1개 증가 예상(크리에이터 흐름 테스트). 실행 결과: 미측정(AIWS 실행 예정). 변수를 켠 빌드 실행·타입 검사·lint: 미확인.
+  - 교차 검수 1회차 반영: `creatorEnabled(raw)`는 순수 판정 함수(환경값 기본 인자 제거, 환경값은 `CREATOR_ENABLED`에서만 읽음). 새 e2e `web/tests/e2e/creator-off.spec.mjs`(2개, 켠 빌드에서는 건너뜀)는 7개 화면에서 스플래시 요청 0건(가로채 막음)·캔버스 인코딩 0회·크리에이터 링크/버튼 0개·`/creator/` 안내와 고지를 확인한다. e2e 실행 결과: 미측정.
+- 이전 작업: LM22 — 출시 최소 계측 어댑터(GoatCounter), 기본 꺼짐, 외부 연결 없음(`docs/DEVELOPMENT_LOG.md` LM22 항목).
   - 새 `web/app/usage-analytics.ts`: 빌드 변수 `VITE_GOATCOUNTER_CODE`가 비어 있으면(기본값) 요청 0·저장 0·스크립트 삽입 없음. 보내는 것은 `location.pathname`에서 고정 화면 경로만(그 밖은 `/(other)`, 검색 문자열·hash 미사용), 허용 목록 `ref`(yt·ig·tt·inven·etc, 밖은 etc, 없으면 미전송), 이벤트 4개(속성 없음)뿐이다. 재방문 날짜 하나로 1~7일 재방문 때 `return_7d` 1회.
   - 새 `web/app/usage-stats-settings.tsx`: `UsagePageview`(`radar-dashboard.tsx`에 연결), `UsageStatsSettings`('이용 통계 보내지 않기' + 개인정보 처리방침 자리, 밴픽 화면 하단에만 표시).
   - 이벤트 연결: `draft-lab.tsx`(20번째 선택 확정 경로에서만 — 직접·방 선택, 자동 상대 — 복원·불러오기는 미집계), `draft-share-panel.tsx`·`draft-result-panel.tsx`(공유 링크), `experiment-comparison-panel.tsx`(A↔B 쌍당 1회).
@@ -12,7 +18,7 @@
   - 완료 이벤트는 화면 조작 테스트가 없다(판정 함수 단위 테스트 + 연결 위치 소스 검사만, 미확인).
   - 새 테스트 `web/tests/usage-analytics.test.mjs`(하위 17개), `web/package.json` test 목록에 추가. 실행 결과: 미측정(AIWS 실행 예정). 타입 검사·lint·e2e·실제 브라우저 전송: 미확인.
   - 계정 생성·사이트 코드 입력·연결 켜기는 하지 않았다(U-LM-8, LM10과 함께 대표 승인). Business-HQ 근거 문서 8·9절 원문은 첨부되지 않아 보지 않았다.
-- 이전 작업: LM20b — LM20a 제안 규칙을 시뮬레이션 화면에 연결(`docs/DEVELOPMENT_LOG.md` LM20b 항목). 모델 계산 변경 없음.
+- 그 전 작업: LM20b — LM20a 제안 규칙을 시뮬레이션 화면에 연결(`docs/DEVELOPMENT_LOG.md` LM20b 항목). 모델 계산 변경 없음.
   - 제안 패널: 입력란이 밴픽 제안값에서 시작하고 고칠 수 있다. 제안 이유와 `실제 경기에서 검증된 예측값: 검증된 예측 없음 · 아래 실행 결과는 사용자 가정 기반 결과입니다`를 함께 보여 준다(`experiment-replay-panel.tsx`, 새 `draft-assumption-suggestion-panel.tsx`, `draft-lab.tsx`가 `report`를 넘김).
   - 다른 밴픽 A/B: `compareExperimentRuns(…, { allowDraftChange: true })`에서만 허용하고, 기본은 엄격 비교다. 비교 패널의 `DraftChangeBasis`가 챔피언·역할 차이와 제안 A→B를 보여 준다. 다른 밴픽일 때 공유·기록·여러 재현 번호 패널은 숨긴다.
   - LM19 문구 `밴픽만 바꿔서는 결과가 달라지지 않습니다`를 바꿨다(`simulation-tool-notice.tsx`).

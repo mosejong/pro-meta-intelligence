@@ -1,5 +1,23 @@
 # Pro Meta Intelligence — 개발일지
 
+## 2026-12-10 · LM23 크리에이터 기능을 첫 출시에서 끔(빌드 변수, 기본 꺼짐)
+
+- 근거: 2026-12-10 대표 승인 ③(LAUNCH_DECISION D4 A+E), `docs/SOURCE_DEPENDENCY_MAP_2026-12-04.md` 4장 대안 E(메뉴 링크 + `/creator/` 직접 경로 + `CreatorExportLab` 렌더링을 모두 막아야 스플래시 사용이 멈춤).
+- 새 `web/app/creator-launch.ts`: 빌드 변수 `VITE_CREATOR_ENABLED`. 앞뒤 공백·대소문자를 무시한 정확한 `true`일 때만 켜진다. 비었음·`1`·`yes`·문자열이 아닌 값은 모두 꺼짐(오타로 켜지지 않게). 이 저장소의 빌드·배포 설정에는 변수를 넣지 않았다(기본 꺼짐). 준비 중 안내 문구 상수도 여기 둔다.
+- ① 링크 숨김: 하단 메뉴 '전체 메뉴'(`app-navigation.tsx`), 상단 '연구 자료' 메뉴(`workspace-header.tsx`), 팀·레이더 화면 '10-SECOND START'의 '영상 아이템 만들기' 카드(`radar-dashboard.tsx`). 카드가 빠지면 넓은 화면에서 남은 두 카드가 한 줄을 나눠 쓴다(`globals.css` `.quick-start-grid.two-up`, 961px 이상만).
+- ② `/creator/` 직접 경로: 대시보드 전체 대신 `크리에이터 기능은 준비 중입니다` 안내(`role="status"`), 모의 밴픽으로 가는 링크, Riot 비제휴 고지만 보인다. 고지는 기존 문구를 `RiotLegalNotice` 컴포넌트로 옮겨 두 곳에서 같이 쓴다(문구·마크업 변경 없음).
+- ③ `CreatorExportLab`: 렌더링 위치 1곳(`radar-dashboard.tsx`)을 변수로 감쌌다. 이 컴포넌트가 스플래시를 쓰는 유일한 곳이므로(화면 배경, PNG 두 경로, 장면 JSON `image_url`) 꺼져 있으면 어느 화면에서도 스플래시 요청·PNG 생성이 없다.
+- 그대로 둔 것: 챔피언 초상화(아이콘) 표시, Riot 고지, 크리에이터 모듈 코드(`creator-export.tsx` 등), `/creator/` 정적 페이지 파일과 제목(`Creator Studio · …`), 크리에이터 브리프 피드(`current-creator.json`) 불러오기. 브리프는 JSON 자료이고 스플래시 주소를 담지 않는다(화면에서 쓰이지 않을 뿐). 연결되지 않은 `product-home.tsx`의 크리에이터 링크는 import가 없어 고치지 않았다(LM14 기준, 실제 빌드 화면 미확인).
+- 테스트
+  - 새 `web/tests/creator-launch.test.mjs`(2개): 변수 판정 경계(빈 값·`1`·`yes`·숫자·NaN·inf·아주 큰 수·객체·배열·10만 자 문자열은 꺼짐), 모듈 값이 실행 환경과 일치, 하단 메뉴에 크리에이터 링크 유무. `web/package.json` test 목록에 추가.
+  - `rendered-html.test.mjs`: 새 테스트 2개 — (a) 기본 빌드에서 `/`·`/draft`·`/team`·`/t1`·`/radar`·`/proof`·`/creator` 모두 스플래시 주소·`creator-export`·`PNG 저장`·`장면 JSON`·크리에이터 링크가 없고, `/creator`는 준비 중 안내·Riot 고지, `/team`은 챔피언 아이콘·고지 유지(변수를 켠 빌드에서는 건너뜀) (b) 소스 검사: `CreatorExportLab` 렌더링 위치 1곳이 변수 조건 안, 다른 화면 파일에 스플래시 주소 없음(항상 실행).
+  - 기존 크리에이터 단언은 변수를 켠 조건(`CREATOR_ON`)으로 유지: 홈·밴픽 메뉴 목록, 팀 화면의 CREATOR EXPORT LAB 단언과 순서, 집중 화면 경로의 `/creator`, '다섯 장면 크리에이터 흐름' 테스트(꺼진 빌드에서는 건너뜀 1개 추가). 꺼진 빌드에서는 반대로 '없음'을 단언한다. `workspace-header.test.mjs`도 같은 방식. 크리에이터 순수 함수 테스트(장면·스토리보드·T1 관점)는 변수와 무관하게 그대로 실행된다.
+  - 실행 결과: 미측정(AIWS 실행 예정). 예상 건너뜀 증가 1개(기본 빌드에서 크리에이터 흐름 테스트). 변수를 켠 빌드(`VITE_CREATOR_ENABLED=true npm test`)의 실행은 미확인. 타입 검사·lint: 미확인. 실제 브라우저 확인은 교차 검수 1회차에서 e2e로 추가했고, 실행 결과는 미측정이다.
+- 교차 검수 1회차 반영
+  - `creatorEnabled(raw)`에서 환경값 기본 인자를 없앴다. 환경값은 `CREATOR_ENABLED`를 만들 때만 읽는다. 전에는 인자 없이(`undefined`) 부르면 환경값을 썼기 때문에, 변수를 켠 빌드에서 '`undefined`는 꺼짐' 단언이 실패하는 모순이 있었다. 인자 없는 호출이 꺼짐인지도 단언에 추가했다.
+  - 새 e2e `web/tests/e2e/creator-off.spec.mjs`(2개 × desktop·mobile-width): 기본 Pages 빌드에서 7개 화면을 실제 브라우저로 연다. 확인하는 것은 스플래시 요청 0건(요청은 가로채 막고 기록), 캔버스 이미지 인코딩(`toBlob`·`toDataURL`·`convertToBlob`) 0회, 크리에이터 링크·`#creator-export`·`PNG 저장` 버튼 0개, `/creator/` 준비 중 제목·모의 밴픽 링크·Riot 고지다. 변수를 켠 빌드에서는 건너뛴다. 브라우저 테스트 실행 결과: 미측정.
+- 판단 근거: 변수는 `VITE_GOATCOUNTER_CODE`(LM22)와 같은 방식(`import.meta.env`)으로 읽는다. 테스트는 `npm test`가 같은 환경으로 `dist/`를 빌드하므로 `process.env.VITE_CREATOR_ENABLED`로 켜짐 여부를 맞춘다.
+
 ## 2026-12-10 · LM22 출시 최소 계측 어댑터(GoatCounter, 기본 꺼짐, 외부 연결 없음)
 
 - 근거: 2026-12-08 대표 지시(GoatCounter 채택), `docs/ANALYTICS_AND_MONETIZATION.md` 이벤트 계약·'지문 채취 금지·PII 금지'. Business-HQ `LAUNCH_ACQUISITION_2026-12-08.md` 8·9절 원문은 이 작업에서 보지 않았다(첨부 없음, ROADMAP 요약만 사용).
