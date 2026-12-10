@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { createDraftShareUrl, parseDraftShareUrl, SHARE_SCOPE } from "./draft-share";
 import type { DraftSession } from "./draft-session";
 import type { RadarReport } from "./radar-types";
+import { usageAnalytics } from "./usage-analytics";
 import "./draft-share.css";
 
 const subscribe = (notify: () => void) => { window.addEventListener("hashchange", notify); return () => window.removeEventListener("hashchange", notify); };
@@ -56,6 +57,7 @@ export function DraftSharePanel({ outgoing, liveReport, ready, incomingReady, on
   async function copyLink() {
     const url = outgoingLink.url;
     if (!url) return;
+    usageAnalytics().track("share_link_created");
     try {
       await navigator.clipboard.writeText(url);
       if (mounted.current && currentUrl.current === url) setCopy({ url, status: "copied" });

@@ -7,6 +7,7 @@ import { buildDraftResultReport } from "./draft-result-report";
 import type { DraftSelection, DraftSide } from "./draft-agent";
 import type { DraftPositionRecord } from "./draft-position-session";
 import type { OpponentTeam, RadarReport } from "./radar-types";
+import { usageAnalytics } from "./usage-analytics";
 import "./solo-draft.css";
 const roleName: Record<string, string> = { TOP: "탑", JUNGLE: "정글", MID: "미드", BOTTOM: "바텀", ADC: "바텀", SUPPORT: "서포터" };
 /** Native share sheet when available (phones), otherwise copy the link. Returns the status line to show. */
@@ -65,7 +66,7 @@ export function DraftResultPanel({ report, blueTeam, redTeam, selections, previo
   return <section ref={root} id="draft-result" className="draft-result" lang="ko" aria-label="이번 밴픽 리포트">
     <header><div><small>밴픽 완료</small><h2>이번 선택으로 무엇을 가져왔을까?</h2></div><span>패치 {report.patch_id}</span></header>
     {/* Next actions first: on phones the report below is about two screens tall. */}
-    <div className="draft-result-actions">{shareUrl ? <button type="button" className="draft-result-share" disabled={disabled} onClick={() => { const url = shareUrl(); if (!url) { setImageMessage("지금은 공유 링크를 만들 수 없어요. 잠시 후 다시 시도해 주세요."); return; } void shareDraftLink(url, `${blueTeam?.team_name ?? "블루"} vs ${redTeam?.team_name ?? "레드"} 모의 밴픽`).then(msg => { if (msg) setImageMessage(msg); }); }}>친구에게 공유</button> : null}<button type="button" disabled={disabled} onClick={onReplay}>같은 팀으로 다시 도전</button><button type="button" disabled={disabled} onClick={onNext}>피어리스 다음 세트</button><button type="button" disabled={disabled || imageBusy} aria-busy={imageBusy} onClick={() => { void saveImage(); }}>{imageBusy ? "이미지 만드는 중…" : "밴픽 결과 이미지 저장"}</button>{onOpenSimulation ? <button type="button" className="draft-result-simulation" disabled={disabled} onClick={onOpenSimulation}>가정 시뮬레이션 준비</button> : null}</div>
+    <div className="draft-result-actions">{shareUrl ? <button type="button" className="draft-result-share" disabled={disabled} onClick={() => { const url = shareUrl(); if (!url) { setImageMessage("지금은 공유 링크를 만들 수 없어요. 잠시 후 다시 시도해 주세요."); return; } usageAnalytics().track("share_link_created"); void shareDraftLink(url, `${blueTeam?.team_name ?? "블루"} vs ${redTeam?.team_name ?? "레드"} 모의 밴픽`).then(msg => { if (msg) setImageMessage(msg); }); }}>친구에게 공유</button> : null}<button type="button" disabled={disabled} onClick={onReplay}>같은 팀으로 다시 도전</button><button type="button" disabled={disabled} onClick={onNext}>피어리스 다음 세트</button><button type="button" disabled={disabled || imageBusy} aria-busy={imageBusy} onClick={() => { void saveImage(); }}>{imageBusy ? "이미지 만드는 중…" : "밴픽 결과 이미지 저장"}</button>{onOpenSimulation ? <button type="button" className="draft-result-simulation" disabled={disabled} onClick={onOpenSimulation}>가정 시뮬레이션 준비</button> : null}</div>
     {imageMessage ? <p className="draft-result-image-status" role="status">{imageMessage}</p> : null}
     <p>양 팀의 공개 픽 기록과 이번 밴픽을 대조했어요. 다음 판에서 열어줄 카드와 먼저 가져올 카드를 바꿔 보세요.</p>
     <div className="draft-result-teams">{result.sides.map(team => <article key={team.side} className={team.side.toLowerCase()}>

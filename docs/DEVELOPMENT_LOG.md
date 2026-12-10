@@ -1,5 +1,28 @@
 # Pro Meta Intelligence — 개발일지
 
+## 2026-12-10 · LM22 출시 최소 계측 어댑터(GoatCounter, 기본 꺼짐, 외부 연결 없음)
+
+- 근거: 2026-12-08 대표 지시(GoatCounter 채택), `docs/ANALYTICS_AND_MONETIZATION.md` 이벤트 계약·'지문 채취 금지·PII 금지'. Business-HQ `LAUNCH_ACQUISITION_2026-12-08.md` 8·9절 원문은 이 작업에서 보지 않았다(첨부 없음, ROADMAP 요약만 사용).
+- 새 `web/app/usage-analytics.ts`
+  - 사이트 코드: 빌드 변수 `VITE_GOATCOUNTER_CODE`. 비었거나 형식이 틀리면(소문자·숫자·`-`, 최대 50자) 꺼짐 → 요청 0, 저장 0, 스크립트 삽입 없음. 이 저장소의 빌드·배포 설정에는 이 변수를 넣지 않았다(기본 꺼짐).
+  - 보내는 것: 페이지 방문 `p`=`location.pathname`에서 정한 고정 화면 경로만(검색 문자열·hash는 읽지 않음). 허용 경로는 `/`·`team`·`t1`·`creator`·`radar`·`draft`·`proof`이고 Pages 기준 경로(`/pro-meta-intelligence`)와 `index.html` 유무를 허용한다. 보낼 때는 `<기준>/<화면>/` 형태로 맞춘다. 그 밖의 경로(`/draft/alice`·`/room/abc123` 같은 이름·식별자 포함)는 `/(other)`로 보낸다. `r`=진입 주소 `ref` 값이 `yt·ig·tt·inven·etc`면 그 값, 다른 값이면 `etc`, 없으면 보내지 않음(`document.referrer` 미사용). 이벤트는 `draft_completed·scenario_compared·share_link_created·return_7d` 4개만 `p=<이름>&e=true`로 보내고 다른 속성은 없다.
+  - 전송 방식: `fetch` GET만 쓴다(`no-cors`, `credentials: omit`, `referrerPolicy: no-referrer`). `fetch`가 없으면 보내지 않는다(이미지·스크립트 대체 없음). GoatCounter `count.js`는 쓰지 않는다. 같은 이벤트는 페이지 로드당 20회까지.
+  - 재방문: localStorage `pmi.usage-stats.last-visit`에 YYYY-MM-DD 하나만 둔다. 1~7일 사이 재방문의 첫 페이지 방문 때 `return_7d` 1회. 깨진 값·미래 날짜는 이벤트 없이 오늘로 덮는다.
+  - '이용 통계 보내지 않기': localStorage `pmi.usage-stats.opt-out`. 켜면 즉시 전송 0, 저장된 방문 날짜도 지운다. 저장소를 읽을 수 없으면 보내지 않는 쪽으로 처리한다.
+- 새 `web/app/usage-stats-settings.tsx`: `UsagePageview`(페이지 로드당 방문 1회, 화면 출력 없음), `UsageStatsSettings`(체크박스 + 보내는 범위 안내 + '개인정보 처리방침' 자리).
+- 연결: `radar-dashboard.tsx`(`UsagePageview`), `draft-lab.tsx`(`draft_completed`, 하단에 설정), `draft-share-panel.tsx`·`draft-result-panel.tsx`(`share_link_created`), `experiment-comparison-panel.tsx`(기준 A↔실행 B 한 쌍당 `scenario_compared` 1회).
+- 개인정보 처리방침 화면: 코드 검색(`개인정보`·`privacy`)으로 없음을 확인했다. 밴픽 화면 하단 설정 안에 접힌 자리만 만들고 '문구 준비 중' 안내만 넣었다. 문구 확정은 대표 몫.
+- 설정 위치: 밴픽 화면 하단(`studio-preview-footer`)에만 있다. 선택값은 브라우저 전체에 적용되지만 다른 화면(팀·레이더 등)에는 설정 표시가 없다.
+- `draft_completed` 조건: 20번째 선택을 확정하는 경로 두 곳에서만 확정 직전의 19개 보드를 기억한다(`confirmChampion`의 직접·방 선택, 자동 상대 선택). 그 뒤 보드가 '같은 19개 + 1개'가 되면 1회 센다(`draftCompletionStep`). 방에서 서버 반영을 기다리는 동안 같은 19개면 유지한다. 그 밖의 변화(복원·파일 불러오기·공유 링크·픽 바꾸기 되돌리기·되돌리기·초기화)는 세지 않고 기억을 지운다. 19개 상태에서 완료본을 불러와도 세지 않는다.
+- 교차 검수 1회차 반영(2026-12-10):
+  - 경로 문자 검사를 고정 화면 경로 허용 목록으로 바꿨다. 영문 이름·방 식별자 경로를 막는 테스트를 추가했다.
+  - 설정 안내를 체크박스 동작과 같은 방향으로 고쳤다('체크하면 보내지 않습니다…').
+  - 완료 이벤트 판정을 '개수 19→20'에서 '확정 경로에서 기억한 19개 + 1개'로 바꿨다(19개에서 완료본 불러오기는 미집계).
+  - 이미지 대체 전송을 없앴다(쿠키 미첨부를 보장할 수 없어서).
+  - 테스트 이름에서 '밴픽 기능 유지' 주장을 뺐다. 밴픽 동작은 기존 테스트가 맡는다.
+- 교차 검수 2회차 반영(2026-12-10): 전송 테스트가 `undefined`를 넘기면 기본값으로 실제 `fetch`가 골라져 외부 요청을 시도할 수 있었다. `beacon(url, fetcher)`의 기본값을 없앴고, 실제 `fetch`는 브라우저 연결부(`usageAnalytics()`)에서만 넘긴다. 전송 테스트는 전역 `fetch`를 호출 횟수를 세는 가짜로 바꿔 두고, 쓸 수 없는 값을 넘겼을 때 호출 0회를 확인한다. 테스트 주소는 `.invalid` 도메인을 쓴다.
+- 새 테스트 `web/tests/usage-analytics.test.mjs`(하위 17개), `web/package.json` test 목록에 추가. 실행 결과: 미측정(AIWS 실행 예정). 타입 검사·lint·e2e·실제 브라우저 전송·GoatCounter 수신: 미확인. 완료 이벤트는 판정 함수 단위 테스트와 연결 위치 소스 검사만 있고, 화면을 실제로 조작하는 테스트는 없다(미확인).
+
 ## 2026-12-07 · LM20b 밴픽 → 가정값 제안을 시뮬레이션 화면에 연결, 다른 밴픽 A/B 비교 허용, 시나리오 파일 v2(모델 계산 변경 없음)
 
 - 제안 패널(`web/app/experiment-replay-panel.tsx`, 새 `web/app/draft-assumption-suggestion-panel.tsx`, `experiment-replay-panel.css`)

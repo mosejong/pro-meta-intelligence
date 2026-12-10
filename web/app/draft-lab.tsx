@@ -41,6 +41,8 @@ import { DraftPoolCandidatesPanel } from "./draft-pool-candidates-panel";
 import { capturePickChangeOrigin, type PickChangeOrigin } from "./pick-change-comparison";
 import { PartnershipPlacement } from "./partnership-placement";
 import { TesterFeedbackPanel } from "./tester-feedback-panel";
+import { UsageStatsSettings } from "./usage-stats-settings";
+import { draftCompletionStep, usageAnalytics } from "./usage-analytics";
 import { CloudSavePanel } from "./cloud-save-panel";
 import { RosterWorkshop, type RosterMeta, type RosterRestoreRequest } from "./roster-workshop";
 import { SimulationReadinessPanel, type PositionSuggestion } from "./simulation-readiness-panel";
@@ -394,6 +396,16 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
   }
 
   const turn = nextDraftTurn(selections, firstPickSide);
+  // LM22: `finishing` is set only where the 20th selection is confirmed (confirmChampion, the automatic
+  // opponent, a room SELECT). A restored, imported or link-loaded board never sets it, so it is not
+  // counted. The event carries no draft content.
+  const finishing = useRef<readonly DraftSelection[] | null>(null);
+  useEffect(() => {
+    const step = draftCompletionStep(finishing.current, selections);
+    if (step === "KEEP") return;
+    finishing.current = null;
+    if (step === "COUNT") usageAnalytics().track("draft_completed");
+  }, [selections]);
   const frame = useMemo(
     () => buildDraftAgentFrame(report, blueTeam, redTeam, selections, previousPicks, firstPickSide),
     [blueTeam, redTeam, report, selections, previousPicks, firstPickSide],
@@ -419,6 +431,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     if (!autoChoice || !boardActive || pendingReset || studioTab !== "DRAFT" || room.active) return;
     const timerId = window.setTimeout(() => {
       setSeriesReport(current => current ?? structuredClone(report));
+      finishing.current = selections.length === 19 ? selections : null;
       setSelections(current => current === selections ? applyDraftSelection(current, autoChoice.champion_id, previousPicks, firstPickSide) : current);
       setPendingChampion(null); setInspected(null); setTimer(30); setTimerRunning(false);
       // Explanation is computed once per real auto choice from the same pre-choice input, never per render.
@@ -786,6 +799,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
 
   function confirmChampion() {
     if (!roomCanAct || !boardActive || !turn || !pendingChampion || !blueTeam || !redTeam || blueTeam.team_id === redTeam.team_id) return;
+    finishing.current = selections.length === 19 ? selections : null;
     if (room.active) { room.action("SELECT", pendingChampion); return; }
     setSelections((current) => applyDraftSelection(current, pendingChampion, previousPicks, firstPickSide));
     setPendingChampion(null);
@@ -1316,6 +1330,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     <footer className="studio-preview-footer" aria-label="저장 안내와 Riot Games 비제휴 고지">
       <p>구단·연습 기록은 이 브라우저에만 저장됩니다. 공개 경기 기록을 보여줄 뿐, 경기 결과나 승률을 예측하지 않습니다.</p>
       <TesterFeedbackPanel context={feedbackContext} />
+      <UsageStatsSettings />
       <p>챔피언 이름·이미지는 Riot Games Data Dragon을 통해 제공됩니다. Pro Meta Intelligence isn&apos;t endorsed by Riot Games and doesn&apos;t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
     </footer>
   </main>;

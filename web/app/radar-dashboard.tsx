@@ -57,6 +57,7 @@ import { compareTeamsForDefault } from "./team-defaults";
 import { buildWorkspaceUrl, parseWorkspaceSearch, type WorkspaceViewMode } from "./workspace-link";
 import "./bright-theme.css";
 import { WorkspaceHeader } from "./workspace-header";
+import { UsagePageview } from "./usage-stats-settings";
 import "./legacy-workspace.css";
 
 // The draft studio is the heaviest client module; load it only on the draft/home page.
@@ -1385,5 +1386,5 @@ export function RadarDashboard({ initialSpace = "ONBOARDING" }: { initialSpace?:
   const space = normalizeProductSpace(initialSpace);
   // LocaleProvider only changes context values; the child tree shape is fixed, so switching
   // language re-renders consumers without remounting the draft session.
-  return <LocaleProvider><ChampionNameProvider><RadarDashboardContent initialSpace={space} /><AppNavigation currentSpace={space} /></ChampionNameProvider></LocaleProvider>;
+  return <LocaleProvider><ChampionNameProvider><RadarDashboardContent initialSpace={space} /><AppNavigation currentSpace={space} /><UsagePageview /></ChampionNameProvider></LocaleProvider>;
 }

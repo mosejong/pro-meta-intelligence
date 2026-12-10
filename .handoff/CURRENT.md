@@ -1,7 +1,18 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-07 · 브랜치 `dev/launch`
-- 방금 한 작업: LM20b — LM20a 제안 규칙을 시뮬레이션 화면에 연결(`docs/DEVELOPMENT_LOG.md` LM20b 항목). 모델 계산 변경 없음.
+- 갱신: 2026-12-10 · 브랜치 `dev/launch`
+- 방금 한 작업: LM22 — 출시 최소 계측 어댑터(GoatCounter), 기본 꺼짐, 외부 연결 없음(`docs/DEVELOPMENT_LOG.md` LM22 항목).
+  - 새 `web/app/usage-analytics.ts`: 빌드 변수 `VITE_GOATCOUNTER_CODE`가 비어 있으면(기본값) 요청 0·저장 0·스크립트 삽입 없음. 보내는 것은 `location.pathname`에서 고정 화면 경로만(그 밖은 `/(other)`, 검색 문자열·hash 미사용), 허용 목록 `ref`(yt·ig·tt·inven·etc, 밖은 etc, 없으면 미전송), 이벤트 4개(속성 없음)뿐이다. 재방문 날짜 하나로 1~7일 재방문 때 `return_7d` 1회.
+  - 새 `web/app/usage-stats-settings.tsx`: `UsagePageview`(`radar-dashboard.tsx`에 연결), `UsageStatsSettings`('이용 통계 보내지 않기' + 개인정보 처리방침 자리, 밴픽 화면 하단에만 표시).
+  - 이벤트 연결: `draft-lab.tsx`(20번째 선택 확정 경로에서만 — 직접·방 선택, 자동 상대 — 복원·불러오기는 미집계), `draft-share-panel.tsx`·`draft-result-panel.tsx`(공유 링크), `experiment-comparison-panel.tsx`(A↔B 쌍당 1회).
+  - 전송은 `fetch`만 쓴다(쿠키·referrer 없음). `fetch`가 없으면 보내지 않는다.
+  - 개인정보 처리방침 화면은 없었다(코드 검색). 자리만 만들었고 문구 확정은 대표 몫이다.
+  - 교차 검수 1회차 반영: 고정 경로 허용 목록, 설정 안내 방향 수정('체크하면 보내지 않습니다'), 완료 이벤트 판정 변경, 이미지 대체 전송 제거.
+  - 교차 검수 2회차 반영: `beacon(url, fetcher)`에 기본값이 없다(실제 `fetch`는 `usageAnalytics()`만 넘김). 전송 테스트는 전역 `fetch`를 가짜로 바꿔 호출 0회를 확인한다. 테스트가 외부로 요청하는 경로는 없다(코드 확인 기준, 실행 미확인).
+  - 완료 이벤트는 화면 조작 테스트가 없다(판정 함수 단위 테스트 + 연결 위치 소스 검사만, 미확인).
+  - 새 테스트 `web/tests/usage-analytics.test.mjs`(하위 17개), `web/package.json` test 목록에 추가. 실행 결과: 미측정(AIWS 실행 예정). 타입 검사·lint·e2e·실제 브라우저 전송: 미확인.
+  - 계정 생성·사이트 코드 입력·연결 켜기는 하지 않았다(U-LM-8, LM10과 함께 대표 승인). Business-HQ 근거 문서 8·9절 원문은 첨부되지 않아 보지 않았다.
+- 이전 작업: LM20b — LM20a 제안 규칙을 시뮬레이션 화면에 연결(`docs/DEVELOPMENT_LOG.md` LM20b 항목). 모델 계산 변경 없음.
   - 제안 패널: 입력란이 밴픽 제안값에서 시작하고 고칠 수 있다. 제안 이유와 `실제 경기에서 검증된 예측값: 검증된 예측 없음 · 아래 실행 결과는 사용자 가정 기반 결과입니다`를 함께 보여 준다(`experiment-replay-panel.tsx`, 새 `draft-assumption-suggestion-panel.tsx`, `draft-lab.tsx`가 `report`를 넘김).
   - 다른 밴픽 A/B: `compareExperimentRuns(…, { allowDraftChange: true })`에서만 허용하고, 기본은 엄격 비교다. 비교 패널의 `DraftChangeBasis`가 챔피언·역할 차이와 제안 A→B를 보여 준다. 다른 밴픽일 때 공유·기록·여러 재현 번호 패널은 숨긴다.
   - LM19 문구 `밴픽만 바꿔서는 결과가 달라지지 않습니다`를 바꿨다(`simulation-tool-notice.tsx`).
@@ -10,7 +21,7 @@
   - 교차 검수 1회차 반영: 제안할 수 없을 때의 안내가 실제 입력 상태를 따른다(`suggestionUnavailableNote`, 고친 팀은 값 유지). `docs/DEVLOG.md`를 새로 만들었다(본문 기록 위치 안내 + LM20b 요약).
   - `docs/wip/lm20_20261207/`: 이 작업에서 지우지 않았지만 2026-12-10 확인 때 이미 없었다. 누가 언제 제거했는지는 미확인이다. 내용은 그 전에 코드·테스트로 옮겼다.
   - 화면 상태 전환(입력 수정 유지·제안값 복원·밴픽 변경 후 A/B)은 자동 테스트가 없다(미확인).
-- 이전 작업: LM20a — 밴픽 → 가정값 기본 제안 규칙 모듈과 단위 테스트(`docs/DEVELOPMENT_LOG.md` LM20a 항목). 화면·모델·재현 파일은 변경 없음.
+- 그 전 작업: LM20a — 밴픽 → 가정값 기본 제안 규칙 모듈과 단위 테스트(`docs/DEVELOPMENT_LOG.md` LM20a 항목). 화면·모델·재현 파일은 변경 없음.
   - 새 `web/app/draft-assumption-suggestion.ts`: `suggestAssumptions(report, snapshot, nameOf?)`(규칙 `draft-assumption-rules-v1`, 규칙 5개, 0.1 단위, 상한 있음, 이유 문장). 표시 상수 `SUGGESTION_COEFFICIENT_NOTE`·`VERIFIED_PREDICTION_NOTE`, 보조 함수 `suggestionDraft`·`matchesSuggestion`·`suggestionValuesText`·`signedValue`.
   - 챔피언 분류(근접·돌진) 자료가 저장소에 없어, 팀 우선 픽·선수 관측 챔피언·밴픽·역할 배정만 쓴다.
   - 교차 검수 1회차 반영:

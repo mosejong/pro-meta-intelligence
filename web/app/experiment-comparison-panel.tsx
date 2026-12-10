@@ -13,6 +13,7 @@ import { SimulationResultBoundary } from "./simulation-tool-notice";
 import { ExperimentBatchPanel } from "./experiment-batch-panel";
 import { ExperimentComparisonSharePanel } from "./experiment-comparison-share-panel";
 import { ExperimentComparisonHistoryPanel } from "./experiment-comparison-history-panel";
+import { usageAnalytics } from "./usage-analytics";
 import "./experiment-comparison-panel.css";
 
 type ExperimentComparisonPanelProps = {
@@ -147,6 +148,14 @@ export function ExperimentComparisonPanel({ run, shownMinute, readyInput, blocke
   // LM20b: this panel is the draft-strategy path, so a different draft/role assignment is compared (and shown).
   const comparison = baseline && !isBaseline ? compareExperimentRuns(baseline, run, shownMinute, { allowDraftChange: true }) : null;
   const draftChange = comparison?.ok ? comparison.draftChange ?? null : null;
+  // LM22: one count per shown A ↔ B pair (no run, draft or value is sent).
+  const comparedPair = comparison?.ok && baseline ? `${baseline.runId}:${run.runId}` : "";
+  const countedPair = useRef("");
+  useEffect(() => {
+    if (!comparedPair || countedPair.current === comparedPair) return;
+    countedPair.current = comparedPair;
+    usageAnalytics().track("scenario_compared");
+  }, [comparedPair]);
   const label = labeler(CORE_TEAM_IDS.map((core) => run.teams[core]));
   const baselineLabel = baseline ? labeler(CORE_TEAM_IDS.map((core) => baseline.teams[core])) : label;
   const bIsEarlier = readyInput ? !sameSimulationInput(run.snapshot, readyInput) : true;
