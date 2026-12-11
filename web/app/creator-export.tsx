@@ -7,6 +7,7 @@ import { buildCreatorStoryboard, buildFallbackCreatorTopic, creatorStoryboardMar
 import { buildT1CreatorAngles } from "./creator-t1-angle";
 import type { RadarEntry, RadarReport } from "./radar-types";
 import { buildTeamDecisionCard } from "./team-brief";
+import { BRAND_WORDMARK } from "./brand";
 
 export type CreatorAspect = "landscape" | "vertical";
 
@@ -274,7 +275,7 @@ async function renderCanvasFallback(scene: CreatorScene) {
   context.fillRect(0, height - (vertical ? 122 : 78), width, vertical ? 122 : 78);
   context.fillStyle = signal;
   context.font = `800 ${vertical ? 24 : 16}px sans-serif`;
-  context.fillText("PRO META INTELLIGENCE", padding, height - (vertical ? 70 : 46));
+  context.fillText(BRAND_WORDMARK, padding, height - (vertical ? 70 : 46));
   context.fillStyle = "#c8cbc8";
   context.font = `650 ${vertical ? 20 : 13}px sans-serif`;
   context.textAlign = "right";
@@ -527,7 +528,7 @@ export function CreatorExportLab({ report, brief = null }: { report: RadarReport
         <div className="creator-scene-copy"><h3>{scene.title}</h3><p>{scene.hook}</p></div>
         <div className="creator-scene-metrics">{scene.evidence.map((metric) => <div key={metric.label}><span>{metric.label}</span><strong>{metric.value}</strong></div>)}</div>
         <aside><span>COUNTERPOINT</span><p>{scene.counterpoint}</p></aside>
-        <footer><b>PRO META INTELLIGENCE</b><span>공개 근거 {scene.source_count}건 · 출전 권고 아님</span></footer>
+        <footer><b>{BRAND_WORDMARK}</b><span>공개 근거 {scene.source_count}건 · 출전 권고 아님</span></footer>
       </article>
     </div>
     <footer className="creator-export-status"><span>{status}</span><b>실험 API 미지원 시 자동 fallback · 서버 업로드 없음</b></footer>

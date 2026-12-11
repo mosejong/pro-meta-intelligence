@@ -8,6 +8,8 @@
  * included when the tester leaves the checkbox on and can read them verbatim before sharing.
  */
 
+import { BRAND_NAME } from "./brand";
+
 export const TESTER_FEEDBACK_STORAGE_KEY = "pmi.testerFeedback.v1";
 export const TESTER_FEEDBACK_TEXT_MAX = 500;
 export const TESTER_FEEDBACK_MAX_LINES = 8;
@@ -201,7 +203,7 @@ export function buildTesterFeedbackText(input: { answers: unknown; context: Test
   if (!hasTesterFeedback(answers)) return { ok: false, reason: "EMPTY" };
   let masked = 0;
   const free = (value: string) => { const result = maskContacts(value); masked += result.masked; return result.text; };
-  const lines = ["[Pro Meta Intelligence 테스트 의견]", `작성일: ${dateText(input.now)}`];
+  const lines = [`[${BRAND_NAME} 테스트 의견]`, `작성일: ${dateText(input.now)}`];
   const push = (label: string, value: string | null) => { if (value) lines.push(`${label}:${block(value)}`); };
   push("기기", labelOf(DEVICE_OPTIONS, answers.device));
   push("브라우저", labelOf(BROWSER_OPTIONS, answers.browser));

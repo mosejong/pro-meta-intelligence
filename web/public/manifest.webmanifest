@@ -1,7 +1,7 @@
 {
-  "name": "Pro Meta Intelligence · 모의 밴픽",
-  "short_name": "모의 밴픽",
-  "description": "프로 팀을 골라 5밴 5픽을 혼자 또는 친구와 연습해 보세요.",
+  "name": "Banpix · 밴픽, 결과까지 미리 본다",
+  "short_name": "Banpix",
+  "description": "Banpix(밴픽스)는 프로 경기 기록으로 밴픽을 다시 짜 보고, 선택마다 결과가 어떻게 달라지는지 비교하는 무료 분석 도구입니다.",
   "lang": "ko",
   "start_url": "/pro-meta-intelligence/",
   "scope": "/pro-meta-intelligence/",
@@ -10,7 +10,6 @@
   "theme_color": "#111214",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
   ]
 }

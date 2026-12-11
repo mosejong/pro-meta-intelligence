@@ -9,6 +9,7 @@ import type { CollectionStatus } from "./collection-status";
 import { productSpaceHref, type ProductSpace } from "./product-space";
 import type { RadarReport } from "./radar-types";
 import { SCHEDULE_ENABLED } from "./schedule-launch";
+import { BRAND_NAME, BRAND_NAME_KO, BRAND_WORDMARK, brandMarkSrc } from "./brand";
 
 type SubmissionProofProps = {
   currentSpace: ProductSpace;
@@ -75,13 +76,13 @@ export function SubmissionProof({
 
   return <main className="submission-proof">
     <header className="submission-topbar">
-      <a className="brand" href={productSpaceHref(currentSpace, "ONBOARDING")} aria-label="Pro Meta Intelligence 홈"><span className="brand-mark">PM</span><span><strong>PRO META</strong><small>INTELLIGENCE</small></span></a>
+      <a className="brand" href={productSpaceHref(currentSpace, "ONBOARDING")} aria-label={`${BRAND_NAME} 홈`}><span className="brand-mark brand-logo-mark" aria-hidden="true"><img src={brandMarkSrc(productSpaceHref(currentSpace, "ONBOARDING"))} alt="" width={38} height={38} decoding="async" /></span><span><strong>{BRAND_WORDMARK}</strong><small>{BRAND_NAME_KO}</small></span></a>
       <nav aria-label="제출 자료 이동"><a href={productSpaceHref(currentSpace, "TEAM")}>팀 분석 데모</a><a href={productSpaceHref(currentSpace, "RADAR")}>근거 레이더</a><a href="https://github.com/mosejong/pro-meta-intelligence">코드 저장소</a></nav>
       <button type="button" onClick={printProof}>인쇄 / PDF</button>
     </header>
 
     <section className="submission-hero">
-      <div><span>TEAM SUBMISSION · EVIDENCE BEFORE CLAIMS</span><h1>연습할 후보를<br /><em>더 빨리, 근거와 함께.</em></h1><p>Pro Meta Intelligence는 공개 경기 데이터를 T1 중심의 검토 후보, 상대 준비 순서, 반대 근거와 중단 조건으로 압축합니다. 자동 픽 추천기가 아니라 코칭스태프가 놓칠 질문을 줄이는 분석 보조 도구입니다.</p><div><b>{demoReady ? "제출 데모 가능" : "제출 데모 준비 중"}</b><small>{feedLabel} · 패치 {report.patch_id} · {formatDate(report.cutoff)} KST</small></div></div>
+      <div><span>TEAM SUBMISSION · EVIDENCE BEFORE CLAIMS</span><h1>연습할 후보를<br /><em>더 빨리, 근거와 함께.</em></h1><p>{BRAND_NAME}는 공개 경기 데이터를 T1 중심의 검토 후보, 상대 준비 순서, 반대 근거와 중단 조건으로 압축합니다. 자동 픽 추천기가 아니라 코칭스태프가 놓칠 질문을 줄이는 분석 보조 도구입니다.</p><div><b>{demoReady ? "제출 데모 가능" : "제출 데모 준비 중"}</b><small>{feedLabel} · 패치 {report.patch_id} · {formatDate(report.cutoff)} KST</small></div></div>
       <figure><img src={productSpaceHref(currentSpace, "ONBOARDING") + "meta-radar-hero-v2.png"} alt="지역별 메타 신호가 분석 후보로 모이는 제품 일러스트" /><figcaption><b>{passedCount}/5</b><span>제출 증거 게이트</span></figcaption></figure>
     </section>
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Oswald, Work_Sans } from "next/font/google";
 import { headers } from "next/headers";
+import { BRAND_INTRO_KO, BRAND_SITE_TITLE } from "./brand";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -13,8 +14,10 @@ export async function generateMetadata(): Promise<Metadata> {
   const host = incoming.get("x-forwarded-host") ?? incoming.get("host") ?? "localhost:3000";
   const protocol = incoming.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   const image = `${protocol}://${host}/meta-radar-hero-v2.png`;
-  const title = "Meta Radar · Pro Meta Intelligence";
-  const description = "공개 경기 근거로 오늘 팀이 검토할 3가지와 상대 준비 자료를 압축하는 메타 인텔리전스";
+  // LM25: site-wide share card title (Open Graph/Twitter). Pages set their own <title>; the share card
+  // carries the brand and slogan, the same as the static home page (web/static-site/index.html).
+  const title = BRAND_SITE_TITLE;
+  const description = BRAND_INTRO_KO;
 
   return {
     title,

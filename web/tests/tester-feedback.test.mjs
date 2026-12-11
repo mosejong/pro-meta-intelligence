@@ -71,7 +71,7 @@ test("text lists answered questions in order, masks contacts and appends only co
   assert.equal(r.masked, 1);
   assert.ok(!r.text.includes("9876"));
   const lines = r.text.split("\n");
-  assert.equal(lines[0], "[Pro Meta Intelligence 테스트 의견]");
+  assert.equal(lines[0], "[Banpix 테스트 의견]");
   assert.equal(lines[1], "작성일: 2026-11-22");
   assert.ok(r.text.includes("기기: 휴대폰"));
   assert.ok(r.text.includes("멈추거나 헷갈린 곳: 저장·불러오기, 링크·이미지·글 공유"));
@@ -86,7 +86,7 @@ test("text lists answered questions in order, masks contacts and appends only co
 test("unanswered questions are omitted; multi-line answers are indented; context is optional", () => {
   const r = fb.buildTesterFeedbackText({ answers: { improve: "첫째\n둘째" }, context: null, now: NOW });
   assert.equal(r.ok, true);
-  assert.equal(r.text, "[Pro Meta Intelligence 테스트 의견]\n작성일: 2026-11-22\n하나만 고친다면:\n  첫째\n  둘째");
+  assert.equal(r.text, "[Banpix 테스트 의견]\n작성일: 2026-11-22\n하나만 고친다면:\n  첫째\n  둘째");
   assert.deepEqual(fb.buildTesterFeedbackText({ answers: {}, context: CONTEXT, now: NOW }), { ok: false, reason: "EMPTY" });
   assert.ok(fb.buildTesterFeedbackText({ answers: { device: "PC" }, context: null, now: new Date(Number.NaN) }).text.includes("작성일: 확인 안 됨"));
 });

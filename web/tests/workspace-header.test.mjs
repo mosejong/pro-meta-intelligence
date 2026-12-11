@@ -50,8 +50,16 @@ test("shared header SSR preserves routes, locale, active resources and the main 
           assert.match(html, /data-active="true"/);
           assert.ok(html.match(/<summary>([\s\S]*?)<\/summary>/)[1].includes(m[`space.${space === "T1" ? "TEAM" : space}`]));
         }
-        if (locale === "ko") assert.match(html, /연구 자료[\s\S]*상대 분석·메타·검증 자료/);
-        else assert.doesNotMatch(html, /[가-힣]/);
+        // LM25: same markup in every locale (word mark + short name slot); only the short name text is
+        // localized (ko: Korean reading, others: no Hangul).
+        assert.ok(html.includes(`<strong>BANPIX</strong><small>${m["draft.brandShortName"]}</small>`), `${locale}: brand short name`);
+        if (locale === "ko") {
+          assert.match(html, /연구 자료[\s\S]*상대 분석·메타·검증 자료/);
+          assert.match(html, /<strong>BANPIX<\/strong><small>밴픽스<\/small>/);
+        } else {
+          assert.doesNotMatch(html, /[가-힣]/);
+          assert.match(html, /<strong>BANPIX<\/strong><small>Banpix<\/small>/);
+        }
       }
     }
   } finally { await vite.close(); }

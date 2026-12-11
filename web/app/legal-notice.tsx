@@ -3,8 +3,10 @@
 // in Business-HQ projects/lol-manager/IP_TERMS_REVIEW_2026-12-10.md 3-1 (copy supplied by the operations
 // session, 2026-12-10) and docs/SOURCE_POLICY_EVIDENCE_2026-12-07.md (Riot developer policy notice, Legal Jibber Jabber 6절).
 
-/** Product name slot. LM25 (Banpix) replaces it here, once, for every notice below. */
-export const LEGAL_PRODUCT_NAME = "Pro Meta Intelligence";
+import { BRAND_NAME } from "./brand";
+
+/** Product name slot. LM25: filled from the brand module (Banpix); the notice wording below is unchanged. */
+export const LEGAL_PRODUCT_NAME = BRAND_NAME;
 
 /** Image source line (Korean UI). */
 export const IMAGE_SOURCE_NOTE = "챔피언 이름·이미지는 Riot Games Data Dragon을 통해 제공됩니다.";

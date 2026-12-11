@@ -45,7 +45,7 @@ test("tester feedback: answer, keep across reload, copy readable text, save .txt
   await expect(dialog.getByText("의견을 클립보드에 복사했어요.")).toBeVisible();
   await expect(dialog.getByText("연락처처럼 보이는 내용 1곳을 글에서 지웠어요.")).toBeVisible();
   const text = await page.evaluate(() => window.__copied);
-  expect(text).toContain("[Pro Meta Intelligence 테스트 의견]");
+  expect(text).toContain("[Banpix 테스트 의견]");
   expect(text).toContain("기기: 휴대폰");
   expect(text).toContain("멈추거나 헷갈린 곳: 저장·불러오기");
   expect(text).toContain("[연락처 지움]");

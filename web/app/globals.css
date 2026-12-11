@@ -13,6 +13,11 @@ main { min-height: 100vh; }
 .topbar { position: sticky; top: 0; z-index: 50; height: 78px; display: flex; align-items: center; justify-content: space-between; padding: 0 max(4vw, calc((100vw - 1500px) / 2)); border-bottom: 1px solid var(--ink); background: #f8f6f0f2; backdrop-filter: blur(12px); }
 .brand { display: flex; align-items: center; gap: 12px; }
 .brand-mark { display: grid; place-items: center; width: 38px; height: 38px; background: var(--ink); color: var(--signal); font: 800 13px var(--font-geist-mono); }
+/* LM25: the approved Banpix slot mark image carries its own colours (Ban Red over Pick Blue, transparent
+   background), so every theme's text-mark chip is cleared behind it. !important because the theme files
+   (bright-theme, app-navigation, draft-studio, workspace-header) style the chip with higher specificity. */
+.brand-logo-mark { background: transparent !important; border-color: transparent !important; box-shadow: none !important; transform: none !important; padding: 0; overflow: visible; }
+.brand-logo-mark > img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .brand strong, .brand small { display: block; line-height: 1.05; letter-spacing: .06em; }
 .brand strong { font-size: 15px; } .brand small { font: 600 11px var(--font-geist-mono); margin-top: 4px; color: var(--muted); }
 .topbar > nav { display: flex; align-self: stretch; gap: 34px; }

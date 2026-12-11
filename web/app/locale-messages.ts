@@ -45,7 +45,9 @@ const ko = {
   "locale.partialNote": "중국어 간체 번역은 진행 중입니다. 밴픽 기본 흐름만 번역되었고 상세 분석, 챔피언 정보와 챔피언 이름은 한국어로 표시됩니다.",
 
   // Stage B2 · draft header and top bar
-  "draft.brandLabel": "Pro Meta Intelligence 홈",
+  "draft.brandLabel": "Banpix 홈",
+  // LM25: short name under the BANPIX word mark (Korean reading here; no approved Chinese name, so zh-CN uses the Latin name).
+  "draft.brandShortName": "밴픽스",
   "draft.pagesLabel": "분석 페이지",
   "draft.data.fixture": "고정 예제 데이터",
   "draft.data.locked": "고정된 분석 데이터",
@@ -241,7 +243,8 @@ const zhCN: Messages = {
   "locale.selectorLabel": "语言",
   "locale.partialNote": "简体中文翻译进行中。目前仅翻译了禁选基本流程，详细分析、英雄信息和英雄名称仍以韩语显示。",
 
-  "draft.brandLabel": "Pro Meta Intelligence 首页",
+  "draft.brandLabel": "Banpix 首页",
+  "draft.brandShortName": "Banpix",
   "draft.pagesLabel": "分析页面",
   "draft.data.fixture": "固定示例数据",
   "draft.data.locked": "已固定的分析数据",

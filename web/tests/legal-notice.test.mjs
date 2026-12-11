@@ -11,7 +11,8 @@ const webRoot = new URL("../", import.meta.url);
 
 // Original templates typed out here on purpose, verbatim from Business-HQ IP_TERMS_REVIEW_2026-12-10.md 3-1
 // (copy supplied by the operations session, 2026-12-10). Only the bracketed name slot is filled below.
-const PRODUCT_NAME = "Pro Meta Intelligence";
+// LM25: the slot now carries the approved brand name (Banpix); the template wording is unchanged.
+const PRODUCT_NAME = "Banpix";
 const TEMPLATE_RIOT_NOTICE = "[Your product] isn't endorsed by Riot Games and doesn't reflect the views or opinions of"
   + " Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all"
   + " associated properties are trademarks or registered trademarks of Riot Games, Inc.";
@@ -40,7 +41,7 @@ async function withVite(run) {
 test("LM26: notice constants match the original wording, with one product name slot", async () => {
   await withVite(async (vite) => {
     const notice = await vite.ssrLoadModule("/app/legal-notice.tsx");
-    assert.equal(notice.LEGAL_PRODUCT_NAME, "Pro Meta Intelligence");
+    assert.equal(notice.LEGAL_PRODUCT_NAME, "Banpix");
     assert.equal(notice.RIOT_NON_AFFILIATION_NOTICE, ORIGINAL_RIOT_NOTICE);
     assert.doesNotMatch(notice.RIOT_NON_AFFILIATION_NOTICE, /League of Legends properties/);
     assert.equal(notice.FAN_CONTENT_NOTICE, ORIGINAL_FAN_CONTENT_NOTICE);

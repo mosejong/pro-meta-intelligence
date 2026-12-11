@@ -232,11 +232,12 @@ test("LM24: default build shows no schedule area and never requests the schedule
 
 test("LM26: draft, analysis and creator pages render the same notice lines (Riot, fan content, data source)", async () => {
   const lines = [
-    "챔피언 이름·이미지는 Riot Games Data Dragon을 통해 제공됩니다. Pro Meta Intelligence isn&#x27;t endorsed by Riot Games"
+    "챔피언 이름·이미지는 Riot Games Data Dragon을 통해 제공됩니다. Banpix isn&#x27;t endorsed by Riot Games"
       + " and doesn&#x27;t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties."
       + " Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.",
     // Riot fan content policy 6절, official Korean wording (IP_TERMS_REVIEW 3-1); curly quotes are not escaped.
-    "Pro Meta Intelligence은 라이엇 게임즈의 “지식재산 이용 정책”에 따라 라이엇 게임즈 소유의 자산을 이용하여 제작되었습니다."
+    // LM25: only the name slot changed (Banpix); the particle "은" stays as in the original template.
+    "Banpix은 라이엇 게임즈의 “지식재산 이용 정책”에 따라 라이엇 게임즈 소유의 자산을 이용하여 제작되었습니다."
       + " 라이엇 게임즈는 이 프로젝트를 지지하거나 후원하지 않습니다.",
     "경기 자료: Oracle&#x27;s Elixir",
   ];
@@ -251,6 +252,41 @@ test("LM26: draft, analysis and creator pages render the same notice lines (Riot
 
 // Launch checklist (LM4). Freshness rules (DataTrustBar), label wording (feed-display-label.test.mjs) and
 // form-link parsing (tester-feedback.test.mjs) are covered elsewhere; this checks what the launched page shows.
+test("LM25: server-rendered titles and share card titles carry Banpix, never the retired name", async () => {
+  // Site-wide share card title from app/layout.tsx (BRAND_SITE_TITLE in app/brand.ts).
+  const siteTitle = "Banpix · 밴픽, 결과까지 미리 본다";
+  // Approved one-line introduction (BRAND_INTRO_KO) is the share card description on every page.
+  const intro = "Banpix(밴픽스)는 프로 경기 기록으로 밴픽을 다시 짜 보고, 선택마다 결과가 어떻게 달라지는지 비교하는 무료 분석 도구입니다.";
+  for (const path of ["/", "/team", "/t1", "/radar", "/draft", "/proof", "/creator"]) {
+    const html = await (await render(path)).text();
+    assert.match(html, /<title>[^<]*Banpix[^<]*<\/title>/, `${path}: page title`);
+    for (const [name, value] of [['property="og:title"', siteTitle], ['name="twitter:title"', siteTitle], ['property="og:description"', intro], ['name="twitter:description"', intro]]) {
+      const tag = html.match(new RegExp(`<meta[^>]*${name}[^>]*>`))?.[0];
+      assert.ok(tag, `${path}: ${name} is present`);
+      assert.equal(tag.match(/content="([^"]*)"/)?.[1], value, `${path}: ${name}`);
+    }
+    assert.doesNotMatch(html, /Pro Meta Intelligence|PRO META/, path);
+  }
+  // The home header shows the approved slot mark image instead of a text mark.
+  const home = await (await render("/")).text();
+  assert.match(home, /class="[^"]*brand-logo-mark[^"]*" aria-hidden="true"><img src="[^"]*icon-192\.png" alt=""/);
+  const homeDescription = home.match(/<meta[^>]*name="description"[^>]*>/)?.[0];
+  assert.equal(homeDescription?.match(/content="([^"]*)"/)?.[1], intro, "/: description");
+  // Both approved slogans are shown in the real home studio (DraftLab) footer, on / and /draft.
+  const brandLine = '<p class="studio-brand-line"><b>BANPIX</b> · 밴픽, 결과까지 미리 본다 · <span lang="en">Draft it. See it play out.</span></p>';
+  for (const path of ["/", "/draft"]) {
+    const text = (await (await render(path)).text()).replaceAll("<!-- -->", "");
+    const footer = text.match(/<footer class="studio-preview-footer"[\s\S]*?<\/footer>/)?.[0];
+    assert.ok(footer?.includes(brandLine), `${path}: footer shows both slogans`);
+    // The verified sentences of the approved short intro sit right after the brand line, before the
+    // existing storage/prediction guide; the unverified "load a pro game" sentences are not shown.
+    const introLine = '<p class="studio-brand-intro">챔피언 선택 빈도와 팀별 경향을 근거로 두 시나리오를 나란히 비교하고, 내 밴픽을 링크로 저장·공유할 수 있습니다. 로그인 없이 무료, 광고 없음.</p>';
+    assert.ok(footer?.includes(`${brandLine}${introLine}<p>구단·연습 기록은`), `${path}: short intro follows the brand line`);
+    assert.ok(!footer?.includes("그대로 불러와"), `${path}: unverified load sentence is not shown`);
+    assert.ok(!footer?.includes("그 밴 하나가 없었다면"), `${path}: hook tied to the load sentence is not shown`);
+  }
+});
+
 test("launch checklist: room entry stays 'preparing', Riot notice and source, feedback fallback, stale label", async () => {
   const html = await (await render()).text();
   const text = html.replaceAll("<!-- -->", "");
@@ -264,7 +300,7 @@ test("launch checklist: room entry stays 'preparing', Riot notice and source, fe
   const footer = text.match(/<footer class="studio-preview-footer"[\s\S]*?<\/footer>/)?.[0];
   assert.ok(footer, "studio footer is rendered");
   // The full notice, word for word (Riot's required wording), right after the source line.
-  const riotNotice = "챔피언 이름·이미지는 Riot Games Data Dragon을 통해 제공됩니다. Pro Meta Intelligence isn&#x27;t endorsed by Riot Games"
+  const riotNotice = "챔피언 이름·이미지는 Riot Games Data Dragon을 통해 제공됩니다. Banpix isn&#x27;t endorsed by Riot Games"
     + " and doesn&#x27;t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties."
     + " Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.";
   assert.ok(footer.includes(`<p>${riotNotice}</p>`), "full Riot notice with the source line");
@@ -462,7 +498,7 @@ test("server-renders the team analyst surface", async () => {
 
   const html = await response.text();
   assertNoPinnedTeam(html);
-  assert.match(html, /<title>팀 분석 · Pro Meta Intelligence<\/title>/i);
+  assert.match(html, /<title>팀 분석 · Banpix<\/title>/i);
   assert.match(html, /TEAM ROOM/);
   assert.match(html, /내 팀 기준으로 결정하세요/);
   assert.match(html, /REKSAI/i);

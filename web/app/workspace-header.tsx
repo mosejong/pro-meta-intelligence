@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useLocale, type MessageKey } from "./locale";
 import { productSpaceHref, type ProductSpace } from "./product-space";
 import { CREATOR_ENABLED } from "./creator-launch";
+import { BRAND_WORDMARK, brandMarkSrc } from "./brand";
 import "./workspace-header.css";
 
 // LM23: the creator entry is listed only when the creator feature is switched on at build time.
@@ -19,7 +20,7 @@ export function WorkspaceHeader({ currentSpace, children }: { currentSpace: Prod
   const note = locale === "ko" ? "상대 분석·메타·검증 자료" : "对手分析、版本趋势与验证资料";
   return <header className="workspace-header" lang={locale}>
     <a className="workspace-brand" href={productSpaceHref(currentSpace, "ONBOARDING")} aria-label={t("draft.brandLabel")}>
-      <span className="workspace-brand-mark">PM</span><span><strong>PRO META</strong><small>INTELLIGENCE</small></span>
+      <span className="workspace-brand-mark brand-logo-mark" aria-hidden="true"><img src={brandMarkSrc(productSpaceHref(currentSpace, "ONBOARDING"))} alt="" width={32} height={32} decoding="async" /></span><span><strong>{BRAND_WORDMARK}</strong><small>{t("draft.brandShortName")}</small></span>
     </a>
     <nav className="workspace-navigation" aria-label={t("draft.pagesLabel")}>
       <a className="workspace-primary" href={productSpaceHref(currentSpace, current === "ONBOARDING" ? "ONBOARDING" : "DRAFT")} aria-current={isDraft ? "page" : undefined}>{t("space.DRAFT")}</a>

@@ -82,28 +82,36 @@ test("creator publication accepts intentional abstention but rejects missing or 
 
 test("builds direct-loadable onboarding and field pages", async () => {
   const pages = [
-    ["index.html", "Pro Meta Intelligence · 공개 팀 분석 플랫폼"],
-    ["team/index.html", "팀 분석 · Pro Meta Intelligence"],
-    ["t1/index.html", "팀 분석 · Pro Meta Intelligence"],
-    ["creator/index.html", "Creator Studio · Pro Meta Intelligence"],
-    ["radar/index.html", "Meta Radar · Pro Meta Intelligence"],
-    ["draft/index.html", "모의 밴픽 · Pro Meta Intelligence"],
-    ["proof/index.html", "제출 증거 · Pro Meta Intelligence"],
+    ["index.html", "Banpix · 밴픽, 결과까지 미리 본다"],
+    ["team/index.html", "팀 분석 · Banpix"],
+    ["t1/index.html", "팀 분석 · Banpix"],
+    ["creator/index.html", "Creator Studio · Banpix"],
+    ["radar/index.html", "Meta Radar · Banpix"],
+    ["draft/index.html", "모의 밴픽 · Banpix"],
+    ["proof/index.html", "제출 증거 · Banpix"],
   ];
 
   for (const [path, title] of pages) {
     const html = await readFile(new URL(path, root), "utf8");
     assert.match(html, new RegExp(`<title>${title}<\\/title>`));
+    // LM25: the retired name is gone from titles and share metadata.
+    assert.doesNotMatch(html, /Pro Meta Intelligence/, path);
     assert.match(html, /mosejong\.github\.io\/pro-meta-intelligence\/meta-radar-hero-v2\.png/);
     assert.match(html, /\/pro-meta-intelligence\/assets\/main-[^"']+\.js/);
     assert.doesNotMatch(html, /chatgpt|openai|gpt login|sign in/i);
   }
-  // The static home opens the mock draft studio, so its share/search description says so.
+  // LM25: the static home's share/search description is the approved one-line introduction.
   const home = await readFile(new URL("index.html", root), "utf8");
-  const homeDescription = "양 팀을 골라 표준 5밴 5픽 모의 밴픽을 바로 진행하고, 선택한 챔피언의 공개 경기 표본과 상세 분석을 확인합니다.";
+  const homeDescription = "Banpix(밴픽스)는 프로 경기 기록으로 밴픽을 다시 짜 보고, 선택마다 결과가 어떻게 달라지는지 비교하는 무료 분석 도구입니다.";
+  const escapedDescription = homeDescription.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   for (const name of ['name="description"', 'property="og:description"', 'name="twitter:description"']) {
-    assert.match(home, new RegExp(`<meta\\s+${name}\\s+content="${homeDescription}"`));
+    assert.match(home, new RegExp(`<meta\\s+${name}\\s+content="${escapedDescription}"`));
   }
+  // LM25: the published favicons and touch icon are byte-for-byte the approved copies.
+  for (const [published, source] of [["favicon.ico", "favicon.ico"], ["icon-192.png", "favicon_192.png"], ["icon-512.png", "favicon_512.png"], ["apple-touch-icon.png", "favicon_180.png"]]) {
+    assert.deepEqual(await readFile(new URL(published, root)), await readFile(new URL(`../../docs/brand/banpix_v2/${source}`, import.meta.url)), published);
+  }
+  assert.match(home, /rel="icon" href="\/pro-meta-intelligence\/favicon\.ico"/);
   assert.doesNotMatch(home, /팀 결정, T1 브리프, 분석 콘텐츠와 메타 탐색으로 연결하는 플랫폼/);
 });
 
@@ -127,7 +135,8 @@ test("copies the same-origin feed and social card", async () => {
   const scheduleChanges = JSON.parse(scheduleChangesText);
   const creatorText = await readFile(new URL("feed/current-creator.json", root), "utf8");
   const creator = JSON.parse(creatorText);
-  const card = await readFile(new URL("og.png", root));
+  // LM25: the old share card (og.png) shows the retired name and is no longer published; the repository copy stays.
+  await assert.rejects(readFile(new URL("og.png", root)), { code: "ENOENT" });
   const hero = await readFile(new URL("meta-radar-hero-v2.png", root));
 
   assert.equal(feed.schema_version, "1");
@@ -192,7 +201,6 @@ test("copies the same-origin feed and social card", async () => {
   assert.doesNotMatch(scheduleText, /C:\\\\Users|\.csv|chatgpt|openai|gpt login|sign in/i);
   assert.doesNotMatch(scheduleChangesText, /C:\\\\Users|\.csv|chatgpt|openai|gpt login|sign in/i);
   assert.doesNotMatch(creatorText, /C:\\\\Users|\.csv|chatgpt|openai|gpt login|sign in/i);
-  assert.ok(card.byteLength > 10_000);
   assert.ok(hero.byteLength > 1_000_000);
 });
 

@@ -2,6 +2,22 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-11 · LM25 새 브랜드 Banpix 적용(이름·슬로건·슬롯 마크·파비콘·소개 문구)
+
+- 내용: 새 `web/app/brand.ts`(이름·한글 이름·워드마크·슬로건·`BRAND_SITE_TITLE`·`brandTitle`)를 앱 코드가 가져다 쓴다. 메뉴 라벨(`locale-messages.ts`)·정적 HTML·manifest는 문자열을 직접 적고, 상수와 같은지 테스트로 확인한다. 페이지 제목·OG/트위터 제목(정적 페이지 7개)·manifest `name`/`short_name`·헤더 브랜드 표시·홈 하단·`/proof` 소개 문장·의견 글 머리말·크리에이터 이미지 하단·고지의 제품명 자리를 Banpix로 바꿨다. 고지 문구 자체(Riot·팬 콘텐츠·OE 출처)는 그대로다.
+- 바꾸지 않음: 저장소 키 `pmi.*`, 배포 경로 `/pro-meta-intelligence/`, Python 패키지 이름, 문서.
+- 교차 검수 1회차 반영: Worker 경로 공유 카드 제목을 'Meta Radar · Banpix'에서 사이트 공통 'Banpix · 밴픽, 결과까지 미리 본다'로 바꿨다. 공용 상수 설명을 실제 범위로 줄였다. 잔존 검사는 텍스트 파일만 대상이다(PNG·OG 이미지 그림은 미확인). 슬로건은 한국어 적용, 영문 미적용(표시 위치는 확정안 대기)으로 나눠 적었다.
+- 교차 검수 2회차 반영: Worker 공유 제목 테스트가 태그 존재와 정확한 값을 단언하고 `/t1`·`/creator`를 포함한다. 정적 페이지 `og:title`은 필수이고, `twitter:title` 생략은 `draft`·`proof`만 허용한다. `brand.ts` 주석을 실제 범위로 고쳤다.
+- 참조 자료 반영(운영 세션 A 결정): 저장소 안 `docs/brand/BANPIX_BRAND_DECISION.md`와 `docs/brand/banpix_v2/` 사본을 그대로 썼다. 새 그림은 만들지 않았다. 빌드 때 `prepare-public.ts`가 승인 사본을 `favicon.ico`·`icon-192.png`·`icon-512.png`·`apple-touch-icon.png`로 복사한다. 정적 페이지 파비콘 링크는 `/favicon.ico`다. 헤더 3곳 글자 'B'를 승인 마크 이미지로 바꿨다. 확정 소개 한 줄은 공유 설명·홈 설명·정적 홈·manifest에 넣었다. 색은 기존 값이 결정 표와 같아 테스트로 고정만 했다. manifest `maskable` 항목은 뺐다(여백 6%라 안전 영역 부족).
+- 참조 반영 후 교차 검수 1회차 반영: 영문 슬로건이 실제로 렌더링되지 않는 `ProductHome`에만 있었다. 그래서 실제 홈·`/draft`의 `DraftLab` 하단에 두 슬로건 줄을 넣었다(렌더링 테스트 추가). 옛 이름 그림 `og.png`는 공개 목록에서 뺐다. 파일은 보존했다(테스트 추가). (정정: 짧은 소개 문단을 '나중 결정'으로 둔 것은 잘못이었다. 아래 2회차에서 승인 범위 내 구현으로 처리했다.)
+- 참조 반영 후 교차 검수 2회차 반영: 짧은 소개 문단(§6) 네 문장을 코드와 대조했다. 비교·근거·링크 공유·로그인 없음·광고 없음 두 문장은 맞아서 승인 문구 그대로 `DraftLab` 하단 브랜드 줄 다음(`p.studio-brand-intro`)에 넣었다. 기존 조작 안내는 그대로다. '그 밴 하나가 없었다면? … 프로 경기 밴픽을 그대로 불러와 한 수씩 바꿔 보세요'는 프로 경기 밴픽을 불러오는 기능이 코드에 없어 표시하지 않았다(지금 결정 필요). 테스트는 `brand.test.mjs` 1개 추가(10개), `rendered-html.test.mjs` LM25 단언 추가.
+- 운영 세션 결정(A): 불일치 두 문장은 빼고 나머지 승인 문장만 표시한다. 이미 구현된 상태와 같아 코드는 바꾸지 않았다. 대체 문구 여부는 운영 세션이 대표 나중 결정으로 올린다.
+- 테스트 실패 수정: 공용 헤더가 zh-CN에서도 한글 '밴픽스'를 출력해 `workspace-header.test.mjs`가 실패했다. 한글 표기는 한국어 화면에서만 출력한다. 테스트 기대값은 완화하지 않고 언어별 단언을 더했다. 2차: `<small>`을 빼면 언어별 구조 동일 검사(`locale.test.mjs`)가 깨져, `<small>`은 남기고 글자만 메시지 `draft.brandShortName`(ko '밴픽스', zh-CN 'Banpix')으로 바꿨다.
+- 남은 일: 실제 화면 라이트·다크 확인(미확인). 팬 고지 조사 '은'과 '는' 중 무엇을 쓸지 확인해야 한다(나중 결정). 쓰지 않는 옛 아이콘·`og.png`는 공개하지 않고 보존한다.
+- 테스트: 새 `brand.test.mjs`(10개), `rendered-html.test.mjs` LM25 1개(설명·마크 단언 추가), `app-icons.test.mjs` 3개(승인 사본 대응), `pages-build.test.mjs`(아이콘 바이트 비교·홈 설명), 기대값 갱신 `legal-notice`·`tester-feedback`·e2e `tester-feedback`.
+- 테스트 결과: 미측정(AIWS 실행 예정). 실제 화면 렌더링(라이트·다크)·e2e: 미확인. 마크 대비는 승인 README 실측값만 근거로 삼았다.
+- 본문: `DEVELOPMENT_LOG.md`의 'LM25' 항목.
+
 ## 2026-12-10 · LM26 Riot 고지문 원문 일치 정정과 공용 상수
 
 - 내용: 새 `web/app/legal-notice.tsx`에 제품명 자리·Riot 비제휴 고지('Riot Games properties')·팬 콘텐츠 정책 6절 고지(한국어 공식 문구)·`경기 자료: Oracle's Elixir`를 모았다. 홈(`product-home.tsx`)·분석 화면(`radar-dashboard.tsx`)·밴픽 화면(`draft-lab.tsx`)이 모두 여기서 가져온다. 홈의 'League of Legends properties'는 사라졌다.

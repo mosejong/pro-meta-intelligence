@@ -43,6 +43,7 @@ import { PartnershipPlacement } from "./partnership-placement";
 import { TesterFeedbackPanel } from "./tester-feedback-panel";
 import { UsageStatsSettings } from "./usage-stats-settings";
 import { LegalNoticeLines } from "./legal-notice";
+import { BRAND_INTRO_SHORT_SHOWN_KO, BRAND_SLOGAN_EN, BRAND_SLOGAN_KO, BRAND_WORDMARK } from "./brand";
 import { draftCompletionStep, usageAnalytics } from "./usage-analytics";
 import { CloudSavePanel } from "./cloud-save-panel";
 import { RosterWorkshop, type RosterMeta, type RosterRestoreRequest } from "./roster-workshop";
@@ -1329,6 +1330,10 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
       <div><button ref={cancelReset} type="button" onClick={() => setPendingReset(null)}>{t("draft.reset.cancel")}</button><button type="button" onClick={() => { if (pendingReset === "SERIES") resetSeries(); else if (pendingReset === "GAME") resetDraft(); setPendingReset(null); }}>{t("draft.reset.confirm")}</button></div>
     </dialog>
     <footer className="studio-preview-footer" aria-label="저장 안내와 Riot Games 비제휴 고지">
+      {/* LM25: brand line with both approved slogans on the real home (/) and /draft. */}
+      <p className="studio-brand-line"><b>{BRAND_WORDMARK}</b> · {BRAND_SLOGAN_KO} · <span lang="en">{BRAND_SLOGAN_EN}</span></p>
+      {/* LM25: approved short intro, only the sentences verified against the code (see brand.ts). */}
+      <p className="studio-brand-intro">{BRAND_INTRO_SHORT_SHOWN_KO}</p>
       <p>구단·연습 기록은 이 브라우저에만 저장됩니다. 공개 경기 기록을 보여줄 뿐, 경기 결과나 승률을 예측하지 않습니다.</p>
       <TesterFeedbackPanel context={feedbackContext} />
       <UsageStatsSettings />

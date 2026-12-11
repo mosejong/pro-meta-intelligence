@@ -15,6 +15,7 @@ import type { ProductSpace } from "./product-space";
 import { productSpaceHref } from "./product-space";
 import { MenuIcon } from "./menu-icon";
 import { RiotLegalNotice } from "./legal-notice";
+import { BRAND_NAME, BRAND_NAME_KO, BRAND_SLOGAN_EN, BRAND_SLOGAN_KO, BRAND_WORDMARK, brandMarkSrc } from "./brand";
 
 type ChampionFocus = {
   championId: string;
@@ -100,7 +101,7 @@ export function ProductHome({
 
   return <main className="product-home">
     <header className="home-topbar">
-      <a className="brand" href={productSpaceHref(currentSpace, "ONBOARDING")} aria-label="Pro Meta Intelligence 홈"><span className="brand-mark">PM</span><span><strong>PRO META</strong><small>INTELLIGENCE</small></span></a>
+      <a className="brand" href={productSpaceHref(currentSpace, "ONBOARDING")} aria-label={`${BRAND_NAME} 홈`}><span className="brand-mark brand-logo-mark" aria-hidden="true"><img src={brandMarkSrc(productSpaceHref(currentSpace, "ONBOARDING"))} alt="" width={38} height={38} decoding="async" /></span><span><strong>{BRAND_WORDMARK}</strong><small>{BRAND_NAME_KO}</small></span></a>
       <nav aria-label="분야별 분석"><a href={productSpaceHref(currentSpace, "T1")}>T1 오늘 준비</a><a href={productSpaceHref(currentSpace, "TEAM")}>내 팀 분석</a><a href={productSpaceHref(currentSpace, "DRAFT")}>가상 밴픽</a><a href={productSpaceHref(currentSpace, "CREATOR")}>영상 소재</a><a href={productSpaceHref(currentSpace, "RADAR")}>전체 데이터</a><a href={productSpaceHref(currentSpace, "PROOF")}>제출 증거</a></nav>
       <span className={`home-feed-state ${dataIsStale ? "stale" : ""}`}><i />{feedDisplayLabel(dataIsStale ? "STALE · REVIEW ONLY" : feedLabel, dataCutoff)}</span>
     </header>
@@ -178,7 +179,7 @@ export function ProductHome({
 
     <section className="home-principles"><article><b>01</b><h3>결론부터</h3><p>먼저 세 줄로 보고, 궁금한 내용만 자세히 펼칩니다.</p></article><article><b>02</b><h3>모르면 대기</h3><p>TBD 상대, 스크림, 선수 컨디션과 팀 내부 계획은 추정하지 않습니다.</p></article><article><b>03</b><h3>근거는 그대로</h3><p>쉬운 설명과 팀 자료, 영상 소재가 같은 공개 경기 근거를 공유합니다.</p></article></section>
 
-    <footer className="home-footer"><span>PRO META INTELLIGENCE</span><p>공개 경기 근거를 누구나 이해할 수 있는 T1 브리프와 분석 콘텐츠로 전환합니다.</p><a href={productSpaceHref(currentSpace, "PROOF")}>제출 증거와 검증 상태 →</a></footer>
+    <footer className="home-footer"><span>{BRAND_WORDMARK} · {BRAND_SLOGAN_KO} · <span lang="en">{BRAND_SLOGAN_EN}</span></span><p>공개 경기 근거를 누구나 이해할 수 있는 T1 브리프와 분석 콘텐츠로 전환합니다.</p><a href={productSpaceHref(currentSpace, "PROOF")}>제출 증거와 검증 상태 →</a></footer>
     <RiotLegalNotice />
   </main>;
 }

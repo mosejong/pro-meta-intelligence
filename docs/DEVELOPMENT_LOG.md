@@ -1,5 +1,60 @@
 # Pro Meta Intelligence — 개발일지
 
+## 2026-12-11 · LM25 새 브랜드 Banpix 적용(이름·슬로건·슬롯 마크·파비콘·소개 문구)
+
+- 근거: ROADMAP LM25, 2026-12-11 대표 적용 승인(브랜드명 Banpix/밴픽스, 슬로건 '밴픽, 결과까지 미리 본다 / Draft it. See it play out.').
+- 참조 문서: 처음에는 첨부되지 않아 이름·슬로건만 적용했다. 이후 운영 세션이 저장소 안 사본(`docs/brand/`)을 지정해 로고·파비콘·소개 문구를 적용했다(아래 '참조 자료 반영'). 작업 폴더 밖 경로는 열지 않았다.
+- 새 `web/app/brand.ts`: `BRAND_NAME`(Banpix)·`BRAND_NAME_KO`(밴픽스)·`BRAND_WORDMARK`(BANPIX)·`BRAND_TEXT_MARK`(임시 글자 마크 'B', 슬롯 마크 그림을 받기 전까지만)·`BRAND_SLOGAN_KO`·`BRAND_SLOGAN_EN`·`RETIRED_BRAND_NAME`(잔존 검사용), `brandTitle(page)`(빈 값·공백·문자열 아님이면 이름만).
+- 적용 위치:
+  - 고지: `legal-notice.tsx`의 `LEGAL_PRODUCT_NAME`만 `BRAND_NAME`으로 바꿨다. Riot 비제휴·팬 콘텐츠·출처(OE) 문구는 그대로다. 한국어 팬 콘텐츠 고지의 조사 '은'도 원문대로 뒀다.
+  - 페이지 메타: `layout.tsx`·`page.tsx`·`draft`·`creator`·`proof`·`radar`·`t1`·`team`의 `page.tsx` 제목을 `brandTitle`로 바꿨다. 홈 제목은 'Banpix · 밴픽, 결과까지 미리 본다'다(예전 '공개 팀 분석 플랫폼' 대체). 설명(description) 문장은 바꾸지 않았다.
+  - 정적 진입 페이지 `web/static-site/**/index.html` 7개: `<title>`·`og:title`·`twitter:title`.
+  - 화면: `workspace-header.tsx`·`product-home.tsx`·`submission-proof.tsx` 브랜드 표시(PM/PRO META/INTELLIGENCE → B/BANPIX/밴픽스, 글자 마크는 `aria-hidden`), 홈 하단 'BANPIX · 밴픽, 결과까지 미리 본다', `/proof` 소개 문장 주어, `locale-messages.ts` `draft.brandLabel`(ko·zh-CN), `creator-export.tsx` 이미지 하단 글자, `tester-feedback.ts` 의견 글 머리말 `[Banpix 테스트 의견]`.
+  - `web/public/manifest.webmanifest`: `name` 'Banpix · 밴픽, 결과까지 미리 본다', `short_name` 'Banpix'. `web/public/icon.svg` 글자 PM → B(임시).
+- 바꾸지 않음(판단 근거): 저장소 키 `pmi.*`(바꾸면 사용자가 저장한 밴픽·의견 초안을 못 읽음), 배포 경로 `/pro-meta-intelligence/`와 OG 이미지 주소(배포·도메인은 LM25 범위 밖), Python 패키지 이름, 문서·README, PNG 아이콘(`icon-192.png`·`icon-512.png`·`apple-touch-icon.png`, 아직 PM 그림 — 승인 자산 없이 새로 그리지 않음), 색상 변수.
+- 테스트:
+  - 새 `web/tests/brand.test.mjs`(처음 5개, 교차 검수 반영 후 7개, `web/package.json` test 목록에 추가): 상수 값, `brandTitle` 빈 값 처리, `app/`(ts·tsx·css)·`static-site/`(html)·manifest·`icon.svg`에 구 이름('Pro Meta Intelligence'·'PRO META'·'>PM<') 없음(심볼릭 링크는 따라가지 않음, `brand.ts` 제외), manifest 이름, 홈 헤더·하단·고지 렌더링.
+  - 기대값 갱신: `legal-notice.test.mjs`(제품명), `rendered-html.test.mjs`(고지 2곳, `/team` 제목), `pages-build.test.mjs`(7개 제목 + 구 이름 없음 단언), `tester-feedback.test.mjs` 2곳, e2e `tester-feedback.spec.mjs` 1곳.
+  - 실행 결과: 미측정(AIWS 실행 예정). 타입 검사·lint·e2e·실제 화면(라이트·다크 가독성): 미확인.
+- 교차 검수 1회차 반영:
+  - 공유 카드 제목: `layout.tsx`의 OG·트위터 제목이 모든 경로에서 'Meta Radar · Banpix'였다. 사이트 공통 카드 제목 `BRAND_SITE_TITLE`('Banpix · 밴픽, 결과까지 미리 본다', 정적 홈과 같음)로 바꿨다. 홈 `page.tsx` 제목도 같은 상수를 쓴다. Worker 경로에서 페이지별 공유 제목을 따로 두지 않은 이유: Next 메타데이터는 페이지가 `openGraph`를 정하면 레이아웃의 이미지 설정까지 덮어쓴다. 정적 진입 페이지 7개는 페이지별 제목과 공유 제목이 같다(테스트로 확인).
+  - 공용 상수 범위 정정: `brand.ts`를 import하는 곳은 앱 코드(`.ts`/`.tsx`)뿐이다. `locale-messages.ts`의 `draft.brandLabel`, 정적 HTML, manifest는 문자열을 직접 적는다. 대신 상수와 같은지를 테스트로 묶었다.
+  - 잔존 검사 범위 명시: 텍스트 파일(앱 코드·정적 페이지·manifest·SVG)만 검사한다. PNG 아이콘 3개와 OG 이미지(`meta-radar-hero-v2.png`)의 그림 내용은 검사하지 않았다(미확인).
+  - 슬로건 상태 분리: 한국어 슬로건은 홈 제목·공유 카드·manifest·홈 하단에 적용했다. 영문 슬로건은 상수만 있고 화면에는 표시하지 않는다. 표시 위치가 확정안 문서에 있을 수 있어 임의로 넣지 않았다(미적용).
+  - 테스트: `brand.test.mjs`에 2개 추가(상수와 직접 적은 문자열의 일치, 정적 페이지별 제목과 공유 제목의 일치), 잔존 검사 테스트 이름에 텍스트 검색 범위를 명시했다. `rendered-html.test.mjs`에 LM25 테스트 1개(5개 경로의 제목·공유 제목에 Banpix 포함, 'Meta Radar · ' 카드와 구 이름 없음).
+- 교차 검수 2회차 반영:
+  - `rendered-html.test.mjs` LM25 테스트: 경로 7개(`/`·`/team`·`/t1`·`/radar`·`/draft`·`/proof`·`/creator`)에서 OG·트위터 제목 태그가 있어야 하고, 내용이 'Banpix · 밴픽, 결과까지 미리 본다'와 정확히 같아야 한다(태그가 없으면 건너뛰던 부분 제거).
+  - `brand.test.mjs` 정적 페이지 테스트: `og:title`은 모든 진입 페이지에서 필수다. `twitter:title`이 없는 것은 원래 없던 `draft`·`proof` 두 페이지만 명시적으로 허용하고, 나머지 5개는 `<title>`과 같아야 한다.
+  - `brand.ts` 머리 주석을 실제 범위로 고쳤다. 앱 코드는 상수를 import하고, 메뉴 라벨·정적 HTML·manifest는 직접 적은 문자열을 테스트로 대조한다.
+- 참조 자료 반영(운영 세션 A 결정, 2026-12-11): 저장소 안 사본 `docs/brand/BANPIX_BRAND_DECISION.md`(결정 요약)와 `docs/brand/banpix_v2/`(로고·파비콘 사본)를 그대로 썼다. 새로 그리거나 생성한 그림은 없다.
+  - 파비콘·앱 아이콘: `web/prepare-public.ts`에 `brandAssets` 표를 두고, 빌드할 때마다 승인 사본을 공개 폴더 이름으로 복사한다. `favicon.ico`←`favicon.ico`(16·32·48), `icon-192.png`←`favicon_192.png`, `icon-512.png`←`favicon_512.png`, `apple-touch-icon.png`←`favicon_180.png`. 사본이 없으면 빌드를 멈춘다. `icon.svg`·`icon-192.png`·`icon-512.png`·`apple-touch-icon.png`는 `web/public` 공개 목록에서 뺐다. 그래서 `web/public`의 옛 PNG 3개와 임시 `icon.svg`는 더 이상 배포되지 않는다(파일 삭제는 하지 않았다).
+  - 정적 진입 페이지 7개: `<link rel="icon">`을 `/favicon.ico`로 바꿨다. 터치 아이콘·manifest 링크는 그대로다.
+  - manifest: 아이콘 2개(192·512)만 둔다. `maskable` 항목은 뺐다(판단 근거: 승인 512px 파일은 여백 6%라서 maskable 안전 영역(가운데 80%)을 벗어나 잘릴 수 있다). `description`은 확정 소개 한 줄로 바꿨다. 색 `#111214`는 그대로다(결정 §3 '앱 아이콘 배경·theme_color').
+  - 헤더 마크: `workspace-header.tsx`·`product-home.tsx`·`submission-proof.tsx`의 글자 'B'를 승인 마크 이미지(`icon-192.png`, 배경 투명, `alt=""`, `aria-hidden` 안)로 바꿨다. `brand.ts`의 `BRAND_TEXT_MARK`는 지우고 `BRAND_MARK_FILE`·`brandMarkSrc(root)`를 추가했다. 마크 뒤 테마별 칩 배경·테두리·그림자·기울기는 `globals.css`의 `.brand-logo-mark`로 지웠다(테마 파일 선택자가 더 강해서 `!important`를 썼다). 워드마크는 글자 'BANPIX'로 둔다(판단 근거: `logo_lockup_dark.png`는 README에 '임시판, 정리판으로 교체'라고 적혀 있고, 어두운 상단바에 쓰면 그림자·테두리 흔적이 보인다).
+  - 소개 문구: `BRAND_INTRO_KO`(결정 §6 한 줄)를 `layout.tsx` 공유 설명(OG·트위터), 홈 `page.tsx` 설명, 정적 홈 설명 3곳, manifest 설명에 넣었다. 다른 페이지 고유 설명은 그대로다. 짧은 소개 문단(§6)은 홈 배치를 바꾸게 되므로 넣지 않았다(§2 '배치 변경 없음').
+  - 영문 슬로건: `ProductHome` 하단에 넣었다(실제 홈이 아니었음 — 아래 검수 반영에서 `DraftLab` 하단으로 정정).
+  - 브랜드 색: 결정 §3은 '새 색 추가 없음, 기존 값 재사용'이다. 기존 `--ink #172b49`·`--violet #245be9`·`--danger #b93851`·`--paper #f4f7fc`·`#e9ffab`·manifest `#111214`가 표와 같은지 테스트로 고정했다. 바꾼 색 값은 없다.
+  - 라이트·다크 가독성: 승인 README의 실측 기록(빨강·파랑 마크 대비 라이트 5.7~5.8:1, 다크 3.0~3.05:1, 그래픽 기준 3:1 통과)과 `VERIFY_sheet.png`(라이트·다크, 16~180px)를 확인했다. 실제 화면에서 렌더링한 결과는 미확인이다. 어두운 상단바(`#111214`)에서는 3:1을 간신히 넘는다.
+  - 테스트: `app-icons.test.mjs`(파비콘 링크, 공개 목록과 승인 사본 대응, maskable 없음, PNG·ICO 머리와 크기), `pages-build.test.mjs`(빌드 결과 아이콘 4개가 승인 사본과 바이트 단위로 같음, 정적 홈 설명, 파비콘 링크 base 경로), `brand.test.mjs`(소개·마크 상수, `brandMarkSrc` 빈 값, 색 표, 홈 헤더 마크 이미지·영문 슬로건, manifest·정적 홈 설명), `rendered-html.test.mjs` LM25(7개 경로 OG·트위터 설명, 홈 헤더 마크 이미지·설명). 잔존 검사 대상에서 `icon.svg`를 뺐다(배포하지 않음).
+- 참조 반영 후 교차 검수 1회차 반영:
+  - 영문 슬로건: 위에서 넣은 `ProductHome` 하단은 현재 어느 경로도 렌더링하지 않는다. 실제 홈(`/`)과 `/draft`는 `DraftLab`이다. 그래서 `draft-lab.tsx` 하단(`footer.studio-preview-footer`) 첫 줄에 'BANPIX · 밴픽, 결과까지 미리 본다 · Draft it. See it play out.'을 넣었다(영문은 `lang="en"`). `rendered-html.test.mjs` LM25 테스트가 두 경로의 하단에서 이 줄을 확인한다. `brand.test.mjs`의 `ProductHome` 테스트는 컴포넌트 자체만 본다고 주석으로 밝혔다.
+  - `og.png`: 그림에 'PRO META INTELLIGENCE'가 있고 어느 페이지 메타도 가리키지 않는다. `prepare-public.ts` 공개 목록에서 뺐다. 저장소 파일은 지우지 않았다. `pages-build.test.mjs`는 빌드 결과에 `og.png`가 없음을, `app-icons.test.mjs`는 공개 목록에 없고 저장소 사본은 남아 있음을 확인한다. `brand.test.mjs`의 'unpublished' 주석도 실제 상태에 맞게 고쳤다.
+  - 짧은 소개 문단(§6): 넣지 않았다(판단 근거). 바꿀 수 있는 기존 문구는 `draft.intro`인데, 이 문구는 밴픽 단계의 조작 안내('양 팀을 고르고 순서대로 밴·픽을 확정하세요…')다. 바꾸면 안내가 사라진다. 또 소개 문단의 기능 설명('링크로 저장·공유', '두 시나리오를 나란히 비교', '광고 없음')이 현재 기능과 맞는지 이번 작업에서 확인하지 못했다(미확인). 나중 결정으로 남긴다.
+  - 라이트·다크 가독성: 실제 화면 렌더링은 여전히 미확인이다. 이 세션에는 브라우저·명령 실행 도구가 없다.
+- 참조 반영 후 교차 검수 2회차 반영(짧은 소개 문단 — 승인 범위 내 구현):
+  - 위 1회차의 '나중 결정' 처리는 정정한다. 대표가 LM25 전체 범위를 승인했으므로 짧은 소개 문단은 승인 범위 안의 구현 대상이다. 기존 조작 안내(`draft.intro`)는 바꾸지 않고, 소개 문단을 그 옆에 따로 표시했다.
+  - 기능 대조(문장별, `brand.ts` `BRAND_INTRO_SHORT_SENTENCES` 주석에 근거 위치 기록):
+    - '두 시나리오를 나란히 비교': `experiment-comparison-panel.tsx` '기준 A'·'실행 B' 비교 — 일치.
+    - '챔피언 선택 빈도와 팀별 경향을 근거로': `solo-draft.ts` '행동 팀의 공개 우선 픽 기록과 같은 패치의 공개 픽 빈도' — 일치.
+    - '내 밴픽을 링크로 저장·공유': `draft-share-panel.tsx` '밴픽 링크 복사', `draft-result-panel.tsx` `shareDraftLink` — 일치.
+    - '로그인 없이 무료, 광고 없음': 로그인 코드 없음(`cloud-save-panel.tsx`는 코드로 불러오기), `partnership-placement.tsx`는 연락처가 `null`이라 아무것도 렌더링하지 않음(광고 SDK 없음) — 일치.
+    - '프로 경기 밴픽을 그대로 불러와 한 수씩 바꿔 보세요'와 앞 문장 '그 밴 하나가 없었다면?': 불일치. 기록된 프로 경기의 밴·픽 순서를 판에 불러오는 기능을 코드에서 찾지 못했다(`draft-lab.tsx`의 판은 사용자 선택·내 연습 보관함·공유 링크로만 채워진다). 픽 바꾸기(`onChangePick`, '원래 밴픽으로 돌아가기')는 사용자 자신의 밴픽의 픽만 바꾼다.
+  - 표시: 일치한 두 문장만 승인 문구 그대로 `BRAND_INTRO_SHORT_SHOWN_KO`로 묶어 `DraftLab` 하단 브랜드 줄 바로 다음(`p.studio-brand-intro`), 기존 저장·예측 안내 앞에 넣었다. 불일치 두 문장은 표시하지 않고 대표 결정을 요청한다(지금 결정 필요).
+  - 테스트: `brand.test.mjs` 1개 추가(네 문장을 이으면 결정 문서 §6 문단과 정확히 같음, 표시 문장은 일치 두 문장, 금지 표현 없음). `rendered-html.test.mjs` LM25 테스트에 `/`·`/draft` 하단의 소개 줄 위치와 불일치 문장 미표시 단언 추가.
+- 운영 세션 결정 반영(2026-12-11, A): 불일치 두 문장은 빼고 나머지 승인 문장만 그대로 표시한다. 위 구현과 같아 코드 변경은 없다. 승인 문장은 고쳐 쓰지 않았고, 신규 기능(프로 경기 밴픽 불러오기)은 개발하지 않는다. 대체 문구 여부는 운영 세션이 대표 '나중 결정'으로 따로 올린다.
+- 테스트 실패 수정(운영 세션 원인 확인, 2026-12-11): `workspace-header.test.mjs` 'shared header SSR preserves routes, locale, active resources and the main return link'가 실패했다. 공용 헤더(`workspace-header.tsx`)가 zh-CN에서도 `<small>밴픽스</small>`를 출력해 '비한국어 화면에 한글 없음' 검사에 걸렸다. 한글 표기는 `locale === "ko"`일 때만 출력하도록 고쳤다(같은 파일의 '연구 자료' 문구와 같은 방식). 워드마크 `BANPIX`는 모든 언어에서 그대로다. 중국어 표기는 승인된 것이 없어 새로 만들지 않았다. 기존 기대값은 그대로 두고, ko에서 `<small>밴픽스</small>` 표시, zh-CN에서 `<small>` 없음, 두 언어 모두 워드마크 표시 단언을 추가했다. `product-home.tsx`·`submission-proof.tsx`는 한국어 전용 화면이라 바꾸지 않았다.
+- 테스트 실패 수정 2(운영 세션 재실행 859 통과·1 실패): zh-CN에서 `<small>`을 통째로 빼자 `locale.test.mjs` 'draft header and tabs localize while draft controls, tab wiring and data stay unchanged'(언어별 마크업 구조 동일)가 깨졌다. `<small>`은 모든 언어에 남기고 글자만 새 메시지 `draft.brandShortName`(ko '밴픽스', zh-CN 'Banpix')으로 준다. 판단 근거: 승인된 중국어 표기가 없어 새로 만들지 않고, 승인된 라틴 이름을 쓴다(한글 없음). 테스트 기대값은 바꾸지 않았다. 1차 수정 때 내가 더한 'zh-CN에 `<small>` 없음' 단언은 이번 방향과 반대라 'zh-CN `<small>Banpix</small>`'로 바꿨다. `brand.test.mjs`에 메시지 값과 상수(`BRAND_NAME_KO`·`BRAND_NAME`) 일치 단언 2개를 더했다. 실제 화면 라이트·다크 확인(미확인). 쓰지 않는 `web/public/icon.svg`·옛 PNG 3개와 `og.png`는 공개하지 않은 채 저장소에 보존한다(삭제하지 않음). 한국어 팬 고지 조사: 결정 문서 §7 예문은 'Banpix는'인데, 괄호 설명과 LM26 원칙은 '은' 유지다. 그래서 코드는 '은'을 유지했다(나중 결정).
+
 ## 2026-12-10 · LM26 Riot 비제휴 고지문 원문 일치 정정과 고지 한 곳 모음
 
 - 근거: ROADMAP LM26, 2026-12-10 대표 결정('필요한 Riot 비제휴 및 팬 콘텐츠 정책 고지문을 반영').
