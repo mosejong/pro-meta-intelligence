@@ -167,7 +167,7 @@ def test_partial_rejections_are_labelled_and_policy_expiry_fails_closed(tmp_path
     entry = year_entry(audit(tmp_path, years=(2023,)), 2023)
     assert entry["status"] == "USABLE_WITH_REJECTIONS"
     assert entry["reasons"] == ["INCOMPLETE_PARTICIPANTS"]
-    expired = audit(tmp_path, years=(2023,), cutoff=datetime(2026, 12, 10, tzinfo=UTC))
+    expired = audit(tmp_path, years=(2023,), cutoff=datetime(2027, 1, 20, tzinfo=UTC))  # after the LM6 review (2026-12-12) expires
     assert year_entry(expired, 2023)["status"] == "BLOCKED_POLICY"
     assert year_entry(expired, 2023)["reasons"] == ["POLICY_REVIEW_EXPIRED"]
 

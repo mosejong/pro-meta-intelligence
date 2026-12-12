@@ -173,7 +173,8 @@ def test_hosted_oe_collector_restores_private_state_and_publishes_only_safe_head
     ):
         assert private not in publish
 
-    assert_schedule_trigger_paused(workflow, "13 */3 * * *")
+    active = active_yaml_lines(workflow)  # LM6: OE collector schedule restored
+    assert any('cron: "13 */3 * * *"' in line for line in active)
     assert 'cron: "13 7 * * *"' not in workflow
     assert "SourceAttemptLedger" in (ROOT / "src/pro_meta_intelligence/cli.py").read_text(
         encoding="utf-8"

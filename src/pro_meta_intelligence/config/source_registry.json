@@ -18,7 +18,7 @@
         "https://lol.timsevenhuysen.com/matchdata/match-data-dictionary/",
         "https://developer.riotgames.com/policies/general"
       ],
-      "policy_reviewed_at": "2026-11-03T14:05:00Z",
+      "policy_reviewed_at": "2026-12-12T03:00:00Z",
       "review_interval_days": 30,
       "credential_requirement": "NONE_FOR_PROVIDER_PUBLISHED_DOWNLOAD",
       "minimum_interval_seconds": 86400.0,
