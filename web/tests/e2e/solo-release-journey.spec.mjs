@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { showPanel } from "./studio-panels.mjs";
+import { loadProTeamsIfCustom } from "./pro-teams.mjs";
 
 // Release acceptance: ONE connected Korean solo-practice journey in a fresh, isolated browser context (automated,
 // desktop and mobile width; not a real device or a person). Team choice → CURRENT roster check + one slot change →
@@ -97,6 +98,7 @@ test("한국어 개인 연습 출시 여정: 팀 → 로스터 → 관측 후보
   await page.goto(root);
   const start = page.getByRole("button", { name: "밴픽 시작", exact: true });
   await expect(start).toBeEnabled({ timeout: 45_000 });
+  await loadProTeamsIfCustom(page); // LM29: this journey uses pro rosters on both sides
   await page.getByRole("button", { name: /^BLUE TEAM:/ }).click();
   const dialog = page.getByRole("dialog", { name: "BLUE TEAM", exact: true });
   await dialog.getByRole("button", { name: "전체", exact: true }).click();

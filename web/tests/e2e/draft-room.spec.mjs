@@ -144,6 +144,43 @@ test("real blue, red and spectator sync turns; reconnect and explicit leave pres
   } finally { await Promise.all([blueContext.close(), redContext.close(), spectatorContext.close()]); }
 });
 
+// LM29 cross-review 1 (F8·F9·F13): the other tests switch to pro teams first (helper default), so this one keeps
+// the custom default board. The room server here is the built entry point started on the raw feed file.
+test("a custom-team board ('블루 팀' vs '레드 팀') creates a room, red joins, both draft and red reconnects", async ({ browser }, testInfo) => {
+  test.setTimeout(90000);
+  const { viewport, isMobile, hasTouch, baseURL } = testInfo.project.use;
+  const options = { ...(baseURL ? { baseURL } : {}), ...(viewport !== undefined ? { viewport } : {}), ...(isMobile !== undefined ? { isMobile } : {}), ...(hasTouch !== undefined ? { hasTouch } : {}) };
+  const blueContext = await browser.newContext(options), redContext = await browser.newContext(options);
+  try {
+    await Promise.all([prepare(blueContext), prepare(redContext)]);
+    const blue = await blueContext.newPage(), red = await redContext.newPage();
+    await blue.goto(root); await enterDraftWorkspace(blue, { customTeams: true }); await enterDraftForReview(blue, { customTeams: true });
+    await expect(blue.locator(".draft-studio h2 .blue").first()).toHaveText("블루 팀");
+    await room(blue).locator("summary").click();
+    await room(blue).getByRole("button", { name: "현재 밴픽으로 방 만들기", exact: true }).click();
+    await room(blue).getByRole("button", { name: "동의하고 방 만들기", exact: true }).click();
+    await expect(room(blue)).toContainText("블루 · 방장");
+    await expect(room(blue)).toContainText("레드 참가를 기다리고 있습니다.");
+    const invite = await copy(blue, "레드 초대 링크 복사");
+    await red.goto(invite); await enterDraftForReview(red, { customTeams: true });
+    await room(red).getByRole("button", { name: "레드로 참가", exact: true }).click();
+    await expect(room(red)).toContainText("밴픽 진행 중");
+    for (const page of [blue, red]) {
+      await expect(page.locator(".draft-studio h2 .blue").first()).toHaveText("블루 팀");
+      await expect(page.locator(".draft-studio h2 .red").first()).toHaveText("레드 팀");
+    }
+    await expect(available(blue).first()).toBeEnabled(); await pick(blue);
+    for (const page of [blue, red]) await expect(progress(page)).toHaveAttribute("value", "1");
+    await expect(available(red).first()).toBeEnabled(); await pick(red);
+    for (const page of [blue, red]) await expect(progress(page)).toHaveAttribute("value", "2");
+    await red.reload(); await enterDraftForReview(red, { customTeams: true });
+    await room(red).getByRole("button", { name: "이 방에 다시 참여", exact: true }).click();
+    await expect(room(red)).toContainText("밴픽 진행 중");
+    await expect(progress(red)).toHaveAttribute("value", "2");
+    await expect(red.locator(".draft-studio h2 .red").first()).toHaveText("레드 팀");
+  } finally { await Promise.all([blueContext.close(), redContext.close()]); }
+});
+
 test("creation consent can be cancelled without replacing personal draft", async ({ page }) => {
   await page.goto(root); await enterDraftWorkspace(page); await ready(page); await pick(page);
   await expect(progress(page)).toHaveAttribute("value", "1");

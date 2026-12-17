@@ -21,8 +21,10 @@ export function teamChoices(teams: OpponentTeam[], query: string, league: string
  * still Korean-only keep a fully Korean chooser, so no single control mixes languages.
  * The root carries `lang` so assistive tech reads the chooser in its actual language.
  */
-export function TeamChooser({ label, teams, value, onChange, disabled = false, allowClear = false, locale = DEFAULT_LOCALE }: {
+export function TeamChooser({ label, teams, value, onChange, disabled = false, allowClear = false, locale = DEFAULT_LOCALE, customTeam = null }: {
   label: string; teams: OpponentTeam[]; value: string; onChange: (id: string) => void; disabled?: boolean; allowClear?: boolean; locale?: Locale;
+  /** LM29: the current custom team (not in `teams`, never listed in the sheet); shown on the trigger while selected. */
+  customTeam?: OpponentTeam | null;
 }) {
   const { t, format } = messagesFor(locale);
   const id = useId();
@@ -45,11 +47,12 @@ export function TeamChooser({ label, teams, value, onChange, disabled = false, a
     if (disabled) return;
     onChange(id); dialog.current?.close();
   }
-  const pickLabel = selected?.team_name ?? t("team.pick");
+  const custom = !selected && customTeam && customTeam.team_id === value ? customTeam : null;
+  const pickLabel = selected?.team_name ?? custom?.team_name ?? t("team.pick");
   const leagueLabel = league === "ALL" ? t("team.allLeagues") : league;
   return <div className="team-chooser" lang={locale}>
     <button className="team-chooser-trigger" type="button" disabled={disabled} onClick={open} aria-haspopup="dialog" aria-label={`${label}: ${pickLabel}`}>
-      <span><small>{label}</small><strong>{pickLabel}</strong><em>{selected ? selected.leagues.join(" · ") : t("team.hint")}</em></span><b aria-hidden="true">{t("team.change")}</b>
+      <span><small>{label}</small><strong>{pickLabel}</strong><em lang={custom ? "ko" : undefined}>{selected ? selected.leagues.join(" · ") : custom ? "커스텀 팀 · 눌러서 프로팀 고르기" : t("team.hint")}</em></span><b aria-hidden="true">{t("team.change")}</b>
     </button>
     <dialog ref={dialog} className="team-chooser-sheet" aria-labelledby={`${id}-title`}>
       <header><div><small>TEAM SELECT</small><h2 id={`${id}-title`}>{label}</h2></div><button type="button" onClick={() => dialog.current?.close()} aria-label={format("team.closeLabel", { label })}>{t("team.close")}</button></header>

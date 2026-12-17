@@ -67,7 +67,11 @@ export class DraftRoomStore {
    * file as it was), so an unpersisted active report is never exposed. A v1 file (identical identity only)
    * or a v2 file already active on this report is not rewritten by loading alone.
    */
-  constructor(report: RadarReport, private options: { clock?: () => number; ttlMs?: number; maxRooms?: number; maxListeners?: number; persistence?: DraftRoomPersistence } = {}) {
+  /**
+   * `feedFileReport` (optional, LM29): the unmodified feed file when `report` was derived from it (custom teams
+   * added). It is used only to restore a v1 state file written on that feed; it never becomes the active report.
+   */
+  constructor(report: RadarReport, private options: { clock?: () => number; ttlMs?: number; maxRooms?: number; maxListeners?: number; persistence?: DraftRoomPersistence; feedFileReport?: RadarReport } = {}) {
     if (!isRadarReport(report) || !report.opponent_prep) throw new Error("A validated public report is required");
     const start = storedReport(structuredClone(report));
     this.report = start.report;
@@ -75,7 +79,10 @@ export class DraftRoomStore {
     const text = options.persistence?.load() ?? null;
     let restoredActive: string | null = null;
     if (text !== null) {
-      const restored = decodeState(text, { report: this.report, identity: this.identity, now: this.now(), ttlMs: this.ttl(), maxRooms: options.maxRooms ?? 200 });
+      const file = options.feedFileReport;
+      const legacy = file && isRadarReport(file) && file.opponent_prep ? storedReport(structuredClone(file)) : undefined;
+      const restored = decodeState(text, { report: this.report, identity: this.identity, now: this.now(), ttlMs: this.ttl(), maxRooms: options.maxRooms ?? 200,
+        ...(legacy && legacy.identity.sha256 !== start.identity.sha256 ? { legacy } : {}) });
       for (const { report_sha256: sha, guest_retry_sha256: guestRetry, ...room } of restored.rooms) {
         // Rooms on the same content share one report object (the starting one when the hash matches).
         const source = sha === start.identity.sha256 ? start : restored.reports.get(sha)!;

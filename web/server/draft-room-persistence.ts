@@ -29,8 +29,8 @@ import type { RoomSnapshot } from "./draft-room-store";
  *     Its draft is re-validated against THAT report on load.
  *   Only reports referenced by a live room or the active hash are written. A write that would exceed
  *   MAX_STATE_BYTES is refused (the mutation fails); live rooms are never deleted to make space.
- * State v1 (older single-feed files) still loads only when the starting report has exactly the file's feed
- * identity; loading never rewrites the file. The next real mutation writes v3 (a v2 file whose active report differs
+ * State v1 (older single-feed files) still loads only when the starting report, or (LM29) the unmodified feed file
+ * the starting report was derived from (`legacy`), has exactly the file's feed identity; loading never rewrites the file. The next real mutation writes v3 (a v2 file whose active report differs
  * from the starting one is saved as v3 on start, as before).
  */
 export const STATE_SCHEMA = "draft-room-state";
@@ -145,7 +145,11 @@ export function encodeState(active: FeedIdentity, reports: StoredReport[], rooms
   return text;
 }
 
-type DecodeContext = { report: RadarReport; identity: FeedIdentity; now: number; ttlMs: number; maxRooms: number };
+/**
+ * `legacy` (optional): the unmodified feed file report when the starting report was derived from it (LM29 adds
+ * the custom teams). A v1 file written on that feed still vouches for its rooms with that exact report.
+ */
+type DecodeContext = { report: RadarReport; identity: FeedIdentity; now: number; ttlMs: number; maxRooms: number; legacy?: StoredReport };
 const IDENTITY_KEYS = ["sha256", "patch_id", "cutoff", "model_version"];
 const ROOM_KEYS = ["snapshot", "host", "guest", "invite", "view", "actions"];
 const SNAPSHOT_KEYS = ["id", "revision", "patch_id", "cutoff", "model_version", "blueTeamId", "redTeamId", "firstPickSide", "selections", "games", "seats", "status", "expiresAt"];
@@ -216,10 +220,13 @@ export function decodeState(text: string, context: DecodeContext): RestoredState
   const top = record(data, legacy ? ["schema", "version", "feed", "saved_at", "rooms"] : ["schema", "version", "feed", "saved_at", "reports", "rooms"], "STATE_CORRUPT");
   const feed = record(top.feed, IDENTITY_KEYS, "STATE_CORRUPT");
   let reports: Map<string, StoredReport>;
+  // v1 rooms use the starting report, or (LM29) the unmodified feed file the starting report was derived from.
+  const fromFeedFile = legacy && context.legacy !== undefined && isDeepStrictEqual(feed, context.legacy.identity);
+  const v1 = { identity: fromFeedFile ? context.legacy!.identity : context.identity, report: fromFeedFile ? context.legacy!.report : context.report };
   if (legacy) {
-    // v1 had one feed and no report body: only the identical starting report can vouch for its rooms.
-    if (!isDeepStrictEqual(feed, context.identity)) fail("FEED_MISMATCH");
-    reports = new Map([[context.identity.sha256, storedReport(context.report)]]);
+    // v1 had one feed and no report body: only the identical report can vouch for its rooms.
+    if (!isDeepStrictEqual(feed, v1.identity)) fail("FEED_MISMATCH");
+    reports = new Map([[v1.identity.sha256, fromFeedFile ? context.legacy! : storedReport(v1.report)]]);
   } else {
     reports = decodeReports(top.reports);
     const active = typeof feed.sha256 === "string" ? reports.get(feed.sha256) : undefined;
@@ -233,7 +240,7 @@ export function decodeState(text: string, context: DecodeContext): RestoredState
     // A retry digest belongs to a taken RED seat only; v1/v2 rooms never had one and are not given one.
     const retry = withRetry ? room.guest_retry_sha256 : null;
     if (retry !== null && (typeof retry !== "string" || !RETRY_DIGEST.test(retry) || room.guest === null)) fail("CREDENTIAL_INVALID");
-    const sha = legacy ? context.identity.sha256 : room.report_sha256;
+    const sha = legacy ? v1.identity.sha256 : room.report_sha256;
     const stored = typeof sha === "string" ? reports.get(sha) : undefined;
     if (!stored) fail("REPORT_MISSING");
     referenced.add(stored.identity.sha256);

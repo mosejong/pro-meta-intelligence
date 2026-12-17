@@ -403,6 +403,11 @@ main.draft-lab.draft-studio .draft-flow-mode span { display: flex; flex-wrap: wr
 main.draft-lab.draft-studio .draft-flow-mode small { color: var(--studio-muted); font-size: 12px; }
 main.draft-lab.draft-studio .draft-flow-mode:disabled label { cursor: default; opacity: 0.6; }
 main.draft-lab.draft-studio .draft-flow-mode .draft-flow-note { margin-top: 2px; }
+/* LM29: custom-team note (one line) + '프로팀 불러오기' / '커스텀 팀으로'; existing palette, 44px target. */
+main.draft-lab.draft-studio .draft-custom-teams { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+main.draft-lab.draft-studio .draft-custom-team-note { flex: 1 1 240px; margin: 0; color: var(--studio-muted); font-size: 12px; }
+main.draft-lab.draft-studio .draft-custom-teams button { min-height: 44px; padding: 0 14px; border: 1px solid var(--studio-line, currentColor); border-radius: 10px; background: transparent; color: var(--studio-text); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+main.draft-lab.draft-studio .draft-custom-teams button:disabled { cursor: default; opacity: 0.6; }
 /* Optional match setting (collapsed): one first-selection select reusing the draft-step state; 44px targets, no new card. */
 main.draft-lab.draft-studio .draft-flow-options { min-width: 0; font-size: 13px; }
 main.draft-lab.draft-studio .draft-flow-options summary { display: flex; align-items: center; min-height: 44px; color: var(--studio-text); font-weight: 650; cursor: pointer; }

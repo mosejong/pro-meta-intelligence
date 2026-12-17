@@ -9,6 +9,8 @@ type Options = {
   maxRooms?: number; maxListeners?: number; maxCreatesPerHour?: number;
   /** Explicit opt-in single-process file backend; omitted means ephemeral memory only. */
   persistence?: DraftRoomPersistence;
+  /** LM29: the unmodified feed file `report` was derived from; only restores a v1 state file written on it. */
+  feedFileReport?: RadarReport;
   /**
    * Exact addresses of reverse proxies the operator runs in front of this server. Only requests whose socket
    * comes from one of them have X-Forwarded-For read; everyone else is keyed by the socket address.

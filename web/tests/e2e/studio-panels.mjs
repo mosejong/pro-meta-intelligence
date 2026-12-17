@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { loadProTeamsIfCustom } from "./pro-teams.mjs";
 
 /** Rail order and Korean tab names of the draft studio panels. */
 export const STUDIO_PANELS = [
@@ -18,8 +19,10 @@ export const studioPanel = (page, id) => page.locator(`#studio-panel-${id.toLowe
  * Enter the draft workspace the way a user does: wait for the setup step, click the visible
  * '밴픽 시작' / '밴픽 이어가기' button, then wait for the draft step and an interactive board.
  * If the page already restored onto the draft step (saved work or a deep link) it only waits.
+ * LM29: on the custom-team default it first clicks '프로팀 불러오기' (the earlier pro default) unless
+ * `customTeams: true` keeps '블루 팀' vs '레드 팀'.
  */
-export async function enterDraftWorkspace(page) {
+export async function enterDraftWorkspace(page, { customTeams = false } = {}) {
   const draft = page.getByRole("button", { name: "팀 선택으로", exact: true });
   const setup = page.locator(".draft-flow-setup");
   const start = setup.getByRole("button", { name: /^(밴픽 시작|밴픽 이어가기)$/ });
@@ -29,7 +32,10 @@ export async function enterDraftWorkspace(page) {
   // vanish mid-check and hang the poll. Read it only while it exists, with a bounded read (see enter-draft-review.mjs).
   await expect.poll(async () => (await draft.isVisible())
     || ((await setup.isVisible()) && (await start.count()) === 1 && (await start.isEnabled({ timeout: 1_000 }).catch(() => false))), { timeout: 45_000 }).toBe(true);
-  if (!(await draft.isVisible())) await start.click();
+  if (!(await draft.isVisible())) {
+    if (!customTeams) await loadProTeamsIfCustom(page);
+    await start.click();
+  }
   await expect(draft).toBeVisible();
   await expect(page.locator(".draft-stage")).not.toHaveAttribute("inert", "");
 }

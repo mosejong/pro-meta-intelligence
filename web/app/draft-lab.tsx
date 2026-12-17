@@ -33,6 +33,7 @@ import { readLocalDraftForRestore, type DraftAutosaveRequest } from "./solo-revi
 import type { OpponentTeam, RadarReport } from "./radar-types";
 import { TeamChooser } from "./team-chooser";
 import { defaultDraftMatchup } from "./team-defaults";
+import { BACK_TO_CUSTOM_LABEL, CUSTOM_TEAM_NOTE, customTeamFor, defaultCustomMatchup, isCustomTeamId, LOAD_PRO_TEAMS_LABEL, proTeams, withCustomTeams } from "./custom-teams";
 import { DraftChampionInfo, type ChampionFocus } from "./draft-champion-info";
 import { DraftComparisonPanel } from "./draft-comparison-panel";
 import { PickChangeComparisonPanel } from "./pick-change-comparison-panel";
@@ -261,10 +262,13 @@ function positionContextKey(report: RadarReport, blueTeamId: string, redTeamId: 
   return JSON.stringify([basisKey(rosterBasis(report)), blueTeamId, redTeamId, firstPickSide, games, roomActive]);
 }
 
-export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftLabProps) {
+export function DraftLab({ currentSpace, report: feedReport, feedLabel }: DraftLabProps) {
+  // LM29: the studio's report always carries the two custom teams (idempotent, memoized per report object).
+  const liveReport = useMemo(() => withCustomTeams(feedReport), [feedReport]);
   const [room, setRoom] = useState<RoomControls>({ active: false, connected: false, sending: false, action: () => {} });
   const [seriesReport, setSeriesReport] = useState<RadarReport | null>(null);
-  const report = seriesReport ?? liveReport;
+  // A restored pre-LM29 session report gains the custom teams too (it is the same object when already present).
+  const report = useMemo(() => seriesReport ? withCustomTeams(seriesReport) : liveReport, [seriesReport, liveReport]);
   const [games, setGames] = useState<DraftGame[]>([]);
   // Local practice only: the explicit roles recorded when each previous game was finished (aligned with `games`,
   // null = no record). Read-only history for the recap; never shared, never part of a room.
@@ -274,8 +278,11 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
   const { locale, t, format } = useLocale();
   const lang = langAttrs(locale);
   const teams = useMemo(() => report.opponent_prep?.teams ?? [], [report.opponent_prep?.teams]);
-  // Team-neutral default (largest public sample, then name/ID); saved or user selections replace it.
-  const defaultMatchup = useMemo(() => defaultDraftMatchup(teams), [teams]);
+  // LM29: custom '블루 팀' vs '레드 팀' first; saved or user selections replace it. The pro matchup (largest public
+  // sample, then name/ID) is what '프로팀 불러오기' loads, and the fallback when custom teams are unavailable.
+  const chooserTeams = useMemo(() => proTeams(teams), [teams]);
+  const proMatchup = useMemo(() => defaultDraftMatchup(chooserTeams), [chooserTeams]);
+  const defaultMatchup = useMemo(() => defaultCustomMatchup(teams) ?? proMatchup, [teams, proMatchup]);
   const [blueTeamId, setBlueTeamId] = useState(defaultMatchup.blue?.team_id ?? "");
   const [redTeamId, setRedTeamId] = useState(defaultMatchup.red?.team_id ?? "");
   const [positionState, setPositionState] = useState<{ context: string; roles: RoleAssignments; unassigned?: Record<string, string[]> }>({ context: "", roles: {} });
@@ -423,6 +430,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
   const roomCanAct = (!room.active || Boolean(room.connected && !room.sending && room.snapshot?.status === "DRAFTING" && room.role === turn?.side)) && !soloWaiting;
   const roomHostReady = Boolean(room.role === "BLUE" && room.connected && !room.sending);
   const hasCurrentWork = selections.length > 0 || Boolean(pendingChampion);
+  const customSides = Number(isCustomTeamId(blueTeamId)) + Number(isCustomTeamId(redTeamId));
   // Only a finished current set joins the recap; its team IDs are the board's at completion.
   const recapCurrent = useMemo<DraftGame | null>(() => selections.length === 20 ? { blue_team_id: blueTeamId, red_team_id: redTeamId, selections } : null,
     [selections, blueTeamId, redTeamId]);
@@ -570,18 +578,19 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
   }, [room.active, positionState, positionContext, blueTeamId, redTeamId, selections]);
   const saveSnapshot = useMemo(() => {
     if (!sessionReady || !seriesReport || !blueTeam || !redTeam || importing || room.active) return null;
-    return serializeDraftScenario(seriesReport, blueTeam, redTeam, selections, games, pendingChampion, firstPickSide, positionRecord, alignedHistory(gamePositions, games.length));
-  }, [sessionReady, seriesReport, blueTeam, redTeam, selections, games, pendingChampion, importing, firstPickSide, room.active, positionRecord, gamePositions]);
+    // LM29: `report` is the frozen series report with the custom teams, so a custom-team board saves a valid file.
+    return serializeDraftScenario(report, blueTeam, redTeam, selections, games, pendingChampion, firstPickSide, positionRecord, alignedHistory(gamePositions, games.length));
+  }, [sessionReady, seriesReport, report, blueTeam, redTeam, selections, games, pendingChampion, importing, firstPickSide, room.active, positionRecord, gamePositions]);
   // Current-player roster for the practice library: only when the editor's live roster belongs to this
   // exact frozen basis and pair. Season players are never saved as current players: they travel as
   // separate catalog references, and only when every reference still resolves in the loaded catalog.
   const practiceRoster = useMemo(() => {
     if (!saveSnapshot || !seriesReport || !liveRoster || !rosterMeta || (rosterMeta.seasonPlayers && !rosterMeta.season)) return null;
     const teamIds = [blueTeamId, redTeamId].sort() as [string, string];
-    if (basisKey(liveRoster.basis) !== basisKey(rosterBasis(seriesReport)) || pairKey(liveRoster.teamIds) !== pairKey(teamIds)) return null;
+    if (basisKey(liveRoster.basis) !== basisKey(rosterBasis(report)) || pairKey(liveRoster.teamIds) !== pairKey(teamIds)) return null;
     if (rosterMeta.season && pairKey(Object.keys(rosterMeta.season.lineups)) !== pairKey(teamIds)) return null;
-    return serializeRosterScenario({ basis: liveRoster.basis, team_ids: teamIds, rosters: liveRoster.rosters }, buildRosterIndex(seriesReport.opponent_prep?.teams ?? []));
-  }, [saveSnapshot, seriesReport, liveRoster, rosterMeta, blueTeamId, redTeamId]);
+    return serializeRosterScenario({ basis: liveRoster.basis, team_ids: teamIds, rosters: liveRoster.rosters }, buildRosterIndex(report.opponent_prep?.teams ?? []));
+  }, [saveSnapshot, seriesReport, report, liveRoster, rosterMeta, blueTeamId, redTeamId]);
   const practiceSeason = practiceRoster !== null ? rosterMeta?.season ?? null : null;
   // A friend room never carries or attaches a preparation; it is summary/save metadata only, never experiment input.
   const preparedObservation = room.active ? null : observationPrep;
@@ -814,13 +823,35 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
   function changeTeam(side: DraftSide, teamId: string) {
     if (room.active) return;
     if (games.length || hasCurrentWork) return;
+    // LM29: a side that must give up its team falls back to its own custom team when available.
+    const fallbackFor = (other: DraftSide) => {
+      const custom = customTeamFor(other).team_id;
+      return teams.some((team) => team.team_id === custom) && custom !== teamId ? custom : teams.find((team) => team.team_id !== teamId)?.team_id ?? "";
+    };
     if (side === "BLUE") {
       setBlueTeamId(teamId);
-      if (teamId === redTeamId) setRedTeamId(teams.find((team) => team.team_id !== teamId)?.team_id ?? "");
+      if (teamId === redTeamId) setRedTeamId(fallbackFor("RED"));
     } else {
       setRedTeamId(teamId);
-      if (teamId === blueTeamId) setBlueTeamId(teams.find((team) => team.team_id !== teamId)?.team_id ?? "");
+      if (teamId === blueTeamId) setBlueTeamId(fallbackFor("BLUE"));
     }
+    resetDraft();
+  }
+
+  /** LM29 '프로팀 불러오기': both sides get the pro matchup (largest public sample first), on an empty board only. */
+  function loadProTeams() {
+    if (room.active || games.length || hasCurrentWork || !proMatchup.blue || !proMatchup.red) return;
+    setBlueTeamId(proMatchup.blue.team_id);
+    setRedTeamId(proMatchup.red.team_id);
+    resetDraft();
+  }
+
+  /** LM29 '커스텀 팀으로': back to '블루 팀' vs '레드 팀', on an empty board only. */
+  function chooseCustomTeams() {
+    const custom = defaultCustomMatchup(teams);
+    if (room.active || games.length || hasCurrentWork || !custom) return;
+    setBlueTeamId(custom.blue.team_id);
+    setRedTeamId(custom.red.team_id);
     resetDraft();
   }
 
@@ -1065,11 +1096,17 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
       <ExperimentLinkNoticePanel teams={teams} patch={report.patch_id} blueTeamId={blueTeamId} redTeamId={redTeamId}
         hasWork={resuming} roomActive={room.active} ready={sessionReady && !importing && feedLabel !== "FEED CONNECTING"} onChooseTeams={chooseLinkTeams} />
       <section className="draft-match-setup" aria-label={t("draft.setupLabel")} lang={lang.ui} inert={!canSelect}>
-        <TeamChooser label="BLUE TEAM" teams={teams} value={blueTeamId} onChange={(id) => changeTeam("BLUE", id)} disabled={room.active || games.length > 0 || hasCurrentWork} locale={locale} />
+        <TeamChooser label="BLUE TEAM" teams={chooserTeams} customTeam={teams.find((team) => isCustomTeamId(team.team_id) && team.team_id === blueTeamId) ?? null} value={blueTeamId} onChange={(id) => changeTeam("BLUE", id)} disabled={room.active || games.length > 0 || hasCurrentWork} locale={locale} />
         <button type="button" onClick={swapSides} disabled={room.active || hasCurrentWork} aria-label={t("draft.swapLabel")}>⇄<small>{t("draft.swap")}</small></button>
-        <TeamChooser label="RED TEAM" teams={teams} value={redTeamId} onChange={(id) => changeTeam("RED", id)} disabled={room.active || games.length > 0 || hasCurrentWork} locale={locale} />
+        <TeamChooser label="RED TEAM" teams={chooserTeams} customTeam={teams.find((team) => isCustomTeamId(team.team_id) && team.team_id === redTeamId) ?? null} value={redTeamId} onChange={(id) => changeTeam("RED", id)} disabled={room.active || games.length > 0 || hasCurrentWork} locale={locale} />
         {resuming && <p className="draft-setup-hint">{t("draft.setupHint")}</p>}
       </section>
+      {/* LM29: custom teams by default; pro teams only on an explicit click (Korean-only like the other setup copy). */}
+      <div className="draft-custom-teams" lang="ko">
+        {customSides > 0 && <p className="draft-custom-team-note" role="note">{CUSTOM_TEAM_NOTE}</p>}
+        {customSides === 2 && proMatchup.blue && proMatchup.red && <button type="button" onClick={loadProTeams} disabled={!canSelect || room.active || games.length > 0 || hasCurrentWork}>{LOAD_PRO_TEAMS_LABEL}</button>}
+        {customSides < 2 && defaultCustomMatchup(teams) && <button type="button" onClick={chooseCustomTeams} disabled={!canSelect || room.active || games.length > 0 || hasCurrentWork}>{BACK_TO_CUSTOM_LABEL}</button>}
+      </div>
       {/* Practice mode draft (Korean-only like the solo copy). Selecting only updates the draft choice: no auto turn,
           timer or clear happens on setup; the explicit start/continue below applies it. */}
       <fieldset className="draft-flow-mode" lang="ko" disabled={room.active || !sessionReady || importing}>

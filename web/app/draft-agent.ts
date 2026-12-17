@@ -1,4 +1,5 @@
 import { championAssetId } from "./champion-assets";
+import { isCustomTeamId } from "./custom-teams";
 import type { DraftPositionRecord } from "./draft-position-session";
 import type { OpponentChampionTendency, OpponentTeam, RadarEntry, RadarReport } from "./radar-types";
 
@@ -169,7 +170,11 @@ function candidateOption(
   const key = keyOf(championId);
   const own = context.actingPicks.get(key);
   const enemy = context.opposingPicks.get(key);
-  const radar = context.radar.get(key)?.slice().sort(compareRadar)[0];
+  // LM29: a backup candidate (review-ineligible radar entry, custom boards only) is its own radar evidence.
+  const backup = "eligible_for_review" in candidate && !candidate.eligible_for_review ? candidate : undefined;
+  const radar = context.radar.get(key)?.slice().sort(compareRadar)[0] ?? backup;
+  // Chosen only as a small-sample backup: always labelled '표본 부족' and LOW, even if a pro team has picked it.
+  const smallSample = backup !== undefined && radar === backup;
   const evidenceIds = unique([
     ...(own?.evidence_event_ids ?? []),
     ...(enemy?.evidence_event_ids ?? []),
@@ -189,8 +194,8 @@ function candidateOption(
   );
   const actionWord = context.turn.kind === "BAN" ? "차단" : "확보";
   const observed = observedPick
-    ? `${observedTeam.team_name} 공개 경기에서 ${percent(observedPick.game_rate)} 픽 · 1페이즈 ${observedPick.phase_1_count}회`
-    : `글로벌 레이더${radar ? ` #${radar.rank}` : ""} 후보 · ${observedTeam.team_name}의 직접 픽 근거 없음`;
+    ? `${observedTeam.team_name} 공개 경기에서 ${percent(observedPick.game_rate)} 픽 · 1페이즈 ${observedPick.phase_1_count}회${smallSample ? ` · 글로벌 레이더 #${backup?.rank} 표본 부족` : ""}`
+    : `글로벌 레이더${radar ? ` #${radar.rank}` : ""} 후보${smallSample ? " · 표본 부족" : ""} · ${observedTeam.team_name}의 직접 픽 근거 없음`;
   const question = lane === "SAFE"
     ? `${championId} ${actionWord} 후 남은 역할과 선택지를 어떻게 채울 것인가?`
     : lane === "PRESSURE"
@@ -201,7 +206,7 @@ function candidateOption(
     champion_id: championId,
     role,
     score,
-    confidence: confidence(
+    confidence: smallSample ? "LOW" : confidence(
       observedTeam,
       teamEvidence.length,
     ),
@@ -288,17 +293,23 @@ export function buildDraftAgentFrame(
   const rankedRadar = report.entries
     .filter((entry) => entry.eligible_for_review)
     .sort(compareRadar);
-  const safeCandidates = [...(turn.kind === "BAN" ? opposing.priority_picks : acting.priority_picks)].sort(compareTendency);
+  // LM29: a custom team has no public record, so its safe option comes from the global radar (champion-first analysis).
+  // When the reviewable radar is too short to fill three lanes on a board with a custom team, the review-ineligible
+  // radar entries (small samples, shown as '표본 부족') follow the eligible ones. Pro-only boards never use them.
+  const customBoard = isCustomTeamId(acting.team_id) || isCustomTeamId(opposing.team_id);
+  const backupRadar = customBoard ? report.entries.filter((entry) => !entry.eligible_for_review).sort(compareRadar) : [];
+  const safeTeam = turn.kind === "BAN" ? opposing : acting;
+  const safeCandidates = isCustomTeamId(safeTeam.team_id) ? [...rankedRadar, ...backupRadar] : [...safeTeam.priority_picks].sort(compareTendency);
   const pressureCandidates = turn.kind === "BAN"
     ? [...opposing.priority_picks].sort((left, right) => right.phase_1_count - left.phase_1_count || compareTendency(left, right))
     : acting.priority_picks.filter((pick) => opposingPicks.has(keyOf(pick.champion_id))).sort(compareTendency);
-  const experimentCandidates = rankedRadar.filter((entry) => (
+  const experimentCandidates = [...rankedRadar, ...backupRadar].filter((entry) => (
     !actingPicks.has(keyOf(entry.champion_id)) || !opposingPicks.has(keyOf(entry.champion_id))
   ));
   const context = { turn, acting, opposing, actingPicks, opposingPicks, radar };
   const options = [
     pickFirstDistinct("SAFE", safeCandidates, locked, used, context),
-    pickFirstDistinct("PRESSURE", [...pressureCandidates, ...rankedRadar], locked, used, context),
+    pickFirstDistinct("PRESSURE", [...pressureCandidates, ...rankedRadar, ...backupRadar], locked, used, context),
     pickFirstDistinct("EXPERIMENT", experimentCandidates, locked, used, context),
   ].filter((option): option is DraftAgentOption => option !== null)
     .sort((left, right) => laneOrder.indexOf(left.lane) - laneOrder.indexOf(right.lane));

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { loadProTeamsIfCustom } from "./pro-teams.mjs";
 
 const root = "/pro-meta-intelligence/";
 const setup = page => page.locator(".draft-match-setup");
@@ -12,6 +13,7 @@ test("teams first; start, back cancels pending auto turn, continue and reload pr
   await expect(page.getByRole("tablist", { name: "작업실 보기", exact: true })).toBeHidden();
   await expect(page.locator(".draft-picker-grid")).toBeHidden();
   await expect(page.locator(".draft-lock-in")).toBeHidden();
+  await loadProTeamsIfCustom(page); // LM29: keep this flow on the pro matchup it was written for
   await page.getByRole("button", { name: /^BLUE TEAM:/ }).click();
   const dialog = page.getByRole("dialog", { name: "BLUE TEAM", exact: true });
   await dialog.getByRole("button", { name: "전체", exact: true }).click();

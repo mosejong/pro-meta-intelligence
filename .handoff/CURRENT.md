@@ -1,7 +1,16 @@
 # 현재 인계 상태
 
 - 갱신: 2026-12-18 · 브랜치 `dev/launch`
-- 방금 한 작업: LM28 — 픽 즉시 AI 추천 라인 자동 배정(`docs/DEVELOPMENT_LOG.md` LM28 항목). 완료 표시는 AIWS가 한다.
+- 방금 한 작업: LM29 — 첫 화면 팀 선택 기본값을 커스텀 팀으로(`docs/DEVELOPMENT_LOG.md` LM29 항목). 완료 표시는 AIWS가 한다.
+  - 새 `web/app/custom-teams.ts`: 기록이 빈 커스텀 팀 2개(`banpix-custom-blue` '블루 팀', `banpix-custom-red` '레드 팀')와 `withCustomTeams`를 둔다. `withCustomTeams`는 밴픽 화면 자료 팀 목록 앞에 두 팀을 넣는다. 입력은 바꾸지 않고 멱등이며 같은 객체를 돌려준다. ID가 겹치거나 자료가 없으면 넣지 않는다. 저장·파일·공유는 기존 팀 확인 그대로 동작한다.
+  - 교차 검수 1회차 반영(친구 방): 방 서버는 자료 파일을 그대로 읽어 커스텀 판 방 만들기가 `INVALID_SETUP`이었다. `web/server/draft-room-feed.ts` 새 `screenReport`를 서버 시작(`run-draft-room.ts`)·`reloadFeed`에 적용해 새 방 자료·해시가 화면과 같다. 저장 형식(v3)은 그대로, 기존 방은 자기 자료 유지. 교차 검수 2회차: 원본 자료로 쓴 v1 상태 파일은 저장소 새 선택 옵션 `feedFileReport`(원본 자료 파일, `run-draft-room.ts`가 넘김, v1 복원에만 씀)로 그대로 복원된다. 예전에는 `FEED_MISMATCH`로 서버가 시작되지 않았다. 다른 자료의 v1 파일은 예전처럼 거부한다. 테스트: 새 `web/tests/draft-room-custom-teams.test.mjs`(5개, `test`·`test:room`), `draft-room.spec.mjs` 커스텀 판 방 e2e 1개, `custom-team-default.spec.mjs` 3개 추가(같은 팀 대체·잠금·프로팀 저장 복원), `custom-teams.test.mjs` 1개 추가(LM29 이전 저장).
+  - `draft-lab.tsx`: 첫 기본값은 커스텀 팀이다. '프로팀 불러오기'(둘 다 커스텀일 때, 예전 기본 프로 대진)와 '커스텀 팀으로'(한쪽이라도 프로일 때)는 빈 판에서만 동작한다. 한쪽이라도 커스텀이면 안내 1줄을 보인다. 자동 저장과 보관함 선수 구성은 커스텀 팀이 든 자료로 만든다. 같은 팀을 고르면 반대쪽은 자기 커스텀 팀으로 바뀐다. `team-chooser.tsx`에 선택 속성 `customTeam`을 더했다(고르기 창에는 프로팀만 나옴). `draft-studio.css`에 `.draft-custom-teams` 규칙을 더했다.
+  - 테스트: 새 `web/tests/custom-teams.test.mjs`(5개, package.json 추가), `rendered-html.test.mjs` LM29 1개, 새 e2e `custom-team-default.spec.mjs`(2개). e2e 공용 도우미 2개(`studio-panels.mjs`·`enter-draft-review.mjs`)는 새 `pro-teams.mjs`로 '프로팀 불러오기'를 먼저 누른다(옵션 `customTeams: true`로 끔). `team-selection-flow-review`·`solo-release-journey`에도 같은 호출을 넣었다. 실행 결과: AIWS 실측값은 완료 기록 참조. 실제 화면·타입 검사·lint: 미확인. 도우미를 거치지 않고 예전 기본 팀에 기대는 e2e가 더 있는지는 미확인이다.
+  - AIWS 테스트 1회차 실패 반영: 커스텀 팀 첫 화면에서 Draft Agent '안전안'이 비어 `rendered-html.test.mjs` SSR 테스트가 실패했다. `web/app/draft-agent.ts` `buildDraftAgentFrame`이 관찰 팀이 커스텀이면 안전안을 글로벌 레이더에서 고른다(프로팀 규칙 그대로). `custom-teams.test.mjs` 1개 추가(총 7개, 이전 세트 잠금·레이더 후보 없음 확인 포함). 다른 web 실패 여부는 출력이 잘려 미확인.
+  - 운영 세션 진단 반영: SSR 자료는 검토 대상 레이더가 2개뿐이라 커스텀 판 실험안이 비었다. `draft-agent.ts`가 커스텀 팀이 낀 판에서만 검토 기준 미달 레이더 항목을 예비 후보('표본 부족' 표시)로 붙인다(프로팀끼리 판 그대로). `custom-teams.test.mjs` "test run 2 …" 추가(총 8개). `npm --prefix web test`는 이 세션에 실행 도구가 없어 미실행. SSR 자료에 검토 기준 미달 항목이 있는지 미확인(검수는 `sample-report.ts`에 Zyra가 있다고 확인). 교차 검수 1회차: 예비 후보는 프로팀 기록이 있어도 항상 LOW·'표본 부족'(`draft-agent.ts:candidateOption`). 레이더 근거는 그 항목 자신의 것이고, 팀 근거는 따로 둔다. 혼합 판 테스트 추가(총 9개).
+  - AIWS 테스트 2회차 실패: 웹 단위 테스트 300초 제한 초과(받은 출력에 ✖ 없음, 원인 미확인). `custom-teams.test.mjs` 드래프트 반복문 3개를 공용 함수 `advance`(한 번 둘 때마다 진행 확인, 20턴 상한)로 바꿨다. 이제 선택이 거부되면 끝없이 도는 대신 실패한다. 제품 코드·시간 제한은 그대로. 같은 초과가 반복되면 시간 제한·묶음 나누기를 운영 세션이 정해야 한다(LM27 때와 같은 상황).
+  - 나중 결정 후보: 커스텀 팀 이름을 사용자가 바꿀 수 있게 할지(지금은 고정 '블루 팀'·'레드 팀').
+- 이전 작업: LM28 — 픽 즉시 AI 추천 라인 자동 배정(`docs/DEVELOPMENT_LOG.md` LM28 항목). 완료 표시는 AIWS가 한다.
   - `web/app/draft-position-board.ts`: 확정된 픽을 빈 라인에 모두 배정(최대 120가지 비교, 팀 기록 수 우선·리그 라인 기록 수는 동점일 때만). 새 인자 `roleEvidence`, 새 함수 `effectivePositions`. 직접 비운 픽은 다시 추천하지 않는다.
   - 화면: 포지션 카드 `라인 · AI 추천`(작은 표시)/`라인 · 배정`. 시뮬레이션 준비 패널은 화면 역할(직접+AI)을 받아 AI 역할에 표시하고, '제안 그대로 쓰기' 블록은 없앴다(`draft-lab.tsx`·`simulation-readiness-panel.tsx`·`.css` 2개).
   - 저장·공유·친구 방·결과 이미지·리캡은 직접 배정만 쓴다(그대로). 시뮬레이션 입력·시나리오 파일에는 AI 역할도 들어간다.

@@ -230,6 +230,21 @@ test("LM24: default build shows no schedule area and never requests the schedule
   assert.match(source, /scheduleEnabled=\{SCHEDULE_ENABLED\}/);
 });
 
+test("LM29: the draft setup opens with custom '블루 팀' vs '레드 팀', a one-line note and '프로팀 불러오기'", async () => {
+  for (const path of ["/", "/draft"]) {
+    const html = (await (await render(path)).text()).replaceAll("<!-- -->", "");
+    assert.match(html, /aria-label="BLUE TEAM: 블루 팀"/, `${path}: blue custom team`);
+    assert.match(html, /aria-label="RED TEAM: 레드 팀"/, `${path}: red custom team`);
+    assert.equal(html.match(/<p class="draft-custom-team-note" role="note">커스텀 팀은 선수 기록이 없어 분석이 챔피언 위주로 나옵니다\.<\/p>/g)?.length, 1, `${path}: one note line`);
+    assert.match(html, /<div class="draft-custom-teams" lang="ko">[\s\S]*?<button type="button"[^>]*>프로팀 불러오기<\/button>/, `${path}: load pro teams`);
+    assert.doesNotMatch(html, />커스텀 팀으로<\/button>/, `${path}: no way back needed while both are custom`);
+    // The chooser sheet lists pro teams only (custom teams are never a choice card).
+    const sheets = [...html.matchAll(/<div class="team-choice-grid">([\s\S]*?)<\/div>/g)].map((match) => match[1]);
+    assert.ok(sheets.length >= 2, `${path}: both chooser sheets rendered`);
+    for (const sheet of sheets) assert.doesNotMatch(sheet, /<strong>(블루|레드) 팀<\/strong>/, `${path}: custom team not listed`);
+  }
+});
+
 test("LM26: draft, analysis and creator pages render the same notice lines (Riot, fan content, data source)", async () => {
   const lines = [
     "챔피언 이름·이미지는 Riot Games Data Dragon을 통해 제공됩니다. Banpix isn&#x27;t endorsed by Riot Games"
