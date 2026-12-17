@@ -4,7 +4,7 @@
 import { championAssetId, championImageUrl } from "./champion-assets";
 import { roleLabel, type ChampionRoles } from "./champion-roles";
 import type { DraftSelection, DraftSide } from "./draft-agent";
-import { buildDraftPositionBoard } from "./draft-position-board";
+import { buildDraftPositionBoard, type RoleEvidence } from "./draft-position-board";
 import type { OpponentTeam } from "./radar-types";
 import { ROSTER_ROLES, type RosterRole } from "./roster-scenario";
 import "./draft-position-stack.css";
@@ -16,6 +16,8 @@ export type DraftPositionStackProps = {
   staged: DraftSelection | null;
   assignments: ChampionRoles;
   unassigned?: string[];
+  /** League-wide role evidence (LM28 AI recommendation tie-breaker). */
+  roleEvidence?: readonly RoleEvidence[];
   disabled: boolean;
   nameOf: (id: string) => string;
   onAssign: (championId: string, role: RosterRole | null) => void;
@@ -24,8 +26,8 @@ export type DraftPositionStackProps = {
   inspected: DraftSelection | null;
 };
 
-export function DraftPositionStack({ team, side, selections, staged, assignments, unassigned, disabled, nameOf, onAssign, onConfirm, onInspect, inspected }: DraftPositionStackProps) {
-  const board = buildDraftPositionBoard({ team, side, selections, assignments, unassigned });
+export function DraftPositionStack({ team, side, selections, staged, assignments, unassigned, roleEvidence, disabled, nameOf, onAssign, onConfirm, onInspect, inspected }: DraftPositionStackProps) {
+  const board = buildDraftPositionBoard({ team, side, selections, assignments, unassigned, roleEvidence });
   const sideLabel = side === "BLUE" ? "블루" : "레드";
   const ordinal = (selection: DraftSelection) => `${selection.side === "BLUE" ? "B" : "R"}${selection.slot}`;
   const preview = staged?.side === side && staged.kind === "PICK" ? staged : null;
@@ -38,7 +40,7 @@ export function DraftPositionStack({ team, side, selections, staged, assignments
       <img src={championImageUrl(id)} alt="" width={44} height={44} />
       <div className="draft-position-copy">
         <strong>{nameOf(id)}</strong>
-        <span>{role ? `${roleLabel[role]} · ${source === "ASSIGNED" ? "배정" : "관측 제안"}` : "미배정"}</span>
+        <span>{role ? <>{roleLabel[role]}{source === "ASSIGNED" ? " · 배정" : <> · <small className="draft-position-ai" data-ai-recommended="true">AI 추천</small></>}</> : "미배정"}</span>
         {observedRoles.length > 0 && <span>관측: {observedRoles.map((item) => roleLabel[item]).join(" · ")}</span>}
       </div>
       <div className="draft-position-controls">
@@ -52,7 +54,7 @@ export function DraftPositionStack({ team, side, selections, staged, assignments
   }
 
   return <div className="draft-pick-stack draft-position-board" aria-label={`${sideLabel} 포지션 배정`} lang="ko">
-    {board.positions.some((item) => item.selection) && <p className="draft-position-hint">포지션은 기록을 본 제안이에요. 필요하면 바꿔서 확정하세요. 이 기기·저장 파일에만 남고 공유 링크·친구 방에는 빠져요.</p>}
+    {board.positions.some((item) => item.selection) && <p className="draft-position-hint">'AI 추천'은 공개 기록으로 채운 라인이에요. 바꾸면 내 배정이 돼요. 이 기기·저장 파일에만 남고 공유 링크·친구 방에는 빠져요.</p>}
     {ROSTER_ROLES.map((role) => {
       const position = board.positions.find((item) => item.role === role);
       return position?.selection

@@ -47,7 +47,7 @@ import { BRAND_INTRO_SHORT_SHOWN_KO, BRAND_SLOGAN_EN, BRAND_SLOGAN_KO, BRAND_WOR
 import { draftCompletionStep, usageAnalytics } from "./usage-analytics";
 import { CloudSavePanel } from "./cloud-save-panel";
 import { RosterWorkshop, type RosterMeta, type RosterRestoreRequest } from "./roster-workshop";
-import { SimulationReadinessPanel, type PositionSuggestion } from "./simulation-readiness-panel";
+import { SimulationReadinessPanel } from "./simulation-readiness-panel";
 import { SimulationExamplePanel } from "./simulation-example-panel";
 import { SimulationToolNotice } from "./simulation-tool-notice";
 import { buildSimulationExample, exampleBlockReason } from "./simulation-example";
@@ -68,7 +68,7 @@ import { appendSoloAutoHistory, pruneSoloAutoHistory, soloHistoryContext, type S
 import { SoloDraftExplanationPanel, soloAutoContext, soloAutoRecordMatches, type SoloAutoRecord } from "./solo-draft-explanation";
 import { DraftPositionStack } from "./draft-position-stack";
 import { emptyChampionRoles, championKey, teamPicks, type ChampionRoles, type RoleAssignments } from "./champion-roles";
-import { buildDraftPositionBoard, reconcileChampionRoles, moveChampionRole } from "./draft-position-board";
+import { buildDraftPositionBoard, reconcileChampionRoles, moveChampionRole, effectivePositions, type RoleEvidence } from "./draft-position-board";
 import { normalizeDraftPositions, type DraftPositionRecord } from "./draft-position-session";
 import { DraftPracticeLibraryPanel } from "./draft-practice-library-panel";
 import { RosterObservationSummary, type ObservationExperimentLink } from "./roster-observation-panel";
@@ -212,10 +212,11 @@ function TeamDraftColumn({
   staged,
   nameOf,
   inspected,
-  onInspect, assignments, unassigned, positionDisabled, onAssign, onConfirm,
+  onInspect, assignments, unassigned, roleEvidence, positionDisabled, onAssign, onConfirm,
 }: {
   assignments: ChampionRoles;
   unassigned: string[];
+  roleEvidence: readonly RoleEvidence[];
   positionDisabled: boolean;
   onAssign: (id: string, role: RosterRole | null) => void;
   onConfirm: () => void;
@@ -246,7 +247,7 @@ function TeamDraftColumn({
         </div>;
       })}
     </div>
-    <DraftPositionStack team={team} side={side} selections={selections} staged={staged} assignments={assignments} unassigned={unassigned} disabled={positionDisabled} nameOf={nameOf} onAssign={onAssign} onConfirm={onConfirm} onInspect={onInspect} inspected={selections.find(item => inspected && sameSlot(item, inspected) && item.champion_id === inspected.champion_id) ?? null} />
+    <DraftPositionStack team={team} side={side} selections={selections} staged={staged} assignments={assignments} unassigned={unassigned} roleEvidence={roleEvidence} disabled={positionDisabled} nameOf={nameOf} onAssign={onAssign} onConfirm={onConfirm} onInspect={onInspect} inspected={selections.find(item => inspected && sameSlot(item, inspected) && item.champion_id === inspected.champion_id) ?? null} />
   </section>;
 }
 
@@ -360,23 +361,23 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
     if (!team || room.active || !sessionReady || importing || step !== "DRAFT") return;
     setPositionState(current => ({ context: positionContext, unassigned: { ...(current.context === positionContext ? current.unassigned : {}), [team.team_id]: [...(current.context === positionContext ? current.unassigned?.[team.team_id] ?? [] : []).filter(value => championKey(value) !== championKey(id)), ...(role === null ? [id] : [])] }, roles: { ...(current.context === positionContext ? current.roles : {}), [team.team_id]: moveChampionRole(current.context === positionContext ? current.roles[team.team_id] ?? emptyChampionRoles() : emptyChampionRoles(), id, role, teamPicks(selections, side)) } }));
   }
-  // Observation-based position suggestions the draft board shows but has not assigned yet (per team). The simulation
-  // input uses only assigned roles, so it offers to take these over with one explicit click.
-  const positionSuggestions: Record<string, PositionSuggestion[]> = {};
-  if (selections.length === 20) for (const [side, team] of [["BLUE", blueTeam], ["RED", redTeam]] as const) {
+  // LM28: league-wide role evidence (radar entries) breaks ties of the team's own records in the AI recommendation.
+  const roleEvidence = useMemo<RoleEvidence[]>(() => (Array.isArray(report.entries) ? report.entries : [])
+    .map(entry => ({ champion_id: entry?.champion_id, role: entry?.role, count: entry?.metrics?.current_pick_count })), [report]);
+  // LM28: the roles the draft board shows (explicit + AI recommendation) carry straight into the simulation input,
+  // so the readiness tab never asks again. Only explicit work is stored (`positionState`); recommendations are recomputed.
+  const effectiveRoles: RoleAssignments = {};
+  const aiRecommendedRoles: Record<string, RosterRole[]> = {};
+  for (const [side, team] of [["BLUE", blueTeam], ["RED", redTeam]] as const) {
     if (!team) continue;
-    const board = buildDraftPositionBoard({ team, side, selections, assignments: positionRoles[team.team_id], unassigned: positionUnassigned[team.team_id] });
-    positionSuggestions[team.team_id] = board.positions.flatMap(position => position.source === "SUGGESTED" && position.champion_id ? [{ role: position.role, championId: position.champion_id }] : []);
-  }
-  function applySuggestedPositions(teamId: string) {
-    const side = teamId === blueTeam?.team_id ? "BLUE" : teamId === redTeam?.team_id ? "RED" : null;
-    if (!side) return;
-    for (const { role, championId } of positionSuggestions[teamId] ?? []) assignPosition(side, championId, role);
+    const effective = effectivePositions(buildDraftPositionBoard({ team, side, selections, assignments: positionRoles[team.team_id], unassigned: positionUnassigned[team.team_id], roleEvidence }));
+    effectiveRoles[team.team_id] = effective.roles;
+    aiRecommendedRoles[team.team_id] = effective.recommended;
   }
   function confirmPositions(side: DraftSide) {
     const team = side === "BLUE" ? blueTeam : redTeam;
     if (!team || room.active || !sessionReady || importing || step !== "DRAFT") return;
-    const board = buildDraftPositionBoard({ team, side, selections, assignments: positionRoles[team.team_id], unassigned: positionUnassigned[team.team_id] });
+    const board = buildDraftPositionBoard({ team, side, selections, assignments: positionRoles[team.team_id], unassigned: positionUnassigned[team.team_id], roleEvidence });
     if (!board.canConfirm) return;
     const roles = emptyChampionRoles();
     for (const position of board.positions) roles[position.role] = position.champion_id;
@@ -1161,7 +1162,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
 
     {/* No lang on the stage/picker containers: their children set lang per control. */}
     <section className="draft-stage" aria-label={t("draft.stageLabel")} inert={!boardActive}>
-      <TeamDraftColumn unassigned={blueTeam ? positionUnassigned[blueTeam.team_id] ?? [] : []} assignments={blueTeam ? positionRoles[blueTeam.team_id] : emptyChampionRoles()} positionDisabled={!canSelect || room.active} onAssign={(id, role) => assignPosition("BLUE", id, role)} onConfirm={() => confirmPositions("BLUE")} side="BLUE" team={blueTeam} selections={selections} staged={staged} active={turn?.side === "BLUE"} nameOf={nameOf} inspected={inspectedSelection} onInspect={inspectSlot} />
+      <TeamDraftColumn roleEvidence={roleEvidence} unassigned={blueTeam ? positionUnassigned[blueTeam.team_id] ?? [] : []} assignments={blueTeam ? positionRoles[blueTeam.team_id] : emptyChampionRoles()} positionDisabled={!canSelect || room.active} onAssign={(id, role) => assignPosition("BLUE", id, role)} onConfirm={() => confirmPositions("BLUE")} side="BLUE" team={blueTeam} selections={selections} staged={staged} active={turn?.side === "BLUE"} nameOf={nameOf} inspected={inspectedSelection} onInspect={inspectSlot} />
       <section className="draft-control-room" ref={controlRoom}>
         {activePickChange && <div className="draft-pick-change" role="status" lang="ko">
           <p>{changedTo && selections.length === STANDARD_DRAFT_SEQUENCE.length
@@ -1203,7 +1204,7 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
         <div className="draft-actions" lang={lang.ui}><button type="button" onClick={undo} disabled={room.active || (soloEnabled ? !selections.some(s => s.side === manualSide) : !selections.length)} lang={soloEnabled ? "ko" : undefined}>{soloEnabled ? "내 마지막 선택 되돌리기" : t("draft.undo")}</button><button type="button" onClick={() => setPendingReset("GAME")} disabled={room.active || !hasCurrentWork}>{t("draft.resetGame")}</button></div>
         <ol className="draft-sequence-mini" aria-label={t("draft.sequenceLabel")} lang={lang.ui}>{draftSequence(firstPickSide).map((item, index) => <li className={index < selections.length ? "done" : index === selections.length ? "current" : ""} key={index}><span>{index + 1}</span><b>{item.side === "BLUE" ? "B" : "R"}{item.kind === "BAN" ? "B" : "P"}{item.slot}</b></li>)}</ol>
       </section>
-      <TeamDraftColumn unassigned={redTeam ? positionUnassigned[redTeam.team_id] ?? [] : []} assignments={redTeam ? positionRoles[redTeam.team_id] : emptyChampionRoles()} positionDisabled={!canSelect || room.active} onAssign={(id, role) => assignPosition("RED", id, role)} onConfirm={() => confirmPositions("RED")} side="RED" team={redTeam} selections={selections} staged={staged} active={turn?.side === "RED"} nameOf={nameOf} inspected={inspectedSelection} onInspect={inspectSlot} />
+      <TeamDraftColumn roleEvidence={roleEvidence} unassigned={redTeam ? positionUnassigned[redTeam.team_id] ?? [] : []} assignments={redTeam ? positionRoles[redTeam.team_id] : emptyChampionRoles()} positionDisabled={!canSelect || room.active} onAssign={(id, role) => assignPosition("RED", id, role)} onConfirm={() => confirmPositions("RED")} side="RED" team={redTeam} selections={selections} staged={staged} active={turn?.side === "RED"} nameOf={nameOf} inspected={inspectedSelection} onInspect={inspectSlot} />
     </section>
     {selections.length === 20 && <DraftResultPanel onChangePick={room.active ? undefined : changePick} changeableSides={soloEnabled ? [manualSide] : ["BLUE", "RED"]} shareUrl={room.active ? undefined : () => { try { return createDraftShareUrl(window.location.href, shareSession); } catch { return null; } }} report={report} blueTeam={blueTeam} redTeam={redTeam} selections={selections} previousPicks={previousPicks} firstPickSide={firstPickSide} nameOf={nameOf} autoReveal={soloEnabled && studioTab === "DRAFT" && step === "DRAFT" && !room.active} disabled={!canSelect || room.active} onReplay={() => setPendingReset("GAME")} onNext={nextGame} positionRecord={positionRecord} onOpenSimulation={room.active ? undefined : openSimulationReadiness} />}
     {activePickChange?.origin && selections.length === STANDARD_DRAFT_SEQUENCE.length && <PickChangeComparisonPanel origin={activePickChange.origin}
@@ -1307,10 +1308,10 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
         current rosters; no outcome is computed. */}
     <SimulationToolNotice fixtureOnly={report.fixture_only === true} />
     <SimulationExamplePanel report={report} blueTeam={blueTeam} redTeam={redTeam} firstPickSide={firstPickSide} roster={liveRoster} hasHistoricalPlayers={historicalPlayers} nameOf={nameOf} blockReason={exampleGuard} onApply={applySimulationExample} />
-    <SimulationReadinessPanel key={`sim-${comparisonEpoch}`} report={report} blueTeam={blueTeam} redTeam={redTeam} selections={selections} games={games} firstPickSide={firstPickSide} roster={liveRoster} nameOf={nameOf} publicationRoot={productRootHref(currentSpace)} defaultOpen disabled={!canSelect || room.active} roleAssignments={positionRoles} positionSuggestions={positionSuggestions} onUsePositionSuggestions={applySuggestedPositions} onRoleAssign={(teamId, role, id) => {
+    <SimulationReadinessPanel key={`sim-${comparisonEpoch}`} report={report} blueTeam={blueTeam} redTeam={redTeam} selections={selections} games={games} firstPickSide={firstPickSide} roster={liveRoster} nameOf={nameOf} publicationRoot={productRootHref(currentSpace)} defaultOpen disabled={!canSelect || room.active} roleAssignments={effectiveRoles} aiRecommendedRoles={aiRecommendedRoles} onRoleAssign={(teamId, role, id) => {
       const side = teamId === blueTeamId ? "BLUE" : "RED";
       if (id) assignPosition(side, id, role);
-      else { const current = positionRoles[teamId]?.[role]; if (current) assignPosition(side, current, null); }
+      else { const current = effectiveRoles[teamId]?.[role]; if (current) assignPosition(side, current, null); }
     }} onReadyInputChange={setReadyInput} hasHistoricalPlayers={historicalPlayers}
       mixed={mixedReadiness}
       onOpenRoster={() => showStudioTab("ROSTER", () => {

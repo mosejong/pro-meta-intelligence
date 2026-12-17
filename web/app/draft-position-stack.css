@@ -102,3 +102,5 @@ main.draft-lab.draft-studio .draft-position-board > article.staged,
 .draft-pick-stack.draft-position-board > article.staged { border: 1px dashed #dfb981; background: var(--studio-raised, #202226); }
 main.draft-lab.draft-studio .draft-position-board article.draft-position-empty > div,
 .draft-pick-stack.draft-position-board article.draft-position-empty > div { grid-column: 2 / -1; }
+/* LM28: small marker on lines filled by the AI recommendation (removed once the user changes the line). */
+.draft-position-board .draft-position-ai { display: inline-block; padding: 0 4px; border: 1px solid #7fb3d5; border-radius: 3px; color: #9fcbe8; font-size: 10px; line-height: 1.4; white-space: nowrap; }

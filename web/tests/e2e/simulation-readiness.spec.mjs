@@ -85,15 +85,17 @@ test("20 turns → explicit roles → fix → export → read-only replay → ro
   await showPanel(page, "SIMULATION");
   await openDetails(panel(page));
   const body = panel(page);
-  await expect(body.getByRole("note")).toContainText("역할은 사용자 배정");
+  await expect(body.getByRole("note")).toContainText("역할은 밴픽 화면 포지션과 같습니다");
   // Current copy (the annual role evidence now lives in a separate player-evidence section).
   await expect(body.getByRole("note")).toContainText("별도 선수 근거에서 올해의 역할별 사용 기록을 확인할 수 있습니다");
   await expect(body.getByRole("note")).toContainText("챔피언 효과와 상성·룬·아이템·실제 승률은 아직 계산하지 않습니다");
 
-  // Nothing is pre-filled from pick order.
-  for (const side of ["blue", "red"]) for (const role of ROLES) await expect(roleSlot(page, side, role)).toHaveValue("");
+  // LM28: the draft board's AI-recommended lines carry over, so every role is already filled and marked.
+  for (const side of ["blue", "red"]) for (const role of ROLES) {
+    await expect(roleSlot(page, side, role)).not.toHaveValue("");
+    await expect(body.locator(`.simulation-readiness-team.${side} li[data-role="${role}"]`)).toHaveAttribute("data-ai-recommended", "true");
+  }
   const fix = body.getByRole("button", { name: "준비된 입력 고정", exact: true });
-  await expect(fix).toBeDisabled();
   // Explicit assignment in reverse pick order on blue; occupied roles swap consistently with the board.
   for (const side of ["blue", "red"]) for (const [i, role] of ROLES.entries()) {
     await roleSlot(page, side, role).selectOption({ index: side === "blue" ? 5 - i : i + 1 });

@@ -1,7 +1,14 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-17 · 브랜치 `dev/launch`
-- 방금 한 작업: LM27 — 밴·픽된 챔피언 회색 LOCK 표시를 기본으로(`docs/DEVELOPMENT_LOG.md` LM27 항목). 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-18 · 브랜치 `dev/launch`
+- 방금 한 작업: LM28 — 픽 즉시 AI 추천 라인 자동 배정(`docs/DEVELOPMENT_LOG.md` LM28 항목). 완료 표시는 AIWS가 한다.
+  - `web/app/draft-position-board.ts`: 확정된 픽을 빈 라인에 모두 배정(최대 120가지 비교, 팀 기록 수 우선·리그 라인 기록 수는 동점일 때만). 새 인자 `roleEvidence`, 새 함수 `effectivePositions`. 직접 비운 픽은 다시 추천하지 않는다.
+  - 화면: 포지션 카드 `라인 · AI 추천`(작은 표시)/`라인 · 배정`. 시뮬레이션 준비 패널은 화면 역할(직접+AI)을 받아 AI 역할에 표시하고, '제안 그대로 쓰기' 블록은 없앴다(`draft-lab.tsx`·`simulation-readiness-panel.tsx`·`.css` 2개).
+  - 저장·공유·친구 방·결과 이미지·리캡은 직접 배정만 쓴다(그대로). 시뮬레이션 입력·시나리오 파일에는 AI 역할도 들어간다.
+  - 테스트: `draft-position-board.test.mjs`(새 7·수정 2), `simulation-scenario.test.mjs`(새 하위 1), 새 e2e `ai-position-autofill.spec.mjs`, 기존 e2e 5개 수정. 실행 결과: AIWS 실측값은 완료 기록 참조. 실제 화면·타입 검사·lint: 미확인.
+  - 교차 검수 1회차 반영: 큰 수 기대값 오류를 고쳤다(동점·상한 테스트로 분리). 배열이 아닌 팀 기록 묶음은 빈 것으로 처리한다. 새 테스트 수를 정정했다(처음 기록 6개는 실제 5개, 이번에 2개 추가).
+  - 나중 결정 후보: 결과 이미지·리캡에도 AI 추천 라인을 보일지(지금은 '미배정').
+- 이전 작업: LM27 — 밴·픽된 챔피언 회색 LOCK 표시를 기본으로(`docs/DEVELOPMENT_LOG.md` LM27 항목). 완료 표시는 AIWS가 한다.
   - `web/app/draft-lab.tsx` `availableOnly` 기본값 `false`. 잠긴 챔피언은 제자리에서 비활성·흑백·'LOCK'(기존 렌더링·CSS 그대로). 체크하면 숨김. 체크 상태는 저장하지 않는다.
   - 테스트: 새 e2e `web/tests/e2e/champion-lock-in-place.spec.mjs`(1개), `rendered-html.test.mjs` 기본 꺼짐 단언, `worlds-final-response.spec.mjs` 숨김 확인 전 체크 켜기. 실행 결과: AIWS 실측값은 완료 기록 참조. 실제 화면: 미확인.
   - 자동 수정 요청 1회차: 웹 단위 테스트 전체가 시간 제한 300초에 걸려 강제 종료됐다. 출력 앞부분에 단언 실패가 있었는지와 지연 원인은 미확인이다. 기본값 변경과 추가한 서버 렌더링 단언도 이 실행에 들어간다. 다만 시간 초과와의 인과관계는 확인하지 못했다. 코드와 시간 제한은 그대로 두고 기록만 고쳤다(시간 초과를 해결한 변경은 없음). AIWS 재실행으로 재현되는지 확인한다(`docs/DEVELOPMENT_LOG.md` LM27 항목, 교차 검수 2회차 정정 포함).

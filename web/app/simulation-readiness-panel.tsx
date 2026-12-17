@@ -25,15 +25,11 @@ import type { RosterObservationContext } from "./roster-observation-context";
 import type { SeasonCardCatalog, TeamSeasonSlots } from "./season-player-cards";
 import "./simulation-readiness-panel.css";
 
-/** A role the draft position board suggests from observed records but that is not assigned yet. */
-export type PositionSuggestion = { role: RosterRole; championId: string };
-
 type SimulationReadinessPanelProps = {
+  /** Roles the draft board shows per team (explicit + LM28 AI recommendation). */
   roleAssignments?: Record<string, ChampionRoles>;
-  /** Per team: the draft board's unassigned observation suggestions (shown, applied only by an explicit click). */
-  positionSuggestions?: Record<string, PositionSuggestion[]>;
-  /** Assigns exactly those suggestions for the team (the same as choosing them on the draft board). */
-  onUsePositionSuggestions?: (teamId: string) => void;
+  /** Per team: roles in `roleAssignments` that are AI recommendations (marked; the mark goes once the user changes it). */
+  aiRecommendedRoles?: Record<string, readonly RosterRole[]>;
   onRoleAssign?: (teamId: string, role: RosterRole, championId: string) => void;
   report: RadarReport;
   blueTeam: OpponentTeam | null;
@@ -107,7 +103,7 @@ function FixedInputView({ snapshot, nameOf }: { snapshot: SimulationInputSnapsho
  * the fixed input lives in memory only. Replaying a file is display-only: it never changes the
  * draft, rosters, the A/B baseline or device storage. No outcome or winner is computed here.
  */
-export function SimulationReadinessPanel({ report, blueTeam, redTeam, selections, games, firstPickSide, roster, nameOf, publicationRoot = "./", disabled = false, defaultOpen = false, onReadyInputChange, roleAssignments, onRoleAssign, positionSuggestions, onUsePositionSuggestions, hasHistoricalPlayers = false, onOpenRoster, mixed }: SimulationReadinessPanelProps) {
+export function SimulationReadinessPanel({ report, blueTeam, redTeam, selections, games, firstPickSide, roster, nameOf, publicationRoot = "./", disabled = false, defaultOpen = false, onReadyInputChange, roleAssignments, onRoleAssign, aiRecommendedRoles, hasHistoricalPlayers = false, onOpenRoster, mixed }: SimulationReadinessPanelProps) {
   const [roleDraft, setRoleDraft] = useState<RoleDraft>({});
   const [open, setOpen] = useState(defaultOpen);
   const [fixed, setFixed] = useState<SimulationInputSnapshot | null>(null);
@@ -265,7 +261,7 @@ export function SimulationReadinessPanel({ report, blueTeam, redTeam, selections
   return <details className="simulation-readiness" lang="ko" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary>시뮬레이션 입력 준비 <small>{summaryState}</small></summary>
     <div className="simulation-readiness-body">
-      <p className="simulation-readiness-note" role="note">역할은 사용자 배정입니다. 입력 표에는 현재 관측 선수를 표시하고, 별도 선수 근거에서 올해의 역할별 사용 기록을 확인할 수 있습니다. 학습된 선수·과거 시즌 선수·챔피언 효과와 상성·룬·아이템·실제 승률은 아직 계산하지 않습니다.</p>
+      <p className="simulation-readiness-note" role="note">역할은 밴픽 화면 포지션과 같습니다('AI 추천'은 공개 기록으로 미리 채운 역할이고, 바꾸면 내 배정이 됩니다). 입력 표에는 현재 관측 선수를 표시하고, 별도 선수 근거에서 올해의 역할별 사용 기록을 확인할 수 있습니다. 학습된 선수·과거 시즌 선수·챔피언 효과와 상성·룬·아이템·실제 승률은 아직 계산하지 않습니다.</p>
       {!complete && <p className="simulation-readiness-pending" role="status">밴픽 20개를 완료하면 각 팀 픽 5개를 역할에 배정할 수 있습니다. 현재 {selections.length}/20개입니다.</p>}
       {complete && blueTeam && redTeam && <div className="simulation-readiness-teams">{SIDES.map((side) => {
         const team = side === "BLUE" ? blueTeam : redTeam;
@@ -273,19 +269,11 @@ export function SimulationReadinessPanel({ report, blueTeam, redTeam, selections
         const roles = rolesOf(team.team_id);
         return <fieldset key={side} className={`simulation-readiness-team ${side.toLowerCase()}`} disabled={disabled}>
           <legend>{sideLabel(side)} {team.team_name} · 이번 세트 픽 5개</legend>
-          {(() => {
-            const suggested = positionSuggestions?.[team.team_id] ?? [];
-            if (!suggested.length || !onUsePositionSuggestions) return null;
-            return <div className="simulation-readiness-suggestion">
-              <p>밴픽 화면 포지션 제안: {suggested.map(({ role, championId }) => `${roleLabels[role]} ${nameOf(championId)}`).join(" · ")}</p>
-              <button type="button" onClick={() => onUsePositionSuggestions(team.team_id)}>제안 {suggested.length}개 그대로 쓰기</button>
-              <small>공개 기록에서 한 역할로만 관측된 픽을 그 역할에 둔 제안입니다. 실력·효과 판단이 아니며 아래에서 바꿀 수 있어요.</small>
-            </div>;
-          })()}
           <ol>{ROSTER_ROLES.map((role) => {
             const value = roles[role] && picks.some((id) => championKey(id) === championKey(roles[role]!)) ? roles[role]! : "";
-            return <li key={role} data-role={role}>
-              <label><span>{roleLabels[role]}</span>
+            const ai = value !== "" && (aiRecommendedRoles?.[team.team_id] ?? []).includes(role);
+            return <li key={role} data-role={role} data-ai-recommended={ai ? "true" : undefined}>
+              <label><span>{roleLabels[role]}{ai && <small className="simulation-readiness-ai"> AI 추천</small>}</span>
                 <select value={value} onChange={(event) => assign(team.team_id, role, event.target.value)} aria-label={`${sideLabel(side)} ${team.team_name} ${roleLabels[role]} 챔피언`}>
                   <option value="">챔피언 선택</option>
                   {picks.map((id) => <option key={id} value={id}>{nameOf(id)}</option>)}

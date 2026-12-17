@@ -260,7 +260,7 @@ test("simulation input readiness: explicit roles, current rosters, detached snap
       assert.doesNotMatch(html, /<details[^>]* open/);
       assert.match(html, /시뮬레이션 입력 준비/);
       assert.match(html, /현재 4\/20개/);
-      assert.match(html, /역할은 사용자 배정/);
+      assert.match(html, /역할은 밴픽 화면 포지션과 같습니다/);
       assert.match(html, /입력 표에는 현재 관측 선수를 표시하고, 별도 선수 근거에서 올해의 역할별 사용 기록을 확인할 수 있습니다/);
       assert.match(html, /학습된 선수·과거 시즌 선수·챔피언 효과와 상성·룬·아이템·실제 승률은 아직 계산하지 않습니다/);
       const done = renderToStaticMarkup(createElement(SimulationReadinessPanel, { report, blueTeam: teamA, redTeam: teamB,
@@ -268,6 +268,25 @@ test("simulation input readiness: explicit roles, current rosters, detached snap
       assert.equal((done.match(/<select/g) ?? []).length, 10);
       assert.match(done, /챔피언을 배정하세요/, "no role is pre-filled from pick order");
       assert.doesNotMatch(done, /승리|승자|winner/i);
+      assert.doesNotMatch(done, /AI 추천<\/small>/);
+    });
+
+    await t.test("LM28 panel: roles carried over from the draft board are selected and AI ones are marked", () => {
+      const selections = draft();
+      const roleAssignments = rolesFor(selections);
+      const html = renderToStaticMarkup(createElement(SimulationReadinessPanel, { report, blueTeam: teamA, redTeam: teamB,
+        selections, games: [], firstPickSide: "BLUE", roster: fullRoster(), nameOf: (id) => id, defaultOpen: true,
+        roleAssignments, aiRecommendedRoles: { [teamA.team_id]: ["TOP", "MID"], [teamB.team_id]: ROLES }, onRoleAssign() {} }));
+      assert.equal((html.match(/data-ai-recommended="true"/g) ?? []).length, 7);
+      assert.equal((html.match(/ AI 추천<\/small>/g) ?? []).length, 7);
+      assert.equal((html.match(/<option[^>]* selected=""/g) ?? []).length, 10);
+      assert.doesNotMatch(html, /챔피언을 배정하세요/);
+      // A mark is never shown on an empty line even if listed.
+      const blank = structuredClone(roleAssignments); blank[teamA.team_id].TOP = null;
+      const partial = renderToStaticMarkup(createElement(SimulationReadinessPanel, { report, blueTeam: teamA, redTeam: teamB,
+        selections, games: [], firstPickSide: "BLUE", roster: fullRoster(), nameOf: (id) => id, defaultOpen: true,
+        roleAssignments: blank, aiRecommendedRoles: { [teamA.team_id]: ["TOP", "MID"] }, onRoleAssign() {} }));
+      assert.equal((partial.match(/data-ai-recommended="true"/g) ?? []).length, 1);
     });
   } finally {
     await vite.close();

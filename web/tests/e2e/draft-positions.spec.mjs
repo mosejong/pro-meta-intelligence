@@ -114,9 +114,16 @@ test("manual position changes and swaps preserve actual turns and share roles wi
     expect(original[side].map(({ turn }) => turn)).toEqual(pickTurns[side]);
     expect(original[side].map(({ label }) => label)).toEqual(roles.map((_, i) => `${side === "blue" ? "B" : "R"}${i + 1}`));
   }
-  // Observed suggestions are display-only until explicitly assigned or confirmed.
+  // LM28: every line is filled by the AI recommendation (marked) and the same roles carry into readiness.
+  for (const side of ["blue", "red"]) {
+    await expect(board(page, side).locator(".draft-position-ai")).toHaveCount(5);
+    await expect(board(page, side).locator(".draft-position-unassigned, .draft-position-empty")).toHaveCount(0);
+  }
+  const shown = {};
+  for (const side of ["blue", "red"]) shown[side] = await board(page, side).locator(":scope > article[data-champion-id] select").evaluateAll(list =>
+    Object.fromEntries(list.map(s => [s.value, s.closest("article").dataset.championId])));
   await showPanel(page, "SIMULATION");
-  for (const side of ["blue", "red"]) for (const role of roles) await expect(readinessRole(page, side, role)).toHaveValue("");
+  for (const side of ["blue", "red"]) for (const role of roles) await expect(readinessRole(page, side, role)).toHaveValue(shown[side][role]);
   await showPanel(page, "DRAFT");
   const assigned = {};
   for (const side of ["blue", "red"]) {
@@ -170,8 +177,14 @@ test("undo and reset clear explicit assignments rather than retaining stale role
   await expect(card(page, "red", ids.red[4])).toHaveCount(0);
   await expect(page.locator(".draft-position-copy").filter({ hasText: / · 배정/ })).toHaveCount(0);
   await advance(page, 20);
+  // The undone explicit role is gone; only AI recommendations (marked) remain, and readiness gets them as-is.
+  await expect(page.locator(".draft-position-copy").filter({ hasText: / · 배정/ })).toHaveCount(0);
+  await expect(page.locator(".draft-position-ai")).toHaveCount(10);
   await showPanel(page, "SIMULATION");
-  for (const side of ["blue", "red"]) for (const role of roles) await expect(readinessRole(page, side, role)).toHaveValue("");
+  for (const side of ["blue", "red"]) for (const role of roles) {
+    await expect(readinessRole(page, side, role)).not.toHaveValue("");
+    await expect(page.locator(`.simulation-readiness-team.${side} li[data-role="${role}"]`)).toHaveAttribute("data-ai-recommended", "true");
+  }
   await showPanel(page, "DRAFT");
   await card(page, "blue", ids.blue[0]).locator("select").selectOption("MID");
   await page.getByRole("button", { name: "현재 세트 초기화", exact: true }).click();

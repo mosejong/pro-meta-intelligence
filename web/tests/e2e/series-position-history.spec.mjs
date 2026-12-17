@@ -18,19 +18,18 @@ async function finishSet(page) {
     await expect(progress(page)).toHaveAttribute("value", String(i + 1));
   }
 }
-/** Blue: all five picks explicitly to TOP..SUPPORT in board order; red: only its first pick to TOP (partial). */
+/**
+ * LM28: every line starts as an AI recommendation (not recorded). Blue: all five confirmed as explicit roles;
+ * red: only one explicit role (its first pick moved to JUNGLE), the other four stay AI recommendations (partial).
+ */
 async function assignRoles(page) {
-  const blueSelects = board(page, "블루").locator("select");
-  const count = await blueSelects.count();
-  for (let i = 0; i < 5; i += 1) {
-    // Always the first still-unassigned blue pick, to the next role (the board re-renders after each choice).
-    const unassigned = board(page, "블루").locator('section[aria-label="블루 미배정 PICK"] select');
-    const target = (await unassigned.count()) ? unassigned.first() : blueSelects.nth(Math.min(i, count - 1));
-    await target.selectOption(ROLES[i]);
-  }
-  const redUnassigned = board(page, "레드").locator('section[aria-label="레드 미배정 PICK"] select');
-  if (await redUnassigned.count()) await redUnassigned.first().selectOption("TOP");
-  else await board(page, "레드").locator("select").first().selectOption("TOP");
+  await board(page, "블루").getByRole("button", { name: "블루 포지션 확정", exact: true }).click();
+  await expect(board(page, "블루").locator(".draft-position-ai")).toHaveCount(0);
+  const redFirst = board(page, "레드").locator("article[data-champion-id]").first();
+  const id = await redFirst.getAttribute("data-champion-id");
+  await redFirst.locator("select").selectOption("JUNGLE");
+  await expect(board(page, "레드").locator(`article[data-champion-id="${id}"] .draft-position-copy`)).toContainText("정글 · 배정");
+  await expect(board(page, "레드").locator(".draft-position-ai")).toHaveCount(4);
 }
 async function openRecap(page) {
   if ((await recap(page).getAttribute("open")) === null) await recap(page).locator(":scope > summary").click();
@@ -84,8 +83,9 @@ test("finished game roles are kept read-only per set, survive reload, come back 
   const back = await board(page, "블루").locator("select").evaluateAll(list => list.map(s => s.value).filter(Boolean).sort());
   expect(back).toEqual([...ROLES].sort());
   // Complete red as well, then finish the game again.
-  const redSelects = board(page, "레드").locator('section[aria-label="레드 미배정 PICK"] select');
-  for (const role of ["JUNGLE", "MID", "BOTTOM", "SUPPORT"]) await redSelects.first().selectOption(role);
+  // The four AI-recommended red lines come back as recommendations (never recorded); confirming records them.
+  await expect(board(page, "레드").locator(".draft-position-ai")).toHaveCount(4);
+  await board(page, "레드").getByRole("button", { name: "레드 포지션 확정", exact: true }).click();
   await page.getByRole("button", { name: "피어리스 다음 세트", exact: true }).click();
   await openRecap(page);
   await expect(setOne(page).locator(".draft-series-recap-roles")).toHaveAttribute("data-roles", "complete");

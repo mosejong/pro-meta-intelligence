@@ -35,12 +35,11 @@ async function complete(page, offset = 0) {
   }
   throw new Error("Draft did not complete within bounded interactions");
 }
+/** LM28: all five lines are already AI-recommended; confirming turns them into explicit (recorded) roles. */
 async function assignBlue(page) {
-  for (let i = 0; i < 5; i += 1) {
-    const unassigned = board(page, "블루").locator('section[aria-label="블루 미배정 PICK"] select');
-    if (!(await unassigned.count())) break;
-    await unassigned.first().selectOption(ROLES[i]);
-  }
+  await expect(board(page, "블루").locator(".draft-position-ai")).toHaveCount(ROLES.length);
+  await board(page, "블루").getByRole("button", { name: "블루 포지션 확정", exact: true }).click();
+  await expect(board(page, "블루").locator(".draft-position-ai")).toHaveCount(0);
 }
 async function soloStart(page) {
   await page.goto(root);

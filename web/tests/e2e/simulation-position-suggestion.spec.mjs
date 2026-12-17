@@ -3,9 +3,9 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { enterDraftWorkspace } from "./studio-panels.mjs";
 
-// P3 entry gap: the draft board shows observation-based position suggestions, but the simulation input only used
-// assigned roles, so "가정 시뮬레이션 준비" opened an empty role table. The readiness panel now offers those suggestions
-// per team and applies them only on an explicit click (the same as choosing them on the draft board).
+// P3 entry gap, revised by LM28: the draft board fills every line with a marked AI recommendation as soon as a pick is
+// confirmed, and the simulation input uses the same roles, so "가정 시뮬레이션 준비" opens a ready role table without
+// asking again (the earlier one-click "제안 N개 그대로 쓰기" offer is gone).
 const root = "/pro-meta-intelligence/";
 const captures = new URL("../../../docs/captures/2026-11-29-position-suggestion/", import.meta.url);
 const ROLES = ["TOP", "JUNGLE", "MID", "BOTTOM", "SUPPORT"];
@@ -33,7 +33,7 @@ function singleRoleLineup(team, taken) {
   return lineup;
 }
 
-test("a finished draft's observed position suggestions can be taken into the simulation input with one click per team", async ({ page }, testInfo) => {
+test("a finished draft's AI-recommended positions are already the simulation input's ten roles", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   const report = JSON.parse(await readFile(new URL("../../public/feed/current.json", import.meta.url), "utf8"));
   await page.goto(root);
@@ -64,38 +64,31 @@ test("a finished draft's observed position suggestions can be taken into the sim
   const result = page.getByRole("region", { name: "이번 밴픽 리포트", exact: true });
   await expect(result).toBeVisible();
   await expect(result.locator("h4", { hasText: "양 팀 기록에 겹치는 픽" }).first()).toHaveText("양 팀 기록에 겹치는 픽");
-  // The board already suggests every position, but nothing is assigned yet.
-  await expect(page.getByLabel("블루 포지션 배정")).toContainText("관측 제안");
+  // LM28: the board fills every line with the AI recommendation at once (the planned single-role lineup).
+  for (const [side, key] of [["블루", "B"], ["레드", "R"]]) {
+    const positions = page.getByLabel(`${side} 포지션 배정`, { exact: true });
+    await expect(positions.locator(".draft-position-ai")).toHaveCount(5);
+    for (const role of ROLES) await expect(positions.locator(`article[data-champion-id="${lineups[key][role]}"] select`)).toHaveValue(role);
+  }
   await result.getByRole("button", { name: "가정 시뮬레이션 준비", exact: true }).click();
   const ready = page.locator("details.simulation-readiness");
-  await expect(ready.getByRole("status").filter({ hasText: "입력 준비 완료" })).toHaveCount(0);
-  for (const side of ["blue", "red"]) {
-    for (const role of ROLES) await expect(ready.locator(`.simulation-readiness-team.${side} li[data-role="${role}"] select`)).toHaveValue("");
+  // The same ten roles are already in the simulation input: nothing to pick again, no one-click offer any more.
+  for (const [side, key] of [["blue", "B"], ["red", "R"]]) for (const role of ROLES) {
+    await expect(ready.locator(`.simulation-readiness-team.${side} li[data-role="${role}"] select`)).toHaveValue(lineups[key][role]);
+    await expect(ready.locator(`.simulation-readiness-team.${side} li[data-role="${role}"]`)).toHaveAttribute("data-ai-recommended", "true");
   }
-  const suggestion = ready.locator(".simulation-readiness-suggestion");
-  await expect(suggestion).toHaveCount(2);
-  await expect(suggestion.first()).toContainText("실력·효과 판단이 아니며");
-  await suggestion.first().scrollIntoViewIfNeeded();
-  await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-1-offered.png`, captures)) });
-  // Blue only: red stays as it was until its own button is clicked.
-  await ready.locator(".simulation-readiness-team.blue").getByRole("button", { name: "제안 5개 그대로 쓰기", exact: true }).click();
-  for (const role of ROLES) {
-    await expect(ready.locator(`.simulation-readiness-team.blue li[data-role="${role}"] select`)).not.toHaveValue("");
-    await expect(ready.locator(`.simulation-readiness-team.red li[data-role="${role}"] select`)).toHaveValue("");
-  }
-  await expect(ready.locator(".simulation-readiness-team.blue .simulation-readiness-suggestion")).toHaveCount(0);
-  await ready.locator(".simulation-readiness-team.red").getByRole("button", { name: "제안 5개 그대로 쓰기", exact: true }).click();
+  await expect(ready.getByRole("button", { name: /그대로 쓰기/ })).toHaveCount(0);
   await expect(ready.getByRole("status").filter({ hasText: "입력 준비 완료" })).toBeVisible();
-  await expect(ready.locator(".simulation-readiness-suggestion")).toHaveCount(0);
-  // The applied roles are ordinary assignments: the draft board now shows them as assigned, and they stay editable.
+  await ready.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-1-offered.png`, captures)) });
+  // A user change is an ordinary assignment: the moved lines lose the AI mark, the swap follows the existing role move.
   const top = ready.locator(`.simulation-readiness-team.red li[data-role="TOP"] select`);
   const jungle = ready.locator(`.simulation-readiness-team.red li[data-role="JUNGLE"] select`);
   const [topValue, jungleValue] = [await top.inputValue(), await jungle.inputValue()];
   await top.selectOption(jungleValue);
   await expect(top).toHaveValue(jungleValue);
-  await expect(jungle).toHaveValue(topValue); // the existing role move swaps the two picks
-  await top.selectOption(topValue);
-  await expect(jungle).toHaveValue(jungleValue);
+  await expect(jungle).toHaveValue(topValue);
+  await expect(ready.locator(`.simulation-readiness-team.red li[data-role="TOP"]`)).not.toHaveAttribute("data-ai-recommended", "true");
   await expect(ready.getByRole("status").filter({ hasText: "입력 준비 완료" })).toBeVisible();
   await ready.scrollIntoViewIfNeeded();
   await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-2-applied.png`, captures)) });

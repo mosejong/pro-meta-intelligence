@@ -6,6 +6,8 @@ import { pairKey, ROSTER_ROLES, type RosterRole } from "./roster-scenario";
  * Explicit, user-assigned champion roles of one completed set (shared by the simulation input gate
  * and the A/B comparison). Roles are never inferred from pick order, champion names, the other
  * team's picks, bans or earlier games: every role needs exactly one of that team's own five picks.
+ * (LM28: the draft board may pre-fill roles with a marked 'AI 추천' from public role records —
+ * `draft-position-board.ts` — and pass them in; this module only validates what it is given.)
  * Kept in its own module so the comparison and the scenario file can both validate roles without
  * importing each other.
  */

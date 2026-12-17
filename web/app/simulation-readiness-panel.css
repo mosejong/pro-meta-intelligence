@@ -44,7 +44,5 @@ main.draft-lab.draft-studio .simulation-evidence-counts { display: flex; flex-wr
   main.draft-lab.draft-studio .simulation-evidence-teams { grid-template-columns: minmax(0, 1fr); }
 }
 
-main.draft-lab.draft-studio .simulation-readiness-suggestion { display: grid; gap: 6px; margin: 0 0 10px; }
-main.draft-lab.draft-studio .simulation-readiness-suggestion p { margin: 0; color: var(--studio-text); }
-main.draft-lab.draft-studio .simulation-readiness-suggestion button { justify-self: start; min-height: 44px; padding: 6px 12px; font-size: 12px; }
-main.draft-lab.draft-studio .simulation-readiness-suggestion small { color: var(--studio-muted); }
+/* LM28: the one-click suggestion block was replaced by roles carried over from the draft board; small AI marker. */
+.simulation-readiness .simulation-readiness-ai { margin-left: 4px; color: #9fcbe8; font-size: 10px; font-weight: 400; white-space: nowrap; }

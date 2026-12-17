@@ -8,6 +8,24 @@
 - 원인 조사(2026-12-17 23시경, 운영 세션, 대표 지시 "원인파악해봐"): 공개 폴더 목록을 1회 조회해 보니 manifest의 파일 ID 13개(2014~2026)가 모두 현재 목록과 일치한다(실제 확인) → 파일 이동·삭제는 원인이 아님. 남은 후보는 Drive 내려받기 단계의 ① 내려받기 횟수 제한 페이지 ② 큰 파일 바이러스 검사 확인 페이지(`confirm=t`만으로 부족하고 양식 값 요구) 중 하나이며 미확인(실패 응답 본문을 저장하지 않음). 다음 재시도(12-18, 같은 1회 요청)에서 HTML이면 제목·양식 항목 이름만 기록해 판정한다. 별건: 공개 사이트 자동 수집(hosted-oe-sync)이 12-05~12-07 예약 실행 연속 실패 후 실행 기록 없음(`COLLECTOR_JOB_FAILED`, 미조사).
 - ROADMAP: LM27 완료(1105168, 운영 세션 수동 커밋 — 체인 테스트 3~5회차 web 제한 초과, 직접 실행 860 pass·pytest 951 passed). LM36 다크모드 색 통일 추가, LM31에 자료 없는 연도 목록 제외 추가, LM10 의존에 LM36 추가.
 
+## 2026-12-18 · LM28 픽 즉시 AI 추천 라인 자동 배정
+
+- 배경: 2026-12-17 대표 승인("ㅇㅇ"). 픽 뒤 '미배정'·'픽 대기'가 오래 남고, 시뮬레이션 준비 탭에서 역할 10개를 다시 골라야 하던 문제.
+- 변경(`web/app/draft-position-board.ts`): `buildDraftPositionBoard`에 `roleEvidence`(리그 전체 챔피언·라인별 픽 수) 인자를 더했다. 확정된 픽 가운데 사용자가 직접 배정하지 않았고 직접 비우지도 않은 픽을, 비어 있는 라인에 모두 배정한다. 조합은 전부(최대 5!=120) 비교해 ① 팀 기록 수 합(우선 픽·선수 챔피언 기록) ② 리그 전체 라인 기록 수 합 순으로 가장 큰 것을 고르고, 같으면 먼저 찾은 것(픽 순서·라인 순서)을 쓴다. 기록 수는 유한한 양수만 쓰고 100만으로 자른다. 잘못된 행·값(null, NaN, 문자열 등)은 건너뛴다. 새 `effectivePositions(board)`는 화면에 보이는 역할(직접+AI)과 AI 추천 역할 목록을 돌려준다.
+- 화면(`draft-position-stack.tsx`·`.css`): AI 배정 카드는 `라인 · AI 추천`(작은 표시), 사용자가 바꾼 카드는 `라인 · 배정`. 사용자가 직접 비운 픽은 다시 추천하지 않고 기존 '미배정 PICK' 목록에 남는다. 아직 픽하지 않은 라인은 '픽 대기'로 남는다.
+- 연결(`draft-lab.tsx`): 리그 레이더 `report.entries`에서 라인 기록을 만들고, 팀별 화면 역할(`effectiveRoles`)과 AI 표시 목록을 시뮬레이션 준비 패널에 넘긴다. 패널(`simulation-readiness-panel.tsx`·`.css`)은 AI 역할에 'AI 추천' 표시를 붙이고, 이전의 '제안 N개 그대로 쓰기' 블록을 없앴다. 역할을 바꾸면 직접 배정이 된다.
+- 바꾸지 않음: 저장·공유 링크·친구 방·결과 이미지·리캡·픽 변경 비교는 직접 배정만 쓴다. `champion-roles.ts`는 주석만 고쳤다.
+- 참고: 시뮬레이션 준비 탭에서 만드는 입력(시나리오 파일 포함)에는 이제 AI 추천 역할도 들어간다(사용자가 바꾸지 않으면 그대로).
+- 테스트: `draft-position-board.test.mjs` — 기존 2개를 LM28 기대값으로 고침, 새 7개(픽 즉시 추천·리그 기록은 동점에서만·잘못된 값 무시·`effectivePositions`·카드 표시 렌더링, 검수 1회차에 더한 동점 순서·큰 수 상한). `simulation-scenario.test.mjs` — 안내 문구 단언 수정, 새 하위 테스트 1개(넘겨받은 역할 선택·AI 표시). 새 e2e `ai-position-autofill.spec.mjs`(1개). 기존 e2e 수정: `simulation-readiness`, `draft-positions`, `change-pick-compare`, `series-position-history`, `simulation-position-suggestion`('미배정 PICK'·빈 준비 탭·'그대로 쓰기' 버튼에 기대던 부분을 새 흐름으로 바꿈).
+- 테스트 결과: AIWS 실측값은 완료 기록 참조(이 세션에서는 실행하지 않음). 실제 화면·타입 검사·lint: 미확인. e2e의 같은 값 `selectOption`이 변경 이벤트를 내는지는 코드 판단이며 미확인.
+- 교차 검수 1회차 반영(Codex FAIL):
+  - 잘못된 기대값: '잘못된 값' 테스트 끝의 큰 수 단언은 MID를 Ahri로 기대했다. 상한 적용 뒤 두 점수가 같아지고, 탐색은 `Ahri TOP + Akali MID`를 먼저 찾아 동점이면 바꾸지 않는다. 그래서 코드상 MID는 Akali다. 이 단언을 지우고 두 테스트로 나눴다.
+    - 'LM28 ties keep the first assignment found in search order'는 동점일 때 앞 픽이 가장 앞의 빈 라인(TOP)을 가짐을 확인한다.
+    - 'LM28 huge counts are capped so per-role sums stay finite and comparable'은 합 상한이 없으면 결과가 바뀌는 입력으로 상한을 확인한다. 기대값은 TOP Akali, MID Ahri다.
+  - `bestAssignment` 주석은 '앞 픽이 자기 최선 라인을 가진다'가 아니라 깊이 우선 탐색 순서임을 적도록 고쳤다.
+  - 배열 검사: `priority_picks`·`player_profiles`·`champions`가 배열이 아니면(문자열·객체·유사 배열) 빈 것으로 본다(`buildDraftPositionBoard`의 `list`). 이 경우는 '잘못된 값' 테스트에 추가했다.
+  - 개수 정정: 처음 기록한 새 단위 테스트 6개는 실제로 5개였다. 이번에 2개를 더해 7개다.
+
 ## 2026-12-17 · LM27 밴·픽된 챔피언 회색 LOCK 표시를 기본으로
 
 - 배경: 2026-12-17 대표 PC 시험 의견(승인 "ㅇㅇ"). 밴·픽하면 그 챔피언이 목록에서 사라져 뒤 카드가 당겨지고, 같은 자리를 다시 눌러 엉뚱한 챔피언을 고르는 문제.
