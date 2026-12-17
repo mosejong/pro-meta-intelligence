@@ -8,6 +8,69 @@
 - 원인 조사(2026-12-17 23시경, 운영 세션, 대표 지시 "원인파악해봐"): 공개 폴더 목록을 1회 조회해 보니 manifest의 파일 ID 13개(2014~2026)가 모두 현재 목록과 일치한다(실제 확인) → 파일 이동·삭제는 원인이 아님. 남은 후보는 Drive 내려받기 단계의 ① 내려받기 횟수 제한 페이지 ② 큰 파일 바이러스 검사 확인 페이지(`confirm=t`만으로 부족하고 양식 값 요구) 중 하나이며 미확인(실패 응답 본문을 저장하지 않음). 다음 재시도(12-18, 같은 1회 요청)에서 HTML이면 제목·양식 항목 이름만 기록해 판정한다. 별건: 공개 사이트 자동 수집(hosted-oe-sync)이 12-05~12-07 예약 실행 연속 실패 후 실행 기록 없음(`COLLECTOR_JOB_FAILED`, 미조사).
 - ROADMAP: LM27 완료(1105168, 운영 세션 수동 커밋 — 체인 테스트 3~5회차 web 제한 초과, 직접 실행 860 pass·pytest 951 passed). LM36 다크모드 색 통일 추가, LM31에 자료 없는 연도 목록 제외 추가, LM10 의존에 LM36 추가.
 
+## 2026-12-18 · LM37 웹 묶음 300초 제한 초과 원인 조사 — 파일별 시간 진단 출력 추가
+
+- 배경: LM27·LM29가 AIWS 테스트에서만 `test_web_suite_passes`가 멈췄다(운영 세션 단독 실행은 175~196초). 300초는 `web/scripts/run-unit-tests.mjs`의 `DEFAULT_DEADLINE_MS`(`node --test` 전체 제한)이고, 900초는 `tests/test_web_suite.py`의 `WEB_TIMEOUT_SECONDS`다. 둘 다 그대로 두었다. `NODE_TEST_FLAGS`(동시 4개, 테스트당 120초)와 종료 코드(시간 초과 124)도 그대로다.
+- 원인 판정: **아직 미확인.** 이번 작업은 다음 AIWS 실행에서 원인을 가를 진단 출력만 넣었다. 판정은 그 실행 로그를 보고 한다.
+- 왜 두 가지 자료를 쓰나: node:test는 보고 순서를 지키려고 파일별 이벤트를 모아 두었다가 보낼 수 있다. 그래서 리포터가 이벤트를 받은 시각은 실제 시각이 아니다. 실제 시각은 각 테스트 파일 프로세스가 직접 남긴다.
+  - 새 `web/scripts/test-timing-probe.mjs`(`--import`로 각 파일 프로세스에 로드): 시작할 때 `start-<pid>.json`, 끝날 때 `exit-<pid>.json`을 실행마다 새로 만든 임시 폴더(`PMI_TEST_TIMING_DIR`)에 쓴다. 임시 파일에 쓴 뒤 이름을 바꾸므로 반쯤 쓴 파일을 읽지 않는다. 러너 부모 프로세스(`--test` 있음)에서는 아무것도 하지 않는다. 쓰기에 실패하면 stderr에 한 줄 남기고, 테스트 결과는 바꾸지 않는다.
+  - 새 `web/scripts/test-timing-reporter.mjs`: spec 리포터 옆에 붙는 사용자 리포터다(stderr). 이벤트로는 파일별 최상위 테스트 수·실패 수·테스트 본문 시간 합(`duration_ms`, 파일 프로세스 안에서 잰 값)을 모은다.
+  - 새 `web/scripts/test-timing.mjs`: 위 두 자료를 합치는 `FileTimingTracker`와 리포터 스트림·표지 쓰기·러너 보조 함수. import만 해서는 부작용이 없다.
+- 출력(모두 `[test-timing]`으로 시작, 한 항목 한 줄, 제어 문자는 공백으로 바꾸고 120자에서 자름):
+  - 30초마다 1줄: 경과 시간, 살아 있는 파일 프로세스 수와 각 나이, 끝난 수, 타이머 지연 최대값, 시스템 전체 CPU 사용률/코어 수.
+  - 270초(제한 30초 전)에 한 번, 실행 끝에 한 번: 보고서. 프로세스 시간이 가장 긴 10개 파일(프로세스 시간·본문 시간·차이·테스트 수·실패 수·종료 코드), 살아 있는 프로세스 목록(나이·보고된 테스트 수·마지막 이벤트), 원인 단서 한 줄.
+  - 러너가 제한 초과로 프로세스 트리를 끊으면 리포터도 같이 끝난다. 그래서 러너(`run-unit-tests.mjs` `main`)가 표지만으로 만든 보고서를 따로 출력한다. 이 보고서는 pytest가 보여 주는 출력 끝 80줄 안에 들어간다. 그 뒤 임시 폴더를 지운다(`pmi-test-timing-`로 시작하는 이 실행의 폴더만).
+  - 원인 단서(`hints`): `SLOW_FILE`(프로세스 30초 이상), `PROCESS_OVERHEAD`(프로세스 시간 − 본문 시간 10초 이상 = import 또는 테스트 뒤 열린 핸들), `STILL_ALIVE`(60초 넘게 살아 있음 = 멈춘 테스트 또는 종료되지 않는 프로세스, 보고된 테스트 수로 구분), `MACHINE_LOAD`(타이머 지연 2초 이상 또는 CPU 90% 이상 = 동시 부하), `PROBE_MISSING`(표지 없음, 본문 시간만 표시). 단서는 볼 곳을 가리킬 뿐이고 판정은 사람이 한다.
+- 끄기: `PMI_TEST_TIMING=0`이면 예전과 같은 명령(진단 인자 없음)으로 실행한다. 임시 폴더를 못 만들면 진단 없이 실행하고 이유를 한 줄 남긴다.
+- 출력 형식 변화: 리포터를 명시하면 기본값이 바뀌므로 `--test-reporter=spec`(stdout)를 명시했다. 진단은 stderr로 나간다(pytest에서는 합쳐짐).
+- 테스트: 새 `web/tests/test-timing.test.mjs`(15개, `package.json` test 목록 끝에 추가). 가짜 시계·가짜 표지로 단서 판정·경계값(NaN·음수·inf·bool·빈 파일 경로·깨진 JSON·pid 불일치·임시 파일·없는 폴더·Windows 대소문자)을 확인한다. 실제 `node --test` 1회로 표지 2개와 최종 보고서가 나오는지 확인한다. 실행 결과: AIWS 실측값은 완료 기록 참조.
+- 미확인: 실제 300초 초과 상황에서의 출력(재현 필요), node:test가 파일별 `test:summary`를 부모 리포터로 넘기는지(넘기지 않으면 `slow-file` 즉시 줄만 빠지고 보고서는 표지로 나옴), 타입 검사·lint.
+- 다음: 다음 AIWS 실행 로그의 `[test-timing]` 줄로 원인을 판정한다. 판정 전에는 시간 제한·테스트 기준을 바꾸지 않는다.
+- 교차 검수 1회차(Codex FAIL) 반영 — 위 설명 중 표지·단서·테스트 수는 아래가 맞다:
+  - 지적 F7/F15: 시작·종료 표지와 보고된 테스트 수만으로는 "테스트 본문이 멈춤"과 "테스트는 끝났는데 열린 핸들 때문에 프로세스가 안 끝남"을 가를 수 없었다. 부모가 이벤트를 모아 두므로 "보고된 테스트 수로 구분"이라는 처음 설명은 틀렸다.
+    - 수정: 프로브가 `node:test`의 root `beforeEach`/`afterEach` 훅을 등록한다. 파일 프로세스 안에서 시작·끝난 테스트 수, 지금 실행 중인 테스트 이름과 시작 시각, 마지막 테스트가 끝난 시각, 프로세스 CPU 시간을 `progress-<pid>.json`에 쓴다. 쓰기는 상태가 바뀐 뒤 최대 0.5초마다이고, 로드 때 잡아 둔 `setTimeout`을 써서 가짜 타이머 영향을 받지 않는다. 같은 내용은 `exit-<pid>.json`에도 들어간다.
+    - 리포터와 러너는 progress 표지를 exit 전까지 다시 읽는다. exit 뒤 늦게 온 progress는 무시한다.
+    - 끝난 프로세스는 `after-tests=`(마지막 테스트가 끝난 뒤 프로세스가 끝날 때까지)와 `cpu=`를 보인다.
+    - 끝나지 않은 프로세스는 `state=test-running`(실행 중인 테스트 이름과 경과 시간), `idle-after-tests`(마지막 테스트가 끝난 뒤 경과 시간), `no-test-started`, `unknown`(진행 자료 없음) 중 하나를 보인다.
+    - 훅 등록에 실패하면 `hooks=unavailable`과 stderr 한 줄을 남긴다.
+  - 지적 F8/F16: 제한 초과 때 리포터가 프로세스 트리와 함께 끝나면 타이머 지연·CPU 증거가 사라졌다.
+    - 수정: 러너 `main`이 자기 프로세스에서 부하 샘플러(`startRunnerSampler`, 기본 30초 간격, unref)를 돌린다. 마감 보고서에 `load maxDrift= cpuMax= cpuLast= cores= samples=` 줄과 `MACHINE_LOAD` 단서가 남는다. 이 줄은 리포터 보고서에도 들어간다.
+  - 지적 F9/F17: `alive`는 측정한 것보다 강한 말이었다. 측정한 것은 "종료 표지를 받지 못함"뿐이다.
+    - 수정: 표기를 `no-exit-marker`로 바꿨다. 생존 여부는 보고서를 만들 때 `process.kill(pid, 0)`로 따로 확인해 `live=yes/no/unknown`으로 붙인다. ESRCH는 no, EPERM은 yes, 그 밖은 unknown이다.
+    - `STILL_ALIVE` 단서는 `NO_EXIT_TEST_RUNNING`(60초 이상), `NO_EXIT_AFTER_TESTS`(10초 이상), `NO_EXIT_OTHER`(60초 이상)로 나눴다. 끝난 프로세스에는 `EXIT_DELAY_AFTER_TESTS`(after-tests 10초 이상)를 더했다.
+    - `PROCESS_OVERHEAD`는 진행 자료가 없을 때만 쓰는 대체 단서다. 마감 보고서는 표지가 있는 모든 미종료 프로세스를 보이도록 임계값 0을 쓴다.
+  - 지적 F13: CPU 사용률만으로는 외부 부하인지 이 실행의 부하인지 확정할 수 없다.
+    - 부분 반영: `MACHINE_LOAD`에 `test processes peak N/C cores ≈ up to X%`(동시에 떠 있던 파일 프로세스 최대 수 ÷ 코어 수)를 함께 적는다. 이 값은 이 실행이 차지할 수 있는 상한일 뿐이다. 외부 프로그램 부하를 확정하는 측정은 없다(미확인, 판정은 사람이 한다).
+  - 지적 F11/F12/F18: 두 지연 유형과 강제 종료 보고 경로를 실제로 확인하는 테스트가 없었다.
+    - 수정: 러너 `main`에 테스트 전용 옵션 `deadlineMs`·`loadSampleMs`를 더했다. CLI는 기본값(300초·30초)만 쓴다.
+    - fixture 테스트 ①: 테스트는 통과하고 타이머가 2.5초 동안 프로세스를 붙잡는 파일을 진단 인자와 함께 실제 `node --test`로 돌린다. `after-tests` 2초 이상이 측정되는지 확인한다.
+    - fixture 테스트 ②: 별도 node 프로세스에서 러너 `main`을 6초 제한으로 돌린다. 대상은 두 번째 테스트가 60초 동안 멈추는 파일과, 테스트는 통과했지만 `setInterval`이 남는 파일이다. 종료 코드 124, 마감 보고서의 `state=test-running … current="hangs here"`와 `state=idle-after-tests … finished=1`, `live=`, `load` 줄, 두 `NO_EXIT_*` 단서, 보고서가 시간 초과 메시지보다 앞에 나오는지를 확인한다.
+  - 테스트: `web/tests/test-timing.test.mjs`를 새 형식에 맞게 다시 썼다(총 22개). 새로 다루는 것은 진행 상태, 깨진 progress 표지, exit 뒤 늦은 progress, 경계값 10초, liveness, 러너 샘플러(stop 멱등), 러너 테스트 전용 옵션 검증(0·NaN·음수·소수·null → 종료 코드 2), fixture 2개다. 실행 결과: AIWS 실측값은 완료 기록 참조.
+  - 미확인: root 훅이 `--import` 프로브에서 모든 파일에 실제로 걸리는지(fixture ①·②가 확인), Windows에서 `taskkill /T` 뒤 `live=` 값, 실제 300초 상황의 출력.
+- 교차 검수 2회차(Codex FAIL) 반영. 위 1회차 설명 가운데 "0.5초마다 쓰기", `after-tests=`·`idle-after-tests`·`EXIT_DELAY_AFTER_TESTS`·`NO_EXIT_AFTER_TESTS`, "handles kept open", "≈ up to X%" 상한은 아래 내용으로 정정한다.
+  - 지적 F25(동기 블로킹): 0.5초 타이머로 쓰면, 이벤트 루프를 동기로 막는 테스트가 시작됐다는 기록이 남지 않았다. 그러면 이전 테스트가 끝난 뒤 대기하는 것처럼 보였다.
+    - 수정(`test-timing.mjs` `installProbe`): 타이머를 없앴다. 이제 매 `beforeEach`/`afterEach` 훅 안에서 progress 표지를 동기로 다시 쓴다(tmp → rename). 그래서 테스트 본문에 들어가기 전에 이름이 기록된다.
+    - 쓰기에 실패하면 첫 번째만 stderr에 남긴다. 실패 횟수는 `progressFailures`로 세고, 보고서의 미종료 줄에 `progress-write-fails=N`으로 붙인다.
+    - 비용은 테스트마다 작은 파일을 2번 쓰는 정도다. 실제 시간은 미측정이다.
+    - 확인 fixture는 ②의 `fixture-block`이다. 60초 busy loop에서 `state=test-running … current="blocks sync"`를 확인한다.
+  - 지적 F26: 프로세스 수 ÷ 코어 수로 낸 "상한"은 타당하지 않았다. 한 프로세스가 여러 스레드나 자식 프로세스를 쓸 수 있기 때문이다.
+    - 수정: 상한 문구를 지웠다. 이제 `MACHINE_LOAD(…, peak test processes N, cores C, source not attributed)`처럼 관측한 수만 적는다.
+  - 지적 F27: "handles kept open"은 단정이었다. 마지막 완료 훅 뒤에는 `after()` 정리(예: `vite.close()`)나 종료 작업도 들어간다. 또 종료할 때 아직 실행 중인 테스트가 있는지도 보지 않았다.
+    - 수정: 이름을 바꿨다. 끝난 프로세스는 `after-last-test=`와 `active-at-exit=`, 미종료 프로세스는 `state=after-last-test-hook`을 쓴다.
+    - 단서 이름도 바꿨다. `EXIT_DELAY_AFTER_LAST_TEST(cleanup, open handles or exit work: …)`와 `NO_EXIT_AFTER_LAST_TEST(cleanup, open handles or exit work: … waiting Xs finished=N)`다.
+    - 종료할 때 실행 중인 테스트가 0개가 아니면 `after-last-test`를 `n/a`로 두고 단서도 내지 않는다.
+    - 확인 fixture는 ①의 `fixture-cleanup`이다. 2.5초 걸리는 `after()` 정리에서 `after-last-test` 2초 이상, `active-at-exit=0`을 확인한다.
+  - 지적 F28: 실행 중 목록에서 `pop()`을 쓰면 "A 시작 → B 시작 → A 종료" 순서에서 B가 빠졌다.
+    - 수정(`createProgressState`, `test-timing-probe.mjs`): 훅의 test context 객체를 id로 써서 시작과 종료를 짝짓는다. 짝이 없으면 이름으로, 그것도 없으면 마지막 항목으로 맞춘다.
+    - beforeEach와 afterEach가 같은 context 객체를 받는지는 미확인이다. 그래서 이름 대체를 둔다.
+  - 지적 F30: 위 세 경우를 확인하는 테스트를 더했다.
+    - 단위 테스트 2개: 시작 순서대로 끝나는 동시 테스트, 종료할 때 활성 테스트가 있는 경우.
+    - installProbe 동기 쓰기 확인과 progress 쓰기 실패 확인.
+    - `progress-write-fails` 표시 확인.
+    - fixture 2개 추가(`fixture-cleanup`, `fixture-block`).
+  - 테스트: `web/tests/test-timing.test.mjs`는 총 24개다. 실행 결과는 AIWS 실측값으로, 완료 기록을 참조한다.
+  - 미확인: 실제 프로세스에서 두 훅이 같은 context를 받는지, 동기 쓰기 비용, Windows에서 동시 rename/읽기 경합 빈도(생기면 `scan-errors`·`progress-write-fails`로 셈), 실제 300초 상황의 출력.
+
 ## 2026-12-18 · LM29 첫 화면 팀 선택 기본값을 커스텀 팀으로
 
 - 배경: 2026-12-17 대표 승인("ㅇㅇ"). 친구끼리 쓸 때 프로팀이 먼저 잡혀 있어 불편하던 문제.
@@ -1459,3 +1522,5 @@ Codex관련41,동일Claude lint수정후영향12/타입/lint/빌드통과. PC/�
 - C roster 스펙(dev/launch): 2건 실패 — 캡처 경로가 `C:\C:\...`로 만들어지는 Windows 경로 결함(실제 결함).
 - D 같은 스펙(LMQ1 bc7dadc 적용본): 2/2 통과. LMQ1의 스펙 파일 변경만 dev/launch에 반영 후 재실행 2/2 통과(41.3초, 실측). 문서 충돌로 cherry-pick 대신 파일 단위 반영.
 - 테스트가 덮어쓴 `docs/captures` 이미지는 원래대로 되돌림.
+
+- 2026-12-18 운영 세션: LM37 수동 커밋. AIWS 테스트 3/3이 다시 웹 묶음 300초 초과로 실패(전체 343.6초), Codex 최종 판정 PASS. 운영 세션 실측(같은 작업 트리, Hub 작업 0): 웹 908개 중 907 통과·실패 0·202.8초(진단 출력: 가장 느린 파일 rendered-html.test.mjs 96.0초, 동시 실행 최대 4, CPU 61~72%), 전체 pytest 951 passed·10 skipped·226.69초. AIWS 실행 때 Hub 자원 기록은 CPU 57~65%·가용 메모리 5.9~6.3GiB로 운영 세션 측정과 큰 차이 없음 — 원인은 여전히 미확인. AIWS 실패 메모가 출력 끝부분만 보여 `[test-timing]` 보고서가 잘려 판정 자료가 남지 않았다.

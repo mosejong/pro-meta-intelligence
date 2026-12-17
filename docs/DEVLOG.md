@@ -2,6 +2,26 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-18 · LM37 웹 묶음 300초 제한 초과 원인 조사(진단 출력 추가)
+
+- 원인은 아직 미확인이다. 다음 AIWS 실행에서 원인을 가를 파일별 시간 진단을 러너에 넣었다. 시간 제한(300초·900초)·테스트 플래그·종료 코드·테스트 기준은 그대로다.
+- 새 `web/scripts/test-timing.mjs`·`test-timing-probe.mjs`·`test-timing-reporter.mjs`. `run-unit-tests.mjs`가 실행마다 임시 표지 폴더를 만들고, 프로브(`--import`)와 spec 옆 사용자 리포터(stderr)를 붙인다. 제한 초과 때는 표지만으로 만든 보고서를 마지막에 출력한다. 출력은 `[test-timing]`으로 시작한다. 30초마다 상태 1줄, 270초에 보고서, 실행 끝에 보고서를 낸다. 원인 단서는 `SLOW_FILE`·`PROCESS_OVERHEAD`·`STILL_ALIVE`·`MACHINE_LOAD`·`PROBE_MISSING`다. `PMI_TEST_TIMING=0`이면 끈다.
+- 테스트: 새 `web/tests/test-timing.test.mjs`(15개). 실행 결과: AIWS 실측값은 완료 기록 참조.
+- 교차 검수 1회차 반영(위 단서 이름·테스트 수는 정정됨):
+  - 프로브가 root `beforeEach`/`afterEach`로 진행 상태를 `progress-<pid>.json`에 쓴다. 그래서 멈춘 테스트(`state=test-running`, 테스트 이름 포함)와 테스트 뒤 종료 지연(`state=idle-after-tests`, 끝난 프로세스는 `after-tests=`)을 구분한다.
+  - 표기를 `no-exit-marker`로 바꾸고 생존 여부는 `live=yes/no/unknown`으로 따로 확인한다.
+  - 러너가 자기 부하 샘플러를 돌려 마감 보고서에도 `load` 줄이 남는다.
+  - 단서는 `SLOW_FILE`·`EXIT_DELAY_AFTER_TESTS`·`PROCESS_OVERHEAD`(진행 자료 없을 때만)·`NO_EXIT_TEST_RUNNING`·`NO_EXIT_AFTER_TESTS`·`NO_EXIT_OTHER`·`MACHINE_LOAD`(이 실행이 차지할 수 있는 상한 포함, 외부 부하 확정은 아님)·`PROBE_MISSING`이다.
+  - `main`에 테스트 전용 옵션 `deadlineMs`·`loadSampleMs`를 더했다.
+  - 테스트는 22개다. 테스트 뒤 종료 지연 fixture와 6초 제한 강제 종료 fixture를 포함한다.
+- 교차 검수 2회차 반영(위 1회차의 0.5초 쓰기, `idle-after-tests`·`after-tests=`·`*_AFTER_TESTS` 이름, 상한 문구는 정정됨):
+  - progress 표지를 매 훅에서 동기로 쓴다(타이머 없음). 그래서 이벤트 루프를 동기로 막는 테스트도 `state=test-running`과 이름으로 남는다. 비용은 미측정이다.
+  - 시작과 종료는 test context로 짝짓는다. 짝이 없으면 이름으로, 그다음 마지막 항목으로 맞춘다.
+  - 테스트 뒤 지연은 `after-last-test=`, `active-at-exit=`, `state=after-last-test-hook`으로 표시한다. 단서는 `EXIT_DELAY_AFTER_LAST_TEST`와 `NO_EXIT_AFTER_LAST_TEST`이며 "cleanup, open handles or exit work"로 적어 원인을 단정하지 않는다.
+  - `MACHINE_LOAD`는 관측한 수만 적는다(peak test processes, cores, source not attributed).
+  - 테스트는 24개다. 느린 `after()` 정리 fixture와 동기 블로킹 fixture를 더했다. 실행 결과는 AIWS 실측값으로, 완료 기록을 참조한다.
+- 본문: `DEVELOPMENT_LOG.md`의 'LM37' 항목.
+
 ## 2026-12-18 · LM29 첫 화면 팀 선택 기본값을 커스텀 팀으로
 
 - 내용: 처음 열면 '블루 팀' vs '레드 팀' 커스텀 팀으로 시작한다. 프로팀은 '프로팀 불러오기'(예전 기본 대진)나 팀 고르기 창으로 고르고, '커스텀 팀으로'로 되돌린다. 한쪽이라도 커스텀이면 '커스텀 팀은 선수 기록이 없어 분석이 챔피언 위주로 나옵니다.' 한 줄을 보인다.

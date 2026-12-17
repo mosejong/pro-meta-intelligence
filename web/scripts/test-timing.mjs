@@ -1,0 +1,815 @@
+// Per-file timing diagnostics for `scripts/run-unit-tests.mjs` (LM37).
+//
+// Goal: when the whole-process deadline (300s) is hit, the log must show which
+// of these happened: one slow file, a test that does not finish, a test
+// process that stays alive after its tests, or machine load. It only observes;
+// it never changes test results, flags, or deadlines.
+//
+// Sources (reporter event arrival times are not real time, because node:test
+// may buffer a file's events to keep report order, so real-time facts come
+// from the file processes themselves):
+// - probe (`test-timing-probe.mjs`, loaded with --import into each test file
+//   process) writes into PMI_TEST_TIMING_DIR:
+//   - `start-<pid>.json` on load,
+//   - `progress-<pid>.json`, rewritten synchronously in every root
+//     beforeEach/afterEach hook (so a test that blocks the event loop right
+//     after it starts is still recorded): tests started/finished, the test
+//     running now and since when, the time the last test-finish hook ran, and
+//     the process CPU time,
+//   - `exit-<pid>.json` on exit (same state plus exit code).
+// - reporter events: per-file top-level test count and summed durations.
+// - load: timer drift and system CPU share, sampled by the reporter and, so
+//   that the deadline report still has them, by the runner process too.
+//
+// Importing this module has no side effects.
+import { readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import process from "node:process";
+import { Transform } from "node:stream";
+
+export const TIMING_DIR_ENV = "PMI_TEST_TIMING_DIR";
+export const TIMING_SWITCH_ENV = "PMI_TEST_TIMING";
+export const LOG_PREFIX = "[test-timing]";
+export const DEFAULT_HEARTBEAT_MS = 30_000;
+export const SLOW_FILE_MS = 30_000;
+export const OVERHEAD_MS = 10_000;
+export const LONG_ALIVE_MS = 60_000;
+export const AFTER_LAST_TEST_MS = 10_000;
+export const LOAD_DRIFT_MS = 2_000;
+export const LOAD_CPU_PERCENT = 90;
+export const TOP_FILES = 10;
+
+const LABEL_LIMIT = 120;
+const NAME_LIMIT = 60;
+const IN_HEARTBEAT = 6;
+const MARKER_NAME = /^(start|progress|exit)-([1-9]\d{0,9})\.json$/;
+const KIND_ORDER = { start: 0, progress: 1, exit: 2 };
+
+/** Diagnostics are on unless PMI_TEST_TIMING is exactly "0". */
+export function timingEnabled(env = process.env) {
+  if (!env || typeof env !== "object") return true;
+  return env[TIMING_SWITCH_ENV] !== "0";
+}
+
+/** node flags that load the probe and add the timing reporter next to spec. */
+export function buildTimingArgs() {
+  const probeUrl = new URL("./test-timing-probe.mjs", import.meta.url).href;
+  const reporterUrl = new URL("./test-timing-reporter.mjs", import.meta.url).href;
+  return [
+    `--import=${probeUrl}`,
+    "--test-reporter=spec",
+    "--test-reporter-destination=stdout",
+    `--test-reporter=${reporterUrl}`,
+    "--test-reporter-destination=stderr",
+  ];
+}
+
+export function cleanText(value, limit = LABEL_LIMIT) {
+  const text = typeof value === "string" ? value : "?";
+  // Control characters (including CR/LF) would break the one-line-per-entry log.
+  // eslint-disable-next-line no-control-regex
+  const flat = text.replace(/[\u0000-\u001f\u007f]/g, " ");
+  return flat.length > limit ? `${flat.slice(0, limit - 1)}…` : flat;
+}
+
+function durationMs(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function epochMs(value) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function count(value) {
+  return Number.isInteger(value) && value >= 0 ? value : null;
+}
+
+export function seconds(ms) {
+  return typeof ms === "number" && Number.isFinite(ms) ? `${(ms / 1000).toFixed(1)}s` : "n/a";
+}
+
+/** "yes" / "no" / "unknown": whether a pid exists right now (signal 0 only checks). */
+export function processLiveness(pid, kill = process.kill) {
+  if (!Number.isInteger(pid) || pid <= 0) return "unknown";
+  try {
+    kill(pid, 0);
+    return "yes";
+  } catch (error) {
+    if (error?.code === "ESRCH") return "no";
+    if (error?.code === "EPERM") return "yes";
+    return "unknown";
+  }
+}
+
+/** Writes one marker atomically (temp file + rename) so readers never see a partial file. */
+export function writeMarker(dir, kind, payload, fsApi = { writeFileSync, renameSync }) {
+  if (!Object.hasOwn(KIND_ORDER, kind)) throw new TypeError("kind must be start, progress or exit");
+  if (!Number.isInteger(payload?.pid) || payload.pid <= 0) throw new TypeError("pid must be a positive integer");
+  const target = path.join(dir, `${kind}-${payload.pid}.json`);
+  const temp = `${target}.tmp`;
+  fsApi.writeFileSync(temp, JSON.stringify({ kind, ...payload }));
+  fsApi.renameSync(temp, target);
+  return target;
+}
+
+function cpuMsOf(cpuUsage) {
+  try {
+    const usage = cpuUsage();
+    const total = (usage?.user ?? NaN) + (usage?.system ?? NaN);
+    return Number.isFinite(total) && total >= 0 ? Math.round(total / 1000) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * In-process test state, fed by root beforeEach/afterEach hooks in the probe.
+ * Nested and concurrent tests also run these hooks. A finish is matched to its
+ * start by `id` (the test context), then by name, and only then falls back to
+ * the most recent start, so tests that finish in start order are tracked
+ * correctly. `current` is the most recently started test still running.
+ */
+export function createProgressState(now = Date.now) {
+  const running = [];
+  let started = 0;
+  let finished = 0;
+  let lastFinishedAt = null;
+  return {
+    testStarted(name, id = null) {
+      started += 1;
+      running.push({ id: id ?? null, name: cleanText(typeof name === "string" ? name : "?", NAME_LIMIT), since: now() });
+    },
+    testFinished(id = null, name = undefined) {
+      finished += 1;
+      let index = id === null || id === undefined ? -1 : running.findLastIndex((entry) => entry.id === id);
+      if (index < 0 && typeof name === "string") {
+        const clean = cleanText(name, NAME_LIMIT);
+        index = running.findLastIndex((entry) => entry.name === clean);
+      }
+      if (index < 0) index = running.length - 1;
+      if (index >= 0) running.splice(index, 1);
+      lastFinishedAt = now();
+    },
+    snapshot() {
+      const current = running.at(-1) ?? null;
+      return {
+        started,
+        finished,
+        active: running.length,
+        current: current?.name ?? null,
+        currentSince: current?.since ?? null,
+        lastFinishedAt,
+      };
+    },
+  };
+}
+
+function markerWriteError(kind, error) {
+  process.stderr.write(`${LOG_PREFIX} probe could not write ${kind} marker (${error?.code ?? "error"})\n`);
+}
+
+/**
+ * Called by the probe inside a test file process. Writes the start marker
+ * now, rewrites the progress marker synchronously in every hook (no timer: a
+ * test that blocks the event loop right after it starts must still leave its
+ * "running" state on disk), and writes the exit marker on process exit.
+ * Write failures are counted in the next marker and reported once on stderr;
+ * they never change the test result, and hooks never throw.
+ */
+export function installProbe({
+  dir,
+  file,
+  pid = process.pid,
+  now = Date.now,
+  startedAt,
+  cpuUsage = () => process.cpuUsage(),
+  onExit = (fn) => process.once("exit", fn),
+  registerHooks = null,
+}) {
+  const origin = epochMs(startedAt) ?? now();
+  const base = { pid, file, startedAt: Math.round(origin) };
+  const state = createProgressState(now);
+  let hooks = registerHooks ? "on" : "off";
+  let progressFailures = 0;
+
+  const payload = () => ({ ...base, at: now(), cpuMs: cpuMsOf(cpuUsage), hooks, progressFailures, progress: state.snapshot() });
+
+  const writeProgress = () => {
+    try {
+      writeMarker(dir, "progress", payload());
+    } catch (error) {
+      if (progressFailures === 0) markerWriteError("progress", error);
+      progressFailures += 1;
+    }
+  };
+
+  try {
+    writeMarker(dir, "start", { ...base, at: now() });
+  } catch (error) {
+    markerWriteError("start", error);
+  }
+  if (registerHooks) {
+    try {
+      registerHooks(
+        (name, id) => {
+          try {
+            state.testStarted(name, id);
+            writeProgress();
+          } catch {
+            // Diagnostics must never fail a test.
+          }
+        },
+        (id, name) => {
+          try {
+            state.testFinished(id, name);
+            writeProgress();
+          } catch {
+            // Diagnostics must never fail a test.
+          }
+        },
+      );
+    } catch (error) {
+      hooks = "unavailable";
+      process.stderr.write(`${LOG_PREFIX} probe could not register test hooks (${cleanText(String(error?.message ?? error))})\n`);
+    }
+  }
+  onExit((code) => {
+    try {
+      writeMarker(dir, "exit", { ...payload(), code: Number.isInteger(code) ? code : null });
+    } catch (error) {
+      markerWriteError("exit", error);
+    }
+  });
+  return state;
+}
+
+function sanitizeProgress(value) {
+  if (value === undefined) return { ok: true, progress: null };
+  if (!value || typeof value !== "object") return { ok: false, progress: null };
+  const started = count(value.started);
+  const finished = count(value.finished);
+  const active = count(value.active);
+  const current = value.current === null ? null : typeof value.current === "string" ? cleanText(value.current, NAME_LIMIT) : undefined;
+  const currentSince = value.currentSince === null ? null : epochMs(value.currentSince) ?? undefined;
+  const lastFinishedAt = value.lastFinishedAt === null ? null : epochMs(value.lastFinishedAt) ?? undefined;
+  if (started === null || finished === null || active === null || current === undefined || currentSince === undefined || lastFinishedAt === undefined) {
+    return { ok: false, progress: null };
+  }
+  return { ok: true, progress: { started, finished, active, current, currentSince, lastFinishedAt } };
+}
+
+function sumCpuTimes(list) {
+  if (!Array.isArray(list) || list.length === 0) return null;
+  let idle = 0;
+  let total = 0;
+  for (const cpu of list) {
+    const times = cpu?.times;
+    if (!times || typeof times !== "object" || typeof times.idle !== "number") return null;
+    for (const value of Object.values(times)) {
+      if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
+      total += value;
+    }
+    idle += times.idle;
+  }
+  return { idle, total, cores: list.length };
+}
+
+/** State of a process whose exit marker has not been received. */
+function noExitState(progress, at) {
+  if (!progress) return { state: "unknown", forMs: null };
+  if (progress.active > 0) return { state: "test-running", forMs: progress.currentSince === null ? null : Math.max(0, at - progress.currentSince) };
+  // Only "no test running since the last finish hook". That time may be
+  // after() cleanup, open handles or exit work; the probe cannot tell which.
+  if (progress.finished > 0) return { state: "after-last-test-hook", forMs: progress.lastFinishedAt === null ? null : Math.max(0, at - progress.lastFinishedAt) };
+  return { state: "no-test-started", forMs: null };
+}
+
+export class FileTimingTracker {
+  #files = new Map();
+  #keys = new Map();
+  #children = new Map();
+  #seenMarkers = new Set();
+  #cpuPrev = null;
+
+  constructor({
+    now = Date.now,
+    cwd = process.cwd(),
+    platform = process.platform,
+    cpus = os.cpus,
+    startedAt,
+    liveness = processLiveness,
+    longAliveMs = LONG_ALIVE_MS,
+    afterLastTestMs = AFTER_LAST_TEST_MS,
+  } = {}) {
+    if (typeof now !== "function") throw new TypeError("now must be a function");
+    for (const [label, value] of [["longAliveMs", longAliveMs], ["afterLastTestMs", afterLastTestMs]]) {
+      if (!Number.isInteger(value) || value < 0) throw new TypeError(`${label} must be a non-negative integer`);
+    }
+    this.now = now;
+    this.cwd = cwd;
+    this.platform = platform;
+    this.cpus = cpus;
+    this.liveness = liveness;
+    this.longAliveMs = longAliveMs;
+    this.afterLastTestMs = afterLastTestMs;
+    this.startedAt = epochMs(startedAt) ?? now();
+    this.unattributedEvents = 0;
+    this.unreadableMarkers = 0;
+    this.scanErrors = 0;
+    this.maxDriftMs = 0;
+    this.lastCpuPercent = null;
+    this.maxCpuPercent = null;
+    this.cores = null;
+    this.loadSamples = 0;
+  }
+
+  #key(file) {
+    const cached = this.#keys.get(file);
+    if (cached !== undefined) return cached;
+    let absolute = path.resolve(this.cwd, file);
+    try {
+      // Events and markers may spell the same file differently (short names,
+      // links); the real path makes them match.
+      absolute = realpathSync.native(absolute);
+    } catch {
+      // Not on disk (e.g. already removed): keep the resolved path.
+    }
+    const key = this.platform === "win32" ? absolute.toLowerCase() : absolute;
+    this.#keys.set(file, key);
+    return key;
+  }
+
+  #display(file) {
+    const absolute = path.resolve(this.cwd, file);
+    let relative = path.relative(this.cwd, absolute);
+    if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) relative = absolute;
+    return cleanText(relative.split(path.sep).join("/"));
+  }
+
+  #file(file) {
+    const key = this.#key(file);
+    let record = this.#files.get(key);
+    if (!record) {
+      record = { key, display: this.#display(file), topTests: 0, bodyMs: 0, failed: 0, skipped: 0, summaryMs: null, lastEvent: null };
+      this.#files.set(key, record);
+    }
+    return record;
+  }
+
+  /** Records one reporter event. Returns log lines to print right away. */
+  record(event) {
+    if (!event || typeof event !== "object" || typeof event.type !== "string") return [];
+    const { type, data } = event;
+    const file = data && typeof data === "object" && typeof data.file === "string" && data.file.length > 0 ? data.file : null;
+    if (type === "test:summary") {
+      if (!file) return [];
+      const record = this.#file(file);
+      record.summaryMs = durationMs(data.duration_ms);
+      if (record.summaryMs !== null && record.summaryMs >= SLOW_FILE_MS) {
+        return [`${LOG_PREFIX} slow-file ${record.display} run=${seconds(record.summaryMs)} tests=${record.topTests}`];
+      }
+      return [];
+    }
+    if (!file) {
+      if (type.startsWith("test:") && type !== "test:watch:drained") this.unattributedEvents += 1;
+      return [];
+    }
+    const record = this.#file(file);
+    record.lastEvent = cleanText(`${type.slice(5)} ${typeof data.name === "string" ? data.name : ""}`.trim(), NAME_LIMIT);
+    if ((type === "test:pass" || type === "test:fail") && data.nesting === 0) {
+      record.topTests += 1;
+      const ms = durationMs(data.details?.duration_ms);
+      if (ms !== null) record.bodyMs += ms;
+      if (type === "test:fail") record.failed += 1;
+      if (data.skip !== undefined && data.skip !== false) record.skipped += 1;
+    }
+    return [];
+  }
+
+  /** Applies one marker file. Returns false (and counts it) when the marker is malformed. */
+  applyMarker(name, text) {
+    const match = MARKER_NAME.exec(name);
+    if (!match) return false;
+    let marker;
+    try {
+      marker = JSON.parse(text);
+    } catch {
+      this.unreadableMarkers += 1;
+      return false;
+    }
+    const [, kind, pidText] = match;
+    const pid = Number(pidText);
+    const valid =
+      marker &&
+      typeof marker === "object" &&
+      marker.kind === kind &&
+      marker.pid === pid &&
+      typeof marker.file === "string" &&
+      marker.file.length > 0 &&
+      epochMs(marker.at) !== null &&
+      epochMs(marker.startedAt) !== null;
+    const progress = valid ? sanitizeProgress(marker.progress) : { ok: false };
+    if (!valid || !progress.ok) {
+      this.unreadableMarkers += 1;
+      return false;
+    }
+    const child =
+      this.#children.get(pid) ??
+      {
+        pid,
+        key: this.#key(marker.file),
+        display: this.#display(marker.file),
+        startedAt: null,
+        exitAt: null,
+        code: null,
+        progress: null,
+        progressAt: null,
+        cpuMs: null,
+        hooks: null,
+        writeFails: null,
+      };
+    child.startedAt = marker.startedAt;
+    if (kind !== "start") {
+      // A late progress marker must not overwrite the final state from exit.
+      if (kind === "exit" || child.exitAt === null) {
+        child.progress = progress.progress;
+        child.progressAt = marker.at;
+        child.cpuMs = durationMs(marker.cpuMs);
+        child.hooks = typeof marker.hooks === "string" ? cleanText(marker.hooks, 20) : null;
+        child.writeFails = count(marker.progressFailures);
+      }
+    }
+    if (kind === "exit") {
+      child.exitAt = marker.at;
+      child.code = Number.isInteger(marker.code) ? marker.code : null;
+    }
+    this.#children.set(pid, child);
+    return true;
+  }
+
+  /**
+   * Reads marker files from `dir`. Start and exit markers are read once;
+   * progress markers are re-read until their process has an exit marker.
+   * Directory and read errors are counted, not thrown.
+   */
+  scanDir(dir, fsApi = { readdirSync, readFileSync }) {
+    if (typeof dir !== "string" || dir.length === 0) return;
+    let names;
+    try {
+      names = fsApi.readdirSync(dir);
+    } catch {
+      this.scanErrors += 1;
+      return;
+    }
+    const ordered = names
+      .map((name) => [name, MARKER_NAME.exec(name)])
+      .filter(([, match]) => match)
+      .sort((a, b) => KIND_ORDER[a[1][1]] - KIND_ORDER[b[1][1]]);
+    for (const [name, match] of ordered) {
+      const kind = match[1];
+      if (kind === "progress") {
+        const exitAt = this.#children.get(Number(match[2]))?.exitAt;
+        if (exitAt !== undefined && exitAt !== null) continue;
+      } else if (this.#seenMarkers.has(name)) {
+        continue;
+      }
+      let text;
+      try {
+        text = fsApi.readFileSync(path.join(dir, name), "utf8");
+      } catch {
+        // A progress marker can be mid-replace on Windows; the next scan retries.
+        this.scanErrors += 1;
+        continue;
+      }
+      if (kind !== "progress") this.#seenMarkers.add(name);
+      this.applyMarker(name, text);
+    }
+  }
+
+  /** Records timer drift and system-wide CPU busy share since the last sample. */
+  sampleLoad(expectedMs, actualMs) {
+    this.loadSamples += 1;
+    const drift = typeof expectedMs === "number" && typeof actualMs === "number" ? actualMs - expectedMs : NaN;
+    if (Number.isFinite(drift) && drift > this.maxDriftMs) this.maxDriftMs = drift;
+    let current = null;
+    try {
+      current = sumCpuTimes(this.cpus());
+    } catch {
+      current = null;
+    }
+    if (current) {
+      this.cores = current.cores;
+      const prev = this.#cpuPrev;
+      if (prev && prev.cores === current.cores) {
+        const total = current.total - prev.total;
+        const idle = current.idle - prev.idle;
+        if (total > 0 && idle >= 0) {
+          const busy = Math.min(100, Math.max(0, 100 * (1 - idle / total)));
+          this.lastCpuPercent = busy;
+          this.maxCpuPercent = this.maxCpuPercent === null ? busy : Math.max(this.maxCpuPercent, busy);
+        }
+      }
+      this.#cpuPrev = current;
+    }
+    return Number.isFinite(drift) ? drift : null;
+  }
+
+  snapshot(at = this.now()) {
+    const files = [...this.#files.values()];
+    const children = [...this.#children.values()].filter((child) => child.startedAt !== null);
+    const byKey = new Map(files.map((file) => [file.key, file]));
+    const exited = [];
+    const noExit = [];
+    for (const child of children) {
+      const file = byKey.get(child.key);
+      const entry = {
+        display: child.display,
+        pid: child.pid,
+        code: child.code,
+        cpuMs: child.cpuMs,
+        hooks: child.hooks,
+        writeFails: child.writeFails,
+        progress: child.progress,
+        topTests: file?.topTests ?? 0,
+        bodyMs: file?.bodyMs ?? 0,
+        failed: file?.failed ?? 0,
+        lastEvent: file?.lastEvent ?? null,
+      };
+      if (child.exitAt !== null) {
+        entry.processMs = Math.max(0, child.exitAt - child.startedAt);
+        entry.overheadMs = Math.max(0, entry.processMs - entry.bodyMs);
+        const last = child.progress?.lastFinishedAt ?? null;
+        entry.activeAtExit = child.progress?.active ?? null;
+        // Time since the last finish hook, only when no test was still running
+        // at exit (otherwise it is not "after the tests").
+        entry.afterLastTestMs = last === null || entry.activeAtExit !== 0 ? null : Math.max(0, child.exitAt - last);
+        exited.push(entry);
+      } else {
+        entry.ageMs = Math.max(0, at - child.startedAt);
+        Object.assign(entry, noExitState(child.progress, at));
+        entry.markerAgeMs = child.progressAt === null ? null : Math.max(0, at - child.progressAt);
+        noExit.push(entry);
+      }
+    }
+    exited.sort((a, b) => b.processMs - a.processMs);
+    noExit.sort((a, b) => b.ageMs - a.ageMs);
+    // Peak number of file processes at once (from start/exit times).
+    const points = [];
+    for (const child of children) {
+      points.push([child.startedAt, 1]);
+      points.push([child.exitAt ?? at, -1]);
+    }
+    points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    let running = 0;
+    let peak = 0;
+    for (const [, delta] of points) {
+      running += delta;
+      if (running > peak) peak = running;
+    }
+    const markedKeys = new Set(children.map((child) => child.key));
+    return {
+      elapsedMs: Math.max(0, at - this.startedAt),
+      filesWithEvents: files.length,
+      exited,
+      noExit,
+      peakConcurrency: peak,
+      unmarkedFiles: files.filter((file) => !markedKeys.has(file.key)).length,
+      markerCount: children.length,
+      unreadableMarkers: this.unreadableMarkers,
+      scanErrors: this.scanErrors,
+      unattributedEvents: this.unattributedEvents,
+      maxDriftMs: this.maxDriftMs,
+      lastCpuPercent: this.lastCpuPercent,
+      maxCpuPercent: this.maxCpuPercent,
+      cores: this.cores,
+      loadSamples: this.loadSamples,
+    };
+  }
+
+  /** Cause hints. They point at what to look at; a person makes the call. */
+  hints(snap = this.snapshot()) {
+    const hints = [];
+    const list = (entries, format) => entries.slice(0, 3).map(format).join(", ");
+    if (snap.markerCount === 0) {
+      hints.push("PROBE_MISSING(no start markers: process times unavailable, only test durations below)");
+    }
+    const slow = snap.exited.filter((entry) => entry.processMs >= SLOW_FILE_MS);
+    if (slow.length > 0) hints.push(`SLOW_FILE(${list(slow, (entry) => `${entry.display} ${seconds(entry.processMs)}`)})`);
+    // After the last finish hook: after() cleanup, open handles or exit work.
+    // The probe cannot tell these apart, so the hint does not pick one.
+    const lateExit = snap.exited.filter((entry) => entry.afterLastTestMs !== null && entry.afterLastTestMs >= OVERHEAD_MS);
+    if (lateExit.length > 0) {
+      hints.push(
+        `EXIT_DELAY_AFTER_LAST_TEST(cleanup, open handles or exit work: ${list(lateExit, (entry) => `${entry.display} +${seconds(entry.afterLastTestMs)}`)})`,
+      );
+    }
+    // Fallback when the in-process progress is missing: process time minus
+    // reported test time (import time or open handles, not separable).
+    const overhead = snap.exited.filter((entry) => entry.progress === null && entry.topTests > 0 && entry.overheadMs >= OVERHEAD_MS);
+    if (overhead.length > 0) {
+      hints.push(`PROCESS_OVERHEAD(import or handles, no progress data: ${list(overhead, (entry) => `${entry.display} +${seconds(entry.overheadMs)}`)})`);
+    }
+    const running = snap.noExit.filter((entry) => entry.state === "test-running" && (entry.forMs ?? entry.ageMs) >= this.longAliveMs);
+    if (running.length > 0) {
+      hints.push(`NO_EXIT_TEST_RUNNING(${list(running, (entry) => `${entry.display} "${entry.progress.current}" ${seconds(entry.forMs)}`)})`);
+    }
+    const waiting = snap.noExit.filter((entry) => entry.state === "after-last-test-hook" && (entry.forMs ?? entry.ageMs) >= this.afterLastTestMs);
+    if (waiting.length > 0) {
+      hints.push(
+        `NO_EXIT_AFTER_LAST_TEST(cleanup, open handles or exit work: ${list(waiting, (entry) => `${entry.display} waiting ${seconds(entry.forMs)} finished=${entry.progress.finished}`)})`,
+      );
+    }
+    const other = snap.noExit.filter((entry) => (entry.state === "no-test-started" || entry.state === "unknown") && entry.ageMs >= this.longAliveMs);
+    if (other.length > 0) {
+      hints.push(`NO_EXIT_OTHER(import/setup or no progress data: ${list(other, (entry) => `${entry.display} ${entry.state} ${seconds(entry.ageMs)}`)})`);
+    }
+    const loadParts = [];
+    if (snap.maxDriftMs >= LOAD_DRIFT_MS) loadParts.push(`timer drift ${seconds(snap.maxDriftMs)}`);
+    if (snap.maxCpuPercent !== null && snap.maxCpuPercent >= LOAD_CPU_PERCENT) loadParts.push(`cpu ${Math.round(snap.maxCpuPercent)}%`);
+    if (loadParts.length > 0) {
+      // Observed counts only. System CPU share cannot tell this run's load
+      // from other programs (a process may use several threads or children),
+      // so no share is attributed to this run.
+      loadParts.push(`peak test processes ${snap.peakConcurrency}, cores ${snap.cores ?? "?"}, source not attributed`);
+      hints.push(`MACHINE_LOAD(${loadParts.join(", ")})`);
+    }
+    return hints.length > 0 ? hints : ["NONE"];
+  }
+
+  heartbeatLine(at = this.now()) {
+    const snap = this.snapshot(at);
+    const cpu = snap.lastCpuPercent === null ? "n/a" : `${Math.round(snap.lastCpuPercent)}%`;
+    const pending = snap.noExit
+      .slice(0, IN_HEARTBEAT)
+      .map((entry) => `${entry.display} ${seconds(entry.ageMs)} ${entry.state}`)
+      .join(", ");
+    return (
+      `${LOG_PREFIX} +${seconds(snap.elapsedMs)} no-exit-marker=${snap.noExit.length} exited=${snap.exited.length} ` +
+      `maxDrift=${seconds(snap.maxDriftMs)} cpu=${cpu}/${snap.cores ?? "?"}c` +
+      (pending ? ` | no-exit: ${pending}` : "")
+    );
+  }
+
+  reportLines(title, at = this.now()) {
+    const snap = this.snapshot(at);
+    const cpuMax = snap.maxCpuPercent === null ? "n/a" : `${Math.round(snap.maxCpuPercent)}%`;
+    const cpuLast = snap.lastCpuPercent === null ? "n/a" : `${Math.round(snap.lastCpuPercent)}%`;
+    const lines = [
+      `${LOG_PREFIX} report (${cleanText(title, 40)}) elapsed=${seconds(snap.elapsedMs)} files-with-events=${snap.filesWithEvents} ` +
+        `processes=${snap.markerCount} exited=${snap.exited.length} no-exit-marker=${snap.noExit.length} peak-concurrency=${snap.peakConcurrency} ` +
+        `unreadable-markers=${snap.unreadableMarkers} scan-errors=${snap.scanErrors} files-without-markers=${snap.unmarkedFiles}`,
+      `${LOG_PREFIX} load maxDrift=${seconds(snap.maxDriftMs)} cpuMax=${cpuMax} cpuLast=${cpuLast} cores=${snap.cores ?? "?"} samples=${snap.loadSamples}`,
+    ];
+    snap.exited.slice(0, TOP_FILES).forEach((entry, index) => {
+      lines.push(
+        `${LOG_PREFIX} slowest ${index + 1}) ${entry.display} process=${seconds(entry.processMs)} body=${seconds(entry.bodyMs)} ` +
+          `overhead=${seconds(entry.overheadMs)} after-last-test=${seconds(entry.afterLastTestMs)} active-at-exit=${entry.activeAtExit ?? "?"} ` +
+          `cpu=${seconds(entry.cpuMs)} ` +
+          `tests=${entry.topTests} fail=${entry.failed} exit=${entry.code ?? "?"}`,
+      );
+    });
+    if (snap.markerCount === 0) {
+      const byBody = [...this.#files.values()].sort((a, b) => b.bodyMs - a.bodyMs).slice(0, TOP_FILES);
+      byBody.forEach((file, index) => {
+        lines.push(`${LOG_PREFIX} slowest-body ${index + 1}) ${file.display} body=${seconds(file.bodyMs)} tests=${file.topTests} fail=${file.failed}`);
+      });
+    }
+    for (const entry of snap.noExit) {
+      const progress = entry.progress;
+      const detail = progress
+        ? `started=${progress.started} finished=${progress.finished}` + (entry.state === "test-running" ? ` current="${progress.current}"` : "")
+        : `hooks=${entry.hooks ?? "no progress marker"}`;
+      lines.push(
+        `${LOG_PREFIX} no-exit-marker ${entry.display} pid=${entry.pid} age=${seconds(entry.ageMs)} live=${this.liveness(entry.pid)} ` +
+          `state=${entry.state} for=${seconds(entry.forMs)} ${detail} progress-age=${seconds(entry.markerAgeMs)} cpu=${seconds(entry.cpuMs)} ` +
+          `tests-reported=${entry.topTests} last=${entry.lastEvent ?? "none"}` +
+          (entry.writeFails ? ` progress-write-fails=${entry.writeFails}` : ""),
+      );
+    }
+    lines.push(`${LOG_PREFIX} hints: ${this.hints(snap).join(" ")}`);
+    return lines;
+  }
+}
+
+/**
+ * Builds the custom node:test reporter stream. Prints a heartbeat every
+ * `heartbeatMs`, one report once `snapshotAtMs` has passed (so something is
+ * left in the log even if the run is killed at the deadline), and a final
+ * report when the run ends.
+ */
+export function createTimingReporter({
+  tracker = new FileTimingTracker(),
+  dir = process.env[TIMING_DIR_ENV],
+  heartbeatMs = DEFAULT_HEARTBEAT_MS,
+  snapshotAtMs = null,
+  setIntervalFn = setInterval,
+  clearIntervalFn = clearInterval,
+} = {}) {
+  if (!Number.isInteger(heartbeatMs) || heartbeatMs <= 0) throw new TypeError("heartbeatMs must be a positive integer");
+  if (snapshotAtMs !== null && (!Number.isInteger(snapshotAtMs) || snapshotAtMs <= 0)) {
+    throw new TypeError("snapshotAtMs must be a positive integer or null");
+  }
+  let timer = null;
+  let lastTick = null;
+  let snapped = false;
+  let stream = null;
+
+  const tick = () => {
+    const at = tracker.now();
+    tracker.scanDir(dir);
+    tracker.sampleLoad(heartbeatMs, lastTick === null ? heartbeatMs : at - lastTick);
+    lastTick = at;
+    const lines = [tracker.heartbeatLine(at)];
+    if (snapshotAtMs !== null && !snapped && at - tracker.startedAt >= snapshotAtMs) {
+      snapped = true;
+      lines.push(...tracker.reportLines("near-deadline", at));
+    }
+    stream.push(`${lines.join("\n")}\n`);
+  };
+
+  const safeTick = () => {
+    try {
+      tick();
+    } catch (error) {
+      stream.push(`${LOG_PREFIX} internal error in heartbeat: ${cleanText(String(error?.message ?? error))}\n`);
+    }
+  };
+
+  stream = new Transform({
+    writableObjectMode: true,
+    transform(event, _encoding, callback) {
+      if (timer === null) {
+        lastTick = tracker.now();
+        tracker.sampleLoad(heartbeatMs, heartbeatMs);
+        timer = setIntervalFn(safeTick, heartbeatMs);
+        timer?.unref?.();
+      }
+      let lines;
+      try {
+        lines = tracker.record(event);
+      } catch (error) {
+        lines = [`${LOG_PREFIX} internal error while recording an event: ${cleanText(String(error?.message ?? error))}`];
+      }
+      callback(null, lines.length > 0 ? `${lines.join("\n")}\n` : undefined);
+    },
+    flush(callback) {
+      if (timer !== null) clearIntervalFn(timer);
+      timer = null;
+      try {
+        tracker.scanDir(dir);
+        callback(null, `${tracker.reportLines("final").join("\n")}\n`);
+      } catch (error) {
+        callback(null, `${LOG_PREFIX} internal error in final report: ${cleanText(String(error?.message ?? error))}\n`);
+      }
+    },
+  });
+  return stream;
+}
+
+/**
+ * Load sampler kept in the runner process. The reporter dies with the killed
+ * process tree, so the runner keeps its own drift/CPU samples for the deadline
+ * report. Returns { tracker, stop() }; the timer is unref'd.
+ */
+export function startRunnerSampler({
+  startedAt = Date.now(),
+  sampleMs = DEFAULT_HEARTBEAT_MS,
+  now = Date.now,
+  setIntervalFn = setInterval,
+  clearIntervalFn = clearInterval,
+  trackerOptions = {},
+} = {}) {
+  if (!Number.isInteger(sampleMs) || sampleMs <= 0) throw new TypeError("sampleMs must be a positive integer");
+  // At the deadline every process without an exit marker matters, so the
+  // deadline report uses zero thresholds.
+  const tracker = new FileTimingTracker({ now, startedAt, longAliveMs: 0, afterLastTestMs: 0, ...trackerOptions });
+  let last = now();
+  tracker.sampleLoad(sampleMs, sampleMs);
+  const sample = () => {
+    const at = now();
+    tracker.sampleLoad(sampleMs, at - last);
+    last = at;
+  };
+  const timer = setIntervalFn(sample, sampleMs);
+  timer?.unref?.();
+  let stopped = false;
+  return {
+    tracker,
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      clearIntervalFn(timer);
+      // Final CPU share since the last sample. Drift is not recorded here:
+      // the interval since the last tick is shorter than sampleMs.
+      tracker.sampleLoad(null, null);
+    },
+  };
+}
+
+/** Report the runner prints after it ended the run at the deadline. */
+export function deadlineReportLines(dir, { tracker, startedAt, now = Date.now, fsApi } = {}) {
+  const used = tracker ?? new FileTimingTracker({ now, startedAt, cpus: () => null, longAliveMs: 0, afterLastTestMs: 0 });
+  used.scanDir(dir, fsApi);
+  return used.reportLines(tracker ? "at-deadline, runner" : "at-deadline, markers only");
+}

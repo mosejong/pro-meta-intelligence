@@ -1,7 +1,33 @@
 # 현재 인계 상태
 
 - 갱신: 2026-12-18 · 브랜치 `dev/launch`
-- 방금 한 작업: LM29 — 첫 화면 팀 선택 기본값을 커스텀 팀으로(`docs/DEVELOPMENT_LOG.md` LM29 항목). 완료 표시는 AIWS가 한다.
+- 방금 한 작업: LM37 — 웹 묶음 300초 제한 초과 원인 조사용 파일별 시간 진단(`docs/DEVELOPMENT_LOG.md` LM37 항목). 완료 표시는 AIWS가 한다.
+  - 원인 판정: 미확인. 다음 AIWS 실행 로그의 `[test-timing]` 줄로 판정한다. 로그에는 30초마다 상태, 270초·끝 보고서, 제한 초과 때 러너가 만든 보고서가 남는다. 단서는 `SLOW_FILE`·`EXIT_DELAY_AFTER_LAST_TEST`·`PROCESS_OVERHEAD`(진행 자료 없을 때만)·`NO_EXIT_TEST_RUNNING`·`NO_EXIT_AFTER_LAST_TEST`·`NO_EXIT_OTHER`·`MACHINE_LOAD`·`PROBE_MISSING`이다(2회차에서 이름 정정).
+  - 새 파일:
+    - `web/scripts/test-timing.mjs`: 집계, 리포터, 표지, 러너 부하 샘플러.
+    - `test-timing-probe.mjs`: `--import`로 파일 프로세스마다 붙는다. start·progress·exit 표지를 쓴다. progress는 root `beforeEach`/`afterEach` 훅으로 지금 실행 중인 테스트와 마지막 테스트가 끝난 시각을 기록한다.
+    - `test-timing-reporter.mjs`: spec 옆에서 stderr로 출력하는 리포터.
+  - `run-unit-tests.mjs` `main`:
+    - 실행마다 임시 폴더를 만들고 끝나면 지운다. 새 함수는 `prepareTiming`·`removeTimingDir`다.
+    - 자기 부하 샘플러(drift·CPU)를 돌린다. 강제 종료된 뒤에도 보고서의 `load` 줄에 부하 기록이 남는다.
+    - 테스트 전용 옵션 `deadlineMs`·`loadSampleMs`가 있다. CLI는 기본값을 그대로 쓴다.
+    - `PMI_TEST_TIMING=0`이면 예전 명령 그대로 실행한다.
+  - 교차 검수 1회차 반영(F7~F18):
+    - 종료 표지가 없는 프로세스는 `no-exit-marker`로 표기한다. 생존 여부는 `live=yes/no/unknown`(signal 0 확인)으로 따로 붙인다.
+    - 각 프로세스의 상태를 `state=test-running/after-last-test-hook/no-test-started/unknown`으로 구분한다(2회차 이름).
+    - 첫 회차의 `alive`/`STILL_ALIVE` 표기와 "보고된 테스트 수로 구분" 설명은 정정했다.
+    - CPU만으로는 외부 부하를 확정하지 못한다. 1회차에 넣었던 "최대 비율"은 2회차에서 지웠다.
+  - 교차 검수 2회차 반영(F25~F30, F38). 1회차의 `idle-after-tests`와 "최대 비율" 설명은 아래로 정정한다:
+    - progress는 매 훅에서 동기로 쓴다(타이머 없음). 동기로 막는 테스트도 `state=test-running`으로 남는다. 쓰기 실패는 `progress-write-fails=`로 표시한다.
+    - 시작과 종료는 test context id로 짝짓고, 짝이 없으면 이름으로 맞춘다. A 시작 → B 시작 → A 종료여도 current는 B다.
+    - 상태 이름은 `after-last-test-hook`, 끝난 프로세스 표시는 `after-last-test=`와 `active-at-exit=`다. 단서는 "cleanup, open handles or exit work"로 적어 원인을 단정하지 않는다.
+    - `MACHINE_LOAD`는 관측한 수만 적는다(상한 계산 없음).
+  - 그대로: `DEFAULT_DEADLINE_MS` 300초, pytest 900초, `NODE_TEST_FLAGS`, 종료 코드. 리포터를 명시하면 기본값이 바뀌므로 spec(stdout)를 명시했다.
+  - 테스트: 새 `web/tests/test-timing.test.mjs`(24개, package.json 추가).
+    - 실제 fixture 2개를 포함한다. 첫째는 node --test 실행이다. 테스트 뒤 타이머로 2.5초 지연되는 파일과 `after()` 정리로 2.5초 지연되는 파일이 들어 있다. 둘째는 러너 `main`을 6초 제한으로 돌린다. 비동기로 멈춘 테스트, 동기로 막는 테스트, 테스트 뒤 대기를 구분하고 124로 끝나는지 확인한다.
+    - 실행 결과: AIWS 실측값은 완료 기록 참조.
+    - 미확인: 실제 300초 초과 상황의 출력, 타입 검사, lint.
+- 이전 작업: LM29 — 첫 화면 팀 선택 기본값을 커스텀 팀으로(`docs/DEVELOPMENT_LOG.md` LM29 항목). 완료 표시는 AIWS가 한다.
   - 새 `web/app/custom-teams.ts`: 기록이 빈 커스텀 팀 2개(`banpix-custom-blue` '블루 팀', `banpix-custom-red` '레드 팀')와 `withCustomTeams`를 둔다. `withCustomTeams`는 밴픽 화면 자료 팀 목록 앞에 두 팀을 넣는다. 입력은 바꾸지 않고 멱등이며 같은 객체를 돌려준다. ID가 겹치거나 자료가 없으면 넣지 않는다. 저장·파일·공유는 기존 팀 확인 그대로 동작한다.
   - 교차 검수 1회차 반영(친구 방): 방 서버는 자료 파일을 그대로 읽어 커스텀 판 방 만들기가 `INVALID_SETUP`이었다. `web/server/draft-room-feed.ts` 새 `screenReport`를 서버 시작(`run-draft-room.ts`)·`reloadFeed`에 적용해 새 방 자료·해시가 화면과 같다. 저장 형식(v3)은 그대로, 기존 방은 자기 자료 유지. 교차 검수 2회차: 원본 자료로 쓴 v1 상태 파일은 저장소 새 선택 옵션 `feedFileReport`(원본 자료 파일, `run-draft-room.ts`가 넘김, v1 복원에만 씀)로 그대로 복원된다. 예전에는 `FEED_MISMATCH`로 서버가 시작되지 않았다. 다른 자료의 v1 파일은 예전처럼 거부한다. 테스트: 새 `web/tests/draft-room-custom-teams.test.mjs`(5개, `test`·`test:room`), `draft-room.spec.mjs` 커스텀 판 방 e2e 1개, `custom-team-default.spec.mjs` 3개 추가(같은 팀 대체·잠금·프로팀 저장 복원), `custom-teams.test.mjs` 1개 추가(LM29 이전 저장).
   - `draft-lab.tsx`: 첫 기본값은 커스텀 팀이다. '프로팀 불러오기'(둘 다 커스텀일 때, 예전 기본 프로 대진)와 '커스텀 팀으로'(한쪽이라도 프로일 때)는 빈 판에서만 동작한다. 한쪽이라도 커스텀이면 안내 1줄을 보인다. 자동 저장과 보관함 선수 구성은 커스텀 팀이 든 자료로 만든다. 같은 팀을 고르면 반대쪽은 자기 커스텀 팀으로 바뀐다. `team-chooser.tsx`에 선택 속성 `customTeam`을 더했다(고르기 창에는 프로팀만 나옴). `draft-studio.css`에 `.draft-custom-teams` 규칙을 더했다.

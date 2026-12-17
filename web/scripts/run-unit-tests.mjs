@@ -4,11 +4,20 @@
 // process that stays alive on lingering handles after its tests finish. This
 // wrapper bounds the child process itself and kills only the tree it spawned.
 import { spawn } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { constants as osConstants } from "node:os";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import os, { constants as osConstants } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+
+import {
+  DEFAULT_HEARTBEAT_MS,
+  TIMING_DIR_ENV,
+  buildTimingArgs,
+  deadlineReportLines,
+  startRunnerSampler,
+  timingEnabled,
+} from "./test-timing.mjs";
 
 export const DEFAULT_DEADLINE_MS = 300_000;
 export const TIMEOUT_EXIT_CODE = 124;
@@ -241,25 +250,77 @@ function report(message) {
   process.stderr.write(`[run-unit-tests] ${message}\n`);
 }
 
-export async function main(files) {
+// Creates a fresh marker directory for this run only (unique per run, so
+// concurrent runs never share one). If it cannot be created the tests still
+// run, without diagnostics, and the reason is printed.
+export function prepareTiming(env, { makeTempDir = mkdtempSync, tmpRoot = os.tmpdir() } = {}) {
+  if (!timingEnabled(env)) return { dir: null, args: [], env: undefined };
+  let dir;
+  try {
+    dir = makeTempDir(path.join(tmpRoot, "pmi-test-timing-"));
+  } catch (error) {
+    report(`file timing diagnostics disabled: could not create a temp directory (${error?.code ?? "error"})`);
+    return { dir: null, args: [], env: undefined };
+  }
+  return { dir, args: buildTimingArgs(), env: { ...env, [TIMING_DIR_ENV]: dir } };
+}
+
+// Removes only the directory prepareTiming created. Failure is reported and
+// does not change the exit code.
+export function removeTimingDir(dir, remove = rmSync) {
+  if (typeof dir !== "string" || !path.basename(dir).startsWith("pmi-test-timing-")) return;
+  try {
+    remove(dir, { recursive: true, force: true, maxRetries: 3 });
+  } catch (error) {
+    report(`could not remove timing directory ${dir} (${error?.code ?? "error"})`);
+  }
+}
+
+// `options` exists for tests only (short deadline / sample interval); the CLI
+// always uses DEFAULT_DEADLINE_MS and the default sample interval.
+export async function main(files, { deadlineMs = DEFAULT_DEADLINE_MS, loadSampleMs = DEFAULT_HEARTBEAT_MS } = {}) {
   let nodeArgs;
   try {
     nodeArgs = buildNodeTestArgs(files);
+    if (!Number.isInteger(deadlineMs) || deadlineMs <= 0) throw new TypeError("deadlineMs must be a positive integer");
+    if (!Number.isInteger(loadSampleMs) || loadSampleMs <= 0) throw new TypeError("loadSampleMs must be a positive integer");
   } catch (error) {
     report(`usage: node scripts/run-unit-tests.mjs <test files...> (${error.message})`);
     return USAGE_EXIT_CODE;
   }
 
-  const result = await runCommandWithDeadline(process.execPath, nodeArgs, {
-    timeoutMs: DEFAULT_DEADLINE_MS,
-  });
+  // LM37: per-file timing diagnostics (observation only; flags, deadline and
+  // exit codes are unchanged). PMI_TEST_TIMING=0 turns them off.
+  const timing = prepareTiming(process.env);
+  const startedAt = Date.now();
+  // The runner keeps its own load samples: the reporter is killed with the
+  // process tree at the deadline, the runner is not.
+  const sampler = timing.dir ? startRunnerSampler({ startedAt, sampleMs: loadSampleMs }) : null;
+  let result;
+  try {
+    result = await runCommandWithDeadline(process.execPath, [...timing.args, ...nodeArgs], {
+      timeoutMs: deadlineMs,
+      env: timing.env,
+    });
+    sampler?.stop();
+    if (sampler && (result.timedOut || result.interruptedBy)) {
+      try {
+        for (const line of deadlineReportLines(timing.dir, { tracker: sampler.tracker })) process.stderr.write(`${line}\n`);
+      } catch (error) {
+        report(`timing report failed (${error?.message ?? "error"}); exit code is unchanged`);
+      }
+    }
+  } finally {
+    sampler?.stop();
+    removeTimingDir(timing.dir);
+  }
 
   if (result.error) {
     report(`failed to start the node test process (${result.error.code ?? "error"})`);
   }
   if (result.timedOut) {
     report(
-      `whole-process deadline of ${DEFAULT_DEADLINE_MS}ms exceeded; terminated child process tree ` +
+      `whole-process deadline of ${deadlineMs}ms exceeded; terminated child process tree ` +
         `(pid ${result.pid}, ${result.killDetail ?? "kill pending"}). This is a failure.`,
     );
   }
