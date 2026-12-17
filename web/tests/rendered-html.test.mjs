@@ -724,6 +724,8 @@ test("server-renders an actual-turn-order Draft Lab with a bounded agent", async
   assert.match(html, /챔피언 선택판/);
   assert.ok(html.indexOf('aria-label="실시간 가상 밴픽"') < html.indexOf('class="draft-comparison"'));
   assert.match(html, /선택 가능한 챔피언만/);
+  // LM27: the 'available only' filter starts unchecked (locked champions stay in place as LOCK cards).
+  assert.match(html, /<div class="draft-picker-filter"><label><input type="checkbox"(?![^>]*checked)[^>]*\/?>선택 가능한 챔피언만<\/label>/);
   assert.match(html, /aria-label="주요 메뉴"/);
   assert.match(html, /aria-current="page"/);
   const draftNav = bottomNavigation(html);

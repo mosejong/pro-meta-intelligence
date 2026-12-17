@@ -1,7 +1,11 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-11 · 브랜치 `dev/launch`
-- 방금 한 작업: LM25 — 새 브랜드 Banpix 적용(`docs/DEVELOPMENT_LOG.md` LM25 항목). 완료 표시는 AIWS가 한다. 실제 화면 라이트·다크 확인은 미확인이다. 짧은 소개 문단의 불일치 두 문장은 운영 세션 A 결정(빼고 표시)으로 처리했다. 나중 결정 2개(팬 고지 조사, 소개 문단 대체 문구 — 운영 세션이 올림)가 있다.
+- 갱신: 2026-12-17 · 브랜치 `dev/launch`
+- 방금 한 작업: LM27 — 밴·픽된 챔피언 회색 LOCK 표시를 기본으로(`docs/DEVELOPMENT_LOG.md` LM27 항목). 완료 표시는 AIWS가 한다.
+  - `web/app/draft-lab.tsx` `availableOnly` 기본값 `false`. 잠긴 챔피언은 제자리에서 비활성·흑백·'LOCK'(기존 렌더링·CSS 그대로). 체크하면 숨김. 체크 상태는 저장하지 않는다.
+  - 테스트: 새 e2e `web/tests/e2e/champion-lock-in-place.spec.mjs`(1개), `rendered-html.test.mjs` 기본 꺼짐 단언, `worlds-final-response.spec.mjs` 숨김 확인 전 체크 켜기. 실행 결과: AIWS 실측값은 완료 기록 참조. 실제 화면: 미확인.
+  - 자동 수정 요청 1회차: 웹 단위 테스트 전체가 시간 제한 300초에 걸려 강제 종료됐다. 출력 앞부분에 단언 실패가 있었는지와 지연 원인은 미확인이다. 기본값 변경과 추가한 서버 렌더링 단언도 이 실행에 들어간다. 다만 시간 초과와의 인과관계는 확인하지 못했다. 코드와 시간 제한은 그대로 두고 기록만 고쳤다(시간 초과를 해결한 변경은 없음). AIWS 재실행으로 재현되는지 확인한다(`docs/DEVELOPMENT_LOG.md` LM27 항목, 교차 검수 2회차 정정 포함).
+- 이전 작업: LM25 — 새 브랜드 Banpix 적용(`docs/DEVELOPMENT_LOG.md` LM25 항목). 완료 표시는 AIWS가 한다. 실제 화면 라이트·다크 확인은 미확인이다. 짧은 소개 문단의 불일치 두 문장은 운영 세션 A 결정(빼고 표시)으로 처리했다. 나중 결정 2개(팬 고지 조사, 소개 문단 대체 문구 — 운영 세션이 올림)가 있다.
   - 참조 자료 반영(운영 세션 A 결정): 저장소 안 `docs/brand/BANPIX_BRAND_DECISION.md`와 `docs/brand/banpix_v2/` 사본을 그대로 썼다. `web/prepare-public.ts`의 `brandAssets`가 빌드 때 승인 사본을 `favicon.ico`·`icon-192.png`·`icon-512.png`·`apple-touch-icon.png`로 복사한다(사본이 없으면 빌드 실패). 정적 페이지 7개의 파비콘 링크는 `/favicon.ico`다. 헤더 3곳 마크는 승인 이미지(`brandMarkSrc`, `.brand-logo-mark`)다. 소개 한 줄 `BRAND_INTRO_KO`는 공유 설명·홈 설명·정적 홈·manifest에 넣었다. 두 슬로건 줄은 실제 홈·`/draft`의 `DraftLab` 하단(`studio-brand-line`)에 있다. `ProductHome`은 현재 어느 경로도 렌더링하지 않는다. `og.png`(옛 이름 그림)는 공개 목록에서 빼고 파일은 보존했다. 색은 기존 값과 결정 표가 같아 테스트로만 고정했다. manifest `maskable` 항목은 뺐다.
   - 짧은 소개 문단(§6, 승인 범위 내 구현): 문장별로 코드와 대조했다. 맞는 두 문장(비교·근거·링크 공유 / 로그인 없이 무료, 광고 없음)을 `BRAND_INTRO_SHORT_SHOWN_KO`로 `DraftLab` 하단 브랜드 줄 다음(`p.studio-brand-intro`)에 넣었다. 기존 조작 안내는 그대로다.
   - 결정됨(운영 세션 A, 2026-12-11): '그 밴 하나가 없었다면? Banpix에서 프로 경기 밴픽을 그대로 불러와 한 수씩 바꿔 보세요.' 두 문장은 빼고 나머지 승인 문장만 그대로 표시한다(이미 구현된 상태와 같음). 근거: 특정 프로 경기 밴픽을 불러오는 기능이 출시 화면에 없다. 신규 기능 개발은 하지 않는다. 대체 문구 여부는 운영 세션이 대표 '나중 결정'으로 따로 올린다.

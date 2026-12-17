@@ -64,6 +64,8 @@ async function playCase(page, report) {
   for (const selection of actual.filter(s => s.side === "BLUE" && s.turn <= expected.selections.length)) await genChoice(page, selection);
   await expect(progress(page)).toHaveAttribute("value", String(expected.selections.length));
   if (expected.stop) {
+    // LM27: the filter is off by default (locked cards stay visible); turn it on to keep the hidden-card check.
+    await page.getByRole("checkbox", { name: "선택 가능한 챔피언만", exact: true }).check();
     await page.locator("#draft-search").fill(expected.stop.champion_id);
     await expect(page.locator(`.draft-picker-grid button img[src$="/${expected.stop.champion_id}.png"]`)).toHaveCount(0);
     await expect(page.locator(".draft-lock-in").getByRole("button", { name: /^(밴|픽) 확정$/ })).toBeDisabled();

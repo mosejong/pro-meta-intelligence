@@ -281,7 +281,8 @@ export function DraftLab({ currentSpace, report: liveReport, feedLabel }: DraftL
   const [selections, setSelections] = useState<DraftSelection[]>([]);
   const [firstPickSide, setFirstPickSide] = useState<DraftSide>("BLUE");
   const [query, setQuery] = useState("");
-  const [availableOnly, setAvailableOnly] = useState(true);
+  // LM27: off by default so banned/picked champions stay in place as grey LOCK cards (the grid does not shift).
+  const [availableOnly, setAvailableOnly] = useState(false);
   // Optional view only: which roster slot's observed list is shown. Never part of the board, series or saves.
   const [poolSearch, setPoolSearch] = useState(false);
   const [poolRole, setPoolRole] = useState<RosterRole>("TOP");
