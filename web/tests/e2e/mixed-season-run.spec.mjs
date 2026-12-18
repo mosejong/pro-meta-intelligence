@@ -57,7 +57,7 @@ test("mixed CURRENT/SEASON lineup: explicit confirmation → run A → same-snap
   // Observation opt-in is not permission to run: nothing is ready until the explicit mixed confirmation.
   await expect(ready.locator(".simulation-readiness-mixed")).toContainText("현재·시즌 선수가 섞인 선수 구성입니다");
   await expect(runButton).toBeDisabled();
-  const confirm = ready.getByRole("checkbox", { name: "혼합 명단을 고정 참고 문맥으로 가정 실험에 사용" });
+  const confirm = ready.getByRole("checkbox", { name: "혼합 명단을 참고용으로 가상 경기에 사용" });
   await confirm.check();
   const mixedView = ready.locator(".simulation-readiness-mixed-ready .experiment-fixed-input");
   await expect(mixedView).toHaveAttribute("data-scope", "mixed");
@@ -73,7 +73,7 @@ test("mixed CURRENT/SEASON lineup: explicit confirmation → run A → same-snap
 
   // Run A, watch to the end, keep it.
   await expect(runButton).toBeEnabled();
-  await panel(page).getByLabel("재현 번호 (시드)", { exact: true }).fill("4242");
+  await panel(page).getByLabel("재현 번호", { exact: true }).fill("4242");
   await runButton.click();
   const result = panel(page).locator(".experiment-replay-result");
   await expect(result.locator(".experiment-replay-identity")).toContainText("실행 #1");
@@ -123,7 +123,7 @@ test("opt-out or unticking withdraws a ready mixed input; turning it back on nev
   await mixedReady(page);
   const ready = readiness(page);
   const runButton = panel(page).locator('button[type="submit"]');
-  const confirm = ready.getByRole("checkbox", { name: "혼합 명단을 고정 참고 문맥으로 가정 실험에 사용" });
+  const confirm = ready.getByRole("checkbox", { name: "혼합 명단을 참고용으로 가상 경기에 사용" });
   await confirm.check();
   await expect(ready.locator(".simulation-readiness-mixed-ready")).toBeVisible();
   await expect(runButton).toBeEnabled();

@@ -73,7 +73,7 @@ export function DraftChangeBasis({ change, baseline, run, report, nameOf, label 
 }
 
 const fieldLabels: Record<AssumptionField, string> = { lane: "라인", tempo: "운영", teamfight: "한타" };
-const statLabels: Record<OutcomeStat, string> = { gold: "모델 자원", kills: "모델 킬", objectives: "추상 오브젝트", base: "기지 내구도" };
+const statLabels: Record<OutcomeStat, string> = { gold: "가상 골드", kills: "모델 킬", objectives: "가상 오브젝트", base: "기지 내구도" };
 const reasonLabel = { BASE_DESTROYED: "기지 내구도 0", TIME_LIMIT: "시간 제한" } as const;
 const signed = (value: number) => value > 0 ? `+${value.toLocaleString("ko-KR")}` : value.toLocaleString("ko-KR");
 
@@ -100,7 +100,7 @@ export function ExperimentComparisonOutcome({ outcome, seed, label }: { outcome:
         {OUTCOME_STATS.map((stat) => <td key={stat} data-stat={stat}>{team.a[stat].toLocaleString("ko-KR")} → {team.b[stat].toLocaleString("ko-KR")} <small>({signed(team.delta[stat])})</small></td>)}
       </tr>)}</tbody>
     </table>
-    <p>모델 종료: A {outcome.end.a.minute}분 {reasonLabel[outcome.end.a.reason]} → B {outcome.end.b.minute}분 {reasonLabel[outcome.end.b.reason]} ({signed(outcome.end.minuteDelta)}분). 모델 자원은 실제 골드가 아닙니다.</p>
+    <p>모델 종료: A {outcome.end.a.minute}분 {reasonLabel[outcome.end.a.reason]} → B {outcome.end.b.minute}분 {reasonLabel[outcome.end.b.reason]} ({signed(outcome.end.minuteDelta)}분). 가상 골드는 실제 골드가 아닙니다.</p>
   </div>;
 }
 
@@ -138,7 +138,7 @@ export function ExperimentComparisonPanel({ run, shownMinute, readyInput, blocke
     const plan = planBaselineInputs(baseline, readyInput, blocked);
     if (!plan.ok) { setMessage(plan.message); setFocusRequest((n) => n + 1); return; }
     onLoadBaselineInputs({ seedText: plan.seedText, drafts: plan.drafts });
-    setMessage(`기준 A(실행 #${baseline.runId})의 시드와 두 팀 가정값만 입력란에 불러왔습니다. 결과를 보려면 직접 실행하세요.`);
+    setMessage(`기준 A(실행 #${baseline.runId})의 재현 번호와 두 팀 가정값만 입력란에 불러왔습니다. 결과를 보려면 직접 실행하세요.`);
     setFocusRequest((n) => n + 1);
   }
   const loadPlan = baseline ? planBaselineInputs(baseline, readyInput, blocked) : null;

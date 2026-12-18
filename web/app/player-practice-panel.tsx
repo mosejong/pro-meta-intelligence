@@ -241,7 +241,7 @@ export function PlayerPracticePanel({
           <input ref={inputRef} id="private-practice-file" type="file" accept="application/json,.json" onChange={(event) => void loadPractice(event)} disabled={!ownTeam} />
           <label aria-disabled={!ownTeam} htmlFor="private-practice-file">연습 JSON 불러오기</label>
           <button type="button" disabled={!ownTeam} onClick={() => ownTeam && downloadJson(`private-practice-template-${ownTeam.team_name}.json`, privatePracticeTemplate(ownTeam))}>샘플 JSON</button>
-          {session && <button type="button" onClick={() => downloadJson(`private-practice-${session.team_name}-${session.recorded_at.slice(0, 10)}.json`, session)}>현재 JSON 내보내기</button>}
+          {session && <button type="button" onClick={() => downloadJson(`private-practice-${session.team_name}-${session.recorded_at.slice(0, 10)}.json`, session)}>현재 연습 파일로 저장</button>}
           {session && <button type="button" className="remove" onClick={removeSession}>세션에서 제거</button>}
         </div>
       </header>

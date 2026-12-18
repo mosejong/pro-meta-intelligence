@@ -11,7 +11,7 @@ async function pair(page) {
   await example.getByRole("button", { name: "이 예시로 입력 준비", exact: true }).click();
   const experiment = page.locator("section.experiment-replay");
   const run = experiment.locator('button[type="submit"]');
-  const seed = experiment.getByLabel("재현 번호 (시드)", { exact: true });
+  const seed = experiment.getByLabel("재현 번호", { exact: true });
   await seed.fill("4242");
   await expect(run).toBeEnabled(); await run.click();
   const result = experiment.locator(".experiment-replay-result");

@@ -78,7 +78,7 @@ test("READY → one keyboard move to the missing roles, then to the explicit con
   const ready = readiness(page);
   await expect(ready.locator("> summary")).toContainText("현재·시즌 혼합 · 사용 확인 필요");
   for (const side of ["blue", "red"]) for (const role of ROLES) await expect(roleSlot(page, side, role)).toHaveValue("");
-  await expect(ready.getByRole("checkbox", { name: "혼합 명단을 고정 참고 문맥으로 가정 실험에 사용" })).not.toBeChecked();
+  await expect(ready.getByRole("checkbox", { name: "혼합 명단을 참고용으로 가상 경기에 사용" })).not.toBeChecked();
   await expect(panel(page).locator(".experiment-replay-result")).toHaveCount(0);
   await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-2-roles.png`, captures)) });
   for (const side of ["blue", "red"]) for (const [i, role] of ROLES.entries()) await roleSlot(page, side, role).selectOption({ index: i + 1 });
@@ -88,7 +88,7 @@ test("READY → one keyboard move to the missing roles, then to the explicit con
   for (const side of ["blue", "red"]) for (const role of ROLES) await expect(rosterSlot(page, side, role)).toHaveValue(rosterBefore[`${side}.${role}`]);
   await continueButton(observation).focus();
   await page.keyboard.press("Enter");
-  const confirm = ready.getByRole("checkbox", { name: "혼합 명단을 고정 참고 문맥으로 가정 실험에 사용" });
+  const confirm = ready.getByRole("checkbox", { name: "혼합 명단을 참고용으로 가상 경기에 사용" });
   await expect(confirm).toBeFocused();
   await expect(confirm).toBeInViewport({ ratio: 1 });
   await expect(confirm).not.toBeChecked();
@@ -139,7 +139,7 @@ test("collapsed readiness, roles missing: continuing opens it and focuses the fi
   await expect(firstRole).toBeVisible();
   await expect(firstRole).toBeInViewport({ ratio: 1 });
   for (const side of ["blue", "red"]) for (const role of ROLES) await expect(roleSlot(page, side, role)).toHaveValue("");
-  await expect(ready.getByRole("checkbox", { name: "혼합 명단을 고정 참고 문맥으로 가정 실험에 사용" })).not.toBeChecked();
+  await expect(ready.getByRole("checkbox", { name: "혼합 명단을 참고용으로 가상 경기에 사용" })).not.toBeChecked();
   await expect(panel(page).locator(".experiment-replay-result")).toHaveCount(0);
 });
 
@@ -158,7 +158,7 @@ test("collapsed readiness, roles complete: continuing opens it and focuses the u
   await continueButton(observation).click();
   const ready = readiness(page);
   await expect(ready).toHaveAttribute("open", "");
-  const confirm = ready.getByRole("checkbox", { name: "혼합 명단을 고정 참고 문맥으로 가정 실험에 사용" });
+  const confirm = ready.getByRole("checkbox", { name: "혼합 명단을 참고용으로 가상 경기에 사용" });
   await expect(confirm).toBeFocused();
   await expect(confirm).toBeInViewport({ ratio: 1 });
   await expect(confirm).not.toBeChecked();

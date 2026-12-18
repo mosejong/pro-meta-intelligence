@@ -57,7 +57,7 @@ test("a run's fixed input shows its ten players and data basis, and keeps them a
   await showPanel(page, "ROSTER");
   for (const side of ["blue", "red"]) for (const role of ROLES) fixedPlayers[`${side}.${role}`] = JSON.parse(await rosterSlot(page, side, role).inputValue())[1];
   await showPanel(page, "SIMULATION");
-  await panel(page).getByLabel("재현 번호 (시드)", { exact: true }).fill("4242");
+  await panel(page).getByLabel("재현 번호", { exact: true }).fill("4242");
   await panel(page).locator('button[type="submit"]').click();
   const result = panel(page).locator(".experiment-replay-result");
   await expect(result.locator(".experiment-replay-identity")).toContainText("실행 #1");
@@ -79,7 +79,7 @@ test("a run's fixed input shows its ten players and data basis, and keeps them a
   await fixed.locator("> summary").click();
   expect(await minuteText(page)).toBe(minute);
   await expect(result.locator(".experiment-replay-identity")).toContainText("실행 #1");
-  await expect(panel(page).getByLabel("재현 번호 (시드)", { exact: true })).toHaveValue("4242");
+  await expect(panel(page).getByLabel("재현 번호", { exact: true })).toHaveValue("4242");
   // Change the current roster after the run: the run's view keeps the old players and says the input differs.
   await showPanel(page, "ROSTER");
   const changedSlot = rosterSlot(page, "blue", "TOP");

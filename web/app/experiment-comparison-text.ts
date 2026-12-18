@@ -19,11 +19,11 @@ export type ComparisonTextOutcome =
   | { ok: false; reason: ComparisonTextRefusal; codes?: ComparisonRefusalCode[] };
 
 export const COMPARISON_TEXT_BOUNDARY =
-  "같은 고정 시드·규칙·패치·자료 기준 시점에서 사용자 가정만 바꾼 두 실행의 모델 내부 차이이며 실제 LoL 승패·승률 예측이 아닙니다. 실제 선수·챔피언·룬·아이템 효과는 반영하지 않았습니다.";
+  "같은 재현 번호·규칙·패치·자료 기준 시점에서 사용자 가정만 바꾼 두 실행의 모델 내부 차이이며 실제 LoL 승패·승률 예측이 아닙니다. 실제 선수·챔피언·룬·아이템 효과는 반영하지 않았습니다.";
 export const MAX_COMPARISON_TEXT_CHARS = 2400;
 
 const fieldLabels: Record<AssumptionField, string> = { lane: "라인", tempo: "운영", teamfight: "한타" };
-const statLabels: Record<OutcomeStat, string> = { gold: "모델 자원", kills: "모델 킬", objectives: "추상 오브젝트", base: "기지 내구도" };
+const statLabels: Record<OutcomeStat, string> = { gold: "가상 골드", kills: "모델 킬", objectives: "가상 오브젝트", base: "기지 내구도" };
 const reasonLabels = { BASE_DESTROYED: "모델 기지 내구도 0", TIME_LIMIT: `${MAX_MINUTE}분 제한 도달` } as const;
 const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
 
@@ -121,8 +121,8 @@ function build(baseline: unknown, candidate: unknown, shownMinute: unknown): str
   if (changeKind === "NONE" && outcome.end.minuteDelta !== 0) return refuse("INVALID_RESULT");
 
   const change = changes[0];
-  const kindLine = changeKind === "NONE" ? "가정 변경 없음 · 같은 가정·고정 시드이므로 모델 결과 차이는 0입니다."
-    : changeKind === "SINGLE" ? `가정 1개 변경 (${label(change.sourceId)} ${fieldLabels[change.field]} ${String(change.a)} → ${String(change.b)}) · 같은 고정 시드에서 이 가정만 바꾼 모델 내부 차이입니다.`
+  const kindLine = changeKind === "NONE" ? "가정 변경 없음 · 같은 가정·고정 재현 번호이므로 모델 결과 차이는 0입니다."
+    : changeKind === "SINGLE" ? `가정 1개 변경 (${label(change.sourceId)} ${fieldLabels[change.field]} ${String(change.a)} → ${String(change.b)}) · 같은 고정 재현 번호에서 이 가정만 바꾼 모델 내부 차이입니다.`
     : `가정 ${changes.length}개 변경 · 여러 가정을 함께 바꿨으므로 차이를 한 가정의 기여로 나눌 수 없습니다.`;
 
   const patch = safeText(a.snapshot.patch);
@@ -138,7 +138,7 @@ function build(baseline: unknown, candidate: unknown, shownMinute: unknown): str
   const lines = [
     `[가정 A/B 비교 요약] 기준 A 실행 #${a.runId} ↔ 실행 B #${b.runId}`,
     "보관된 두 실행의 비교입니다. 실행 당시 고정 기록이며 현재 화면의 입력란과 다를 수 있습니다.",
-    `패치 ${patch} · 자료 기준 시각 ${cutoff} · 고정 시드 ${seed} · 규칙 ${SIMULATION_RULESET} (A·B 동일)`,
+    `패치 ${patch} · 자료 기준 시각 ${cutoff} · 고정 재현 번호 ${seed} · 규칙 ${SIMULATION_RULESET} (A·B 동일)`,
     ...(renamed.length ? ["", "팀 이름 대응", ...renamed] : []),
     "",
     "팀 가정 A → B (-1~1, 0 중립)",
@@ -148,7 +148,7 @@ function build(baseline: unknown, candidate: unknown, shownMinute: unknown): str
     `모델 종료: A ${endA.minute}분 · ${reasonLabels[endA.reason]} → B ${endB.minute}분 · ${reasonLabels[endB.reason]} (B − A ${signed(outcome.end.minuteDelta)}분)`,
     "팀별 모델 결과 A → B (B − A)",
     ...outcomeLines,
-    "모델 자원은 실제 골드가 아닙니다.",
+    "가상 골드는 실제 골드가 아닙니다.",
     "",
     COMPARISON_TEXT_BOUNDARY,
   ];

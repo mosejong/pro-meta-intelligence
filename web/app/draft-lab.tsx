@@ -720,7 +720,7 @@ export function DraftLab({ currentSpace, report: feedReport, feedLabel }: DraftL
     });
   }
   const observationExperimentLink: ObservationExperimentLink = room.active
-    ? { ready: false, reason: "친구 방에서는 가정 실험을 실행하지 않습니다. 혼자 연습으로 돌아가면 이어갈 수 있습니다." }
+    ? { ready: false, reason: "친구 방에서는 가상 경기를 실행하지 않습니다. 혼자 연습으로 돌아가면 이어갈 수 있습니다." }
     : selections.length < 20
       ? { ready: false, reason: `밴픽 20개를 완료하면 시뮬레이션 탭에서 이어갈 수 있습니다(현재 ${selections.length}/20).` }
       : !canSelect ? { ready: false, reason: "다른 작업(불러오기·자료 확인) 중입니다. 끝난 뒤 이어갈 수 있습니다." }

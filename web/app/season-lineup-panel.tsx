@@ -2,7 +2,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useChampionNames } from "./champion-names";
 import { fetchJsonWithTimeout } from "./publication-loader";
-import { emptySeasonSlots, parseSeasonCardCatalog, verifySeasonCardIntegrity, resolveSeasonRef, type SeasonCardCatalog, type SeasonCardRef, type SeasonSlots, type TeamSeasonSlots } from "./season-player-cards";
+import { emptySeasonSlots, loadedSeasonYears, shownSeasonYear, parseSeasonCardCatalog, verifySeasonCardIntegrity, resolveSeasonRef, type SeasonCardCatalog, type SeasonCardRef, type SeasonSlots, type TeamSeasonSlots } from "./season-player-cards";
 import { observedSeasonTeams, presetBlockReason, seasonPresetSlots } from "./season-team-preset";
 import { ROSTER_ROLES, type RosterRole } from "./roster-scenario";
 import type { PoolSelection } from "./player-pool-evidence";
@@ -23,9 +23,12 @@ export function SeasonLineupPanel({ catalog, onCatalog, lineups, teams, publicat
 }) {
   const { nameOf } = useChampionNames();
   const [busy, setBusy] = useState(false), [message, setMessage] = useState("");
-  const [year, setYear] = useState(2022), [query, setQuery] = useState("");
+  const [chosenYear, setYear] = useState(2022), [query, setQuery] = useState("");
   const [presetKey, setPresetKey] = useState("");
-  const presetTeams = useMemo(() => catalog ? observedSeasonTeams(catalog, year) : [], [catalog, year]);
+  // LM31: only years with loaded data are listed; a chosen year that is not listed falls back to the first listed one.
+  const years = useMemo(() => loadedSeasonYears(catalog), [catalog]);
+  const year = shownSeasonYear(years, chosenYear);
+  const presetTeams = useMemo(() => catalog && year !== null ? observedSeasonTeams(catalog, year) : [], [catalog, year]);
   const preset = presetTeams.find(t => t.key === presetKey) ?? null;
   const presetBlocked = preset ? presetBlockReason(preset) : null;
   const request = useRef<AbortController | null>(null);
@@ -55,13 +58,14 @@ export function SeasonLineupPanel({ catalog, onCatalog, lineups, teams, publicat
   }
   return <details className="season-lineup" lang="ko">
     <summary>과거 시즌 선수로 구성하기</summary>
-    <p>2014년 이후 자료를 순차 확보 중이며, 연도·대회별 수집 범위와 누락이 있을 수 있습니다. 시즌 선수는 내 구단에 저장하거나 밴픽과 함께 내 연습 보관함에 저장할 수 있으며, 현재 선수 자리와 구분합니다. 시즌 선수의 실력·효과는 밴픽 추천·A/B·시뮬레이션 어디에서도 계산하지 않습니다. 관측 문맥을 준비하고 시뮬레이션 탭에서 확인하면, 이 명단을 가정 실험의 고정 참고 문맥으로 쓸 수 있습니다(직접 가정·seed만 사용).</p>
+    <p>자료가 있는 시즌만 목록에 보이며, 대회별로 빠진 경기가 있을 수 있습니다. 시즌 선수의 실력은 밴픽 추천·A/B·시뮬레이션 어디에서도 계산하지 않습니다(참고용 명단).</p>
     {!catalog && <button type="button" disabled={busy || disabled} onClick={() => void load()}>{busy ? "시즌 자료 확인 중" : "시즌 선수 자료 불러오기"}</button>}
     {message && <p role="alert">{message}</p>}
     {catalog && <>
       <p>선수 기록 기준 {catalog.cutoff.slice(0, 10)} · 사용 횟수는 당시 관측이며 현재 숙련도가 아닙니다. 밴픽 상태 표시는 챔피언 리워크·현재 메타 차이를 보정한 추천이 아닙니다. 선수 구성만 보관하려면 위의 구단 저장을, 밴픽과 함께 보관하려면 내 연습 보관함을 이용하세요.</p>
       <div className="guest-club-fields">
-        <label>선수 시즌<select aria-label="선수 시즌" value={year} onChange={e => setYear(Number(e.target.value))}>{catalog.seasons.map(y => <option key={y.season} value={y.season} disabled={y.status !== "LOADED"}>{y.season}{y.status === "NOT_LOADED" ? " · 자료 미확보" : ""}</option>)}</select></label>
+        <label>선수 시즌<select aria-label="선수 시즌" value={year ?? ""} disabled={year === null} onChange={e => setYear(Number(e.target.value))}>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>
+        {year === null && <p role="status">아직 볼 수 있는 시즌 자료가 없습니다.</p>}
         <label>시즌 선수 검색<input value={query} onChange={e => setQuery(e.target.value)} placeholder="Nuguri, Faker…" /></label>
         <label>관측 팀<select aria-label="관측 팀" value={preset ? preset.key : ""} onChange={e => setPresetKey(e.target.value)}><option value="">팀 선택 안 함</option>{presetTeams.map(t => <option key={t.key} value={t.key}>{t.season} {t.team_names.join(" / ")}{t.status === "READY" ? "" : " · 직접 선택 필요"}</option>)}</select></label>
       </div>

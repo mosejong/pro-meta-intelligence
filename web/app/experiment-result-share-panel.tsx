@@ -52,12 +52,12 @@ export function ExperimentResultSharePanel({ run, shownMinute, nameOf }: { run: 
 
   return <div className="experiment-result-share">
     <button type="button" disabled={!canCopy || shownCopy?.status === "copying"} onClick={copyText}
-      aria-describedby={note ? "experiment-result-share-note" : undefined}>가정 실험 요약 복사</button>
+      aria-describedby={note ? "experiment-result-share-note" : undefined}>가상 경기 요약 복사</button>
     {note && <p id="experiment-result-share-note">{note}</p>}
     <p role="status">{shownCopy?.status === "copying" ? "복사하는 중…" : shownCopy?.status === "copied" ? "실행 당시 고정 기록의 요약을 클립보드에 복사했어요."
       : shownCopy?.status === "manual" ? "자동 복사를 할 수 없어요. 아래 글을 직접 선택해 복사하세요." : ""}</p>
     {shownCopy?.status === "manual" && <textarea readOnly value={shownCopy.text} rows={12}
-      aria-label="가정 실험 요약 글 (직접 복사)" onFocus={(event) => event.currentTarget.select()} />}
+      aria-label="가상 경기 요약 글 (직접 복사)" onFocus={(event) => event.currentTarget.select()} />}
   </div>;
 }
 

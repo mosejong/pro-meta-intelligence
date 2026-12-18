@@ -46,10 +46,10 @@ const DECIMAL_PATTERN = /^[+-]?(\d+(\.\d+)?|\.\d+)$/;
 /** Seed: plain decimal integer 0..4294967295. Blank, signs, exponents and fractions are rejected. */
 export function parseSeed(text: string): ParseResult {
   const raw = typeof text === "string" ? text.trim() : "";
-  if (!raw) return { ok: false, message: "시드를 입력하세요." };
-  if (!SEED_PATTERN.test(raw)) return { ok: false, message: "시드는 0 이상 4294967295 이하의 정수여야 합니다." };
+  if (!raw) return { ok: false, message: "재현 번호를 입력하세요." };
+  if (!SEED_PATTERN.test(raw)) return { ok: false, message: "재현 번호는 0 이상 4294967295 이하의 정수여야 합니다." };
   const value = Number(raw);
-  if (!Number.isSafeInteger(value) || value > 0xffffffff) return { ok: false, message: "시드는 0 이상 4294967295 이하의 정수여야 합니다." };
+  if (!Number.isSafeInteger(value) || value > 0xffffffff) return { ok: false, message: "재현 번호는 0 이상 4294967295 이하의 정수여야 합니다." };
   return { ok: true, value };
 }
 

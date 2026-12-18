@@ -184,7 +184,7 @@ test("experiment resource history: past-only model resource flow of a fixed run"
       assert.match(html, /^<details class="experiment-resource-history" data-shown-minute="\d+">/, "outer details closed by default");
       assert.equal(html.includes(" open"), false, "no details opened");
       assert.ok(html.includes(`data-shown-minute="${mid}"`));
-      for (const text of ["지금까지의 모델 자원 흐름", "실제 골드가 아닌 모델 자원", "현재 재생 시각", "다시 계산하지 않습니다", "분별 값 보기", "실선", "점선"]) {
+      for (const text of ["지금까지의 가상 골드 흐름", "실제 골드가 아닌 가상 골드", "현재 재생 시각", "다시 계산하지 않습니다", "분별 값 보기", "실선", "점선"]) {
         assert.ok(html.includes(text), text);
       }
       const svg = html.match(/<svg class="experiment-resource-history-chart"[^>]*>/)[0];
@@ -213,7 +213,7 @@ test("experiment resource history: past-only model resource flow of a fixed run"
 
     await t.test("replay panel shows no resource history before a run exists", () => {
       const html = renderToStaticMarkup(createElement(ExperimentReplayPanel, { readyInput: ready, blocked: false, nameOf: (id) => id }));
-      assert.equal(html.includes("지금까지의 모델 자원 흐름"), false);
+      assert.equal(html.includes("지금까지의 가상 골드 흐름"), false);
     });
   } finally {
     await vite.close();

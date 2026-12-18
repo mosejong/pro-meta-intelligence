@@ -52,7 +52,7 @@ test("completed assumption experiment: plain result text and share panel", async
       const lines = text.split("\n");
       assert.match(lines[0], /실행 #3/);
       assert.ok(text.includes("실행 당시 고정 기록"), "marks the run as the recorded run, not the current inputs");
-      for (const value of [`패치 ${snapshot.patch}`, `자료 기준 시각 ${snapshot.cutoff}`, "고정 시드 7", "assumption-manager-v1", `모델 종료: ${run.endMinute}분`]) assert.ok(text.includes(value), value);
+      for (const value of [`패치 ${snapshot.patch}`, `자료 기준 시각 ${snapshot.cutoff}`, "고정 재현 번호 7", "assumption-manager-v1", `모델 종료: ${run.endMinute}분`]) assert.ok(text.includes(value), value);
       assert.equal(lines.at(-1), T.RESULT_TEXT_BOUNDARY);
       assert.equal(T.RESULT_TEXT_BOUNDARY, "사용자 가정과 작성 규칙에 따른 모델 내부 결과이며 실제 LoL 승패·승률 예측이 아닙니다. 실제 선수·챔피언·룬·아이템 효과는 반영하지 않았습니다.");
       const winner = run.teams[run.result.winner];
@@ -61,8 +61,8 @@ test("completed assumption experiment: plain result text and share panel", async
         const team = run.teams[core], state = run.result.states[core];
         const side = team.sideAtRun === "BLUE" ? "블루" : "레드";
         assert.ok(lines.some((line) => line.startsWith(`- ${team.name} (실행 당시 ${side}): 라인 ${team.assumptions.lane} · 운영 ${team.assumptions.tempo} · 한타 ${team.assumptions.teamfight}`)), core);
-        assert.ok(lines.some((line) => line.startsWith(`- ${team.name}: `) && line.includes(`모델 킬 ${state.kills}`) && line.includes(`추상 오브젝트 ${state.objectives}`) &&
-          line.includes(`기지 내구도 ${state.base}/100`) && line.includes(`모델 자원 ${state.gold.toLocaleString("en-US")}`)), core);
+        assert.ok(lines.some((line) => line.startsWith(`- ${team.name}: `) && line.includes(`모델 킬 ${state.kills}`) && line.includes(`가상 오브젝트 ${state.objectives}`) &&
+          line.includes(`기지 내구도 ${state.base}/100`) && line.includes(`가상 골드 ${state.gold.toLocaleString("en-US")}`)), core);
       }
       // Two separate teams, assumptions matched to their own source team.
       assert.notEqual(run.teams.team_a.sourceId, run.teams.team_b.sourceId);
@@ -73,7 +73,7 @@ test("completed assumption experiment: plain result text and share panel", async
       for (const id of [teamA.team_id, teamB.team_id]) if (!names.includes(id)) assert.ok(!text.includes(id), id);
       for (const p of players.slice(0, 10)) if (!names.includes(p.player_id) && String(p.player_id).length > 3) assert.ok(!text.includes(p.player_id), p.player_id);
       assert.ok(!/champ\d/.test(text));
-      assert.ok(!/[{}[\]"]/.test(text.replace(/^\[가정 실험 요약\]/, "")), "no JSON");
+      assert.ok(!/[{}[\]"]/.test(text.replace(/^\[가상 경기 요약\]/, "")), "no JSON");
       assert.ok(!/GROWTH|SKIRMISH|OBJECTIVE|team_a|team_b/.test(text));
     });
 
@@ -151,16 +151,16 @@ test("completed assumption experiment: plain result text and share panel", async
       const other = runOf("8", drafts(custom, { ...E.NEUTRAL_DRAFT }), 4);
       const otherText = textOf(other);
       assert.equal(otherText.ok, true);
-      assert.ok(otherText.text.includes("고정 시드 8") && !otherText.text.includes("고정 시드 7"));
+      assert.ok(otherText.text.includes("고정 재현 번호 8") && !otherText.text.includes("고정 재현 번호 7"));
     });
 
     await t.test("share panel SSR: disabled before end, enabled at end, no textarea initially", () => {
       const before = renderToStaticMarkup(createElement(ExperimentResultSharePanel, { run, shownMinute: 0 }));
-      assert.match(before, /<button[^>]*disabled=""[^>]*>가정 실험 요약 복사<\/button>/);
+      assert.match(before, /<button[^>]*disabled=""[^>]*>가상 경기 요약 복사<\/button>/);
       assert.ok(before.includes("결과까지 확인하면"));
       assert.ok(!before.includes("<textarea"));
       const after = renderToStaticMarkup(createElement(ExperimentResultSharePanel, { run, shownMinute: run.endMinute }));
-      assert.match(after, /<button[^>]*>가정 실험 요약 복사<\/button>/);
+      assert.match(after, /<button[^>]*>가상 경기 요약 복사<\/button>/);
       assert.ok(!/<button[^>]*disabled/.test(after));
       assert.ok(!after.includes("<textarea"));
       const broken = renderToStaticMarkup(createElement(ExperimentResultSharePanel, { run: mutate((r) => { r.result.winner = "team_c"; }), shownMinute: run.endMinute }));

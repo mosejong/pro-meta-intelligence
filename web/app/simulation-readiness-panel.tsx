@@ -285,11 +285,11 @@ export function SimulationReadinessPanel({ report, blueTeam, redTeam, selections
         </fieldset>;
       })}</div>}
       {hasHistoricalPlayers && <div className="simulation-readiness-issues simulation-readiness-mixed" role="status">
-        <p><b>현재·시즌 선수가 섞인 선수 구성입니다.</b> 현재 선수만의 입력은 만들지 않습니다. 선수·로스터 탭에서 관측 문맥을 준비한 뒤 아래 확인란을 선택하면, 이 명단을 고정 참고 문맥으로 둔 가정 실험 입력을 만들 수 있습니다. 선수 구성은 그대로 유지됩니다.</p>
+        <p><b>현재·시즌 선수가 섞인 선수 구성입니다.</b> 현재 선수만의 입력은 만들지 않습니다. 선수·로스터 탭에서 관측 문맥을 준비하고 아래 확인란을 켜면, 선수 구성은 그대로 둔 채 이 명단을 참고용으로 둔 가상 경기를 돌릴 수 있습니다.</p>
         {!preparation && <p>관측 문맥이 준비되지 않았습니다(사용 켜기 → 관측 문맥 준비). 사용을 켠 것만으로는 실행 입력을 만들지 않습니다.</p>}
         {preparation && <label className="simulation-readiness-mixed-confirm">
           <input type="checkbox" checked={mixedConfirmed} disabled={disabled} onChange={(event) => setMixedConfirmed(event.currentTarget.checked)} />
-          <span>혼합 명단을 고정 참고 문맥으로 가정 실험에 사용</span>
+          <span>혼합 명단을 참고용으로 가상 경기에 사용</span>
         </label>}
         <p className="simulation-readiness-mixed-notice">{MIXED_SCOPE_NOTICE}</p>
         {preparation && mixedConfirmed && !mixedSnapshot && <p role={mixedCurrent?.message ? "alert" : "status"}>{mixedCurrent?.message || "혼합 실행 입력을 확인하는 중입니다…"}</p>}

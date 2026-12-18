@@ -50,15 +50,15 @@ async function mixedReady(page) {
 async function finishedMixedRun(page) {
   await mixedReady(page);
   const ready = readiness(page);
-  await ready.getByRole("checkbox", { name: "혼합 명단을 고정 참고 문맥으로 가정 실험에 사용" }).check();
+  await ready.getByRole("checkbox", { name: "혼합 명단을 참고용으로 가상 경기에 사용" }).check();
   await expect(ready.locator(".simulation-readiness-mixed-ready")).toBeVisible();
-  await panel(page).getByLabel("재현 번호 (시드)", { exact: true }).fill("4242");
+  await panel(page).getByLabel("재현 번호", { exact: true }).fill("4242");
   await panel(page).locator('button[type="submit"]').click();
   const result = panel(page).locator(".experiment-replay-result");
   await expect(result.locator(".experiment-replay-identity")).toContainText("실행 #1");
   const slider = result.locator('.experiment-replay-seek input[type="range"]');
   const share = result.locator(".experiment-result-share");
-  const copy = share.getByRole("button", { name: "가정 실험 요약 복사", exact: true });
+  const copy = share.getByRole("button", { name: "가상 경기 요약 복사", exact: true });
   await expect(copy).toBeDisabled();
   await slider.focus(); await slider.press("End");
   await expect(copy).toBeEnabled();
@@ -88,7 +88,7 @@ test("a finished mixed run copies its full frozen context; seek back hides it; l
   expect(copied).toMatch(/관측 문맥 키 [0-9a-f]{64}/);
   expect(copied).toMatch(/시즌 자료 provenance [0-9a-f]{64}/);
   expect(copied).toContain("준비 시각 ");
-  expect(copied).toContain("고정 시드 4242");
+  expect(copied).toContain("고정 재현 번호 4242");
   expect(copied).toContain("실행을 복원하는 링크가 아닙니다");
   expect(copied).toContain("선수·챔피언·시즌 효과나 실제 승률은 계산하지 않았습니다");
   expect((copied.match(/^- (탑|정글|미드|바텀|서포터): /gm) ?? []).length).toBe(10);
@@ -121,7 +121,7 @@ test("clipboard refused: the same full mixed text is offered for manual copy", a
   await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => { throw new Error("denied"); } } }));
   const { share, copy } = await finishedMixedRun(page);
   await copy.click();
-  const manual = share.getByLabel("가정 실험 요약 글 (직접 복사)", { exact: true });
+  const manual = share.getByLabel("가상 경기 요약 글 (직접 복사)", { exact: true });
   await expect(manual).toBeVisible();
   const value = await manual.inputValue();
   expect(value).toContain("[혼합 명단 · 고정 참고 문맥]");

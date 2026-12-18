@@ -28,11 +28,11 @@ export const MAX_RESULT_TEXT_CHARS = 2000;
 /** Separate cap for the mixed text: ten players with full IDs, champions and four 64-hex digests fit well within it. */
 export const MAX_MIXED_RESULT_TEXT_CHARS = 6000;
 export const MIXED_RESULT_TEXT_BOUNDARY =
-  "명단·밴픽은 고정 참고 문맥이며 선수·챔피언·시즌 효과나 실제 승률은 계산하지 않았습니다. 모델은 팀 가정·시드·추상 규칙만 사용했습니다. 이 글은 실행을 복원하는 링크가 아닙니다.";
+  "명단·밴픽은 고정 참고 문맥이며 선수·챔피언·시즌 효과나 실제 승률은 계산하지 않았습니다. 모델은 팀 가정·재현 번호·정해진 규칙만 사용했습니다. 이 글은 실행을 복원하는 링크가 아닙니다.";
 export type ResultTextOptions = { nameOf?: (championId: string) => string };
 
 const fieldLabels: Record<(typeof ASSUMPTION_FIELDS)[number], string> = { lane: "라인", tempo: "운영", teamfight: "한타" };
-const reasonLabels = { BASE_DESTROYED: "모델 기지 내구도 0", TIME_LIMIT: `${MAX_MINUTE}분 제한 도달 (기지 내구도·모델 자원 비교)` } as const;
+const reasonLabels = { BASE_DESTROYED: "모델 기지 내구도 0", TIME_LIMIT: `${MAX_MINUTE}분 제한 도달 (기지 내구도·가상 골드 비교)` } as const;
 const sideLabels = { BLUE: "블루", RED: "레드" } as const;
 const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
 // C0/C1 controls (incl. newlines) and bidi embedding/override/isolate/mark characters.
@@ -201,9 +201,9 @@ function build(run: ExperimentRun, shownMinute: number, options: ResultTextOptio
   const mixed = mixedScope ? mixedLines(snapshot, fixed, options.nameOf ?? ((id) => id)) : [];
 
   const lines = [
-    `[가정 실험 요약] 실행 #${runId}`,
+    `[가상 경기 요약] 실행 #${runId}`,
     "실행 당시 고정 기록입니다. 현재 화면의 입력란과 다를 수 있습니다.",
-    `패치 ${patch} · 자료 기준 시각 ${cutoff} · 고정 시드 ${seed} · 규칙 ${SIMULATION_RULESET}`,
+    `패치 ${patch} · 자료 기준 시각 ${cutoff} · 고정 재현 번호 ${seed} · 규칙 ${SIMULATION_RULESET}`,
     ...(mixedScope ? [`모델 ${exactId(snapshot.model)}`] : []),
     ...mixed,
     "",
@@ -214,7 +214,7 @@ function build(run: ExperimentRun, shownMinute: number, options: ResultTextOptio
     `모델 내부 승자: ${nameOfCore(winner)}`,
     ...CORE_TEAM_IDS.map((core) => {
       const s = states[core];
-      return `- ${nameOfCore(core)}: 모델 자원 ${groupDigits(s.gold)} · 모델 킬 ${s.kills} · 추상 오브젝트 ${s.objectives} · 기지 내구도 ${s.base}/100`;
+      return `- ${nameOfCore(core)}: 가상 골드 ${groupDigits(s.gold)} · 모델 킬 ${s.kills} · 가상 오브젝트 ${s.objectives} · 기지 내구도 ${s.base}/100`;
     }),
     "",
     RESULT_TEXT_BOUNDARY,

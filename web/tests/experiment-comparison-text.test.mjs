@@ -47,7 +47,7 @@ test("completed single A/B comparison: plain text and share panel", async (t) =>
     /** Every value in the text is checked against the existing comparison, not against hard-coded numbers. */
     const assertMatchesComparison = (text, c, labels) => {
       for (const team of c.outcome.teams) {
-        const line = text.split("\n").find((l) => l.startsWith(`- ${labels[team.sourceId]}: 모델 자원`));
+        const line = text.split("\n").find((l) => l.startsWith(`- ${labels[team.sourceId]}: 가상 골드`));
         assert.ok(line, `outcome line for ${labels[team.sourceId]}`);
         for (const stat of X.OUTCOME_STATS) {
           const unit = stat === "base" ? "/100" : "";
@@ -71,7 +71,7 @@ test("completed single A/B comparison: plain text and share panel", async (t) =>
       assert.match(text, /보관된 두 실행의 비교/);
       assert.ok(text.includes(T.COMPARISON_TEXT_BOUNDARY));
       assert.match(text, /실제 LoL 승패·승률 예측이 아닙니다/);
-      assert.match(text, /고정 시드 \d+ · 규칙 /);
+      assert.match(text, /고정 재현 번호 \d+ · 규칙 /);
       assert.doesNotMatch(text, /team_a|team_b|\{|\}|"/);
       for (const run of runs) {
         for (const core of E.CORE_TEAM_IDS) assert.ok(!text.includes(run.teams[core].sourceId), "no source team ID");
@@ -106,7 +106,7 @@ test("completed single A/B comparison: plain text and share panel", async (t) =>
       const out = T.buildExperimentComparisonText(a, b, b.endMinute);
       assert.equal(out.ok, true);
       assertMatchesComparison(out.text, c, names(b));
-      assert.match(out.text, /가정 변경 없음 · 같은 가정·고정 시드이므로 모델 결과 차이는 0입니다/);
+      assert.match(out.text, /가정 변경 없음 · 같은 가정·고정 재현 번호이므로 모델 결과 차이는 0입니다/);
       assert.doesNotMatch(out.text, /\(\+/);
     });
 

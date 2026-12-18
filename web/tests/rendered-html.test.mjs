@@ -679,7 +679,8 @@ test("server-renders the team analyst surface", async () => {
   assert.match(html, /우선 검토/);
   assert.match(html, /팀 데이터 경계/);
   assert.match(html, /인쇄 \/ PDF/);
-  assert.match(html, /JSON 내보내기/);
+  assert.match(html, /파일로 저장/);
+  assert.doesNotMatch(html, /JSON 내보내기/);
   assert.match(html, /출전 권고가 아닙니다/);
   assert.match(html, /HUMAN DECISION · DEVICE LOCAL/);
   assert.match(html, /이 후보를 어떻게 처리할지 기록/);

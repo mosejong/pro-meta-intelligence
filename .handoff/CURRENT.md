@@ -1,7 +1,12 @@
 # 현재 인계 상태
 
 - 갱신: 2026-12-18 · 브랜치 `dev/launch`
-- 방금 한 작업: LM38 — 웹 단위 테스트 묶음 시간 단축(`docs/DEVELOPMENT_LOG.md` LM38 항목). 완료 표시는 AIWS가 한다.
+- 방금 한 작업: LM31 — 개발자 용어·긴 안내문 정리, 시즌 목록에서 자료 없는 연도 제외(`docs/DEVELOPMENT_LOG.md` LM31 항목, 바꾼 문구 표 포함). 완료 표시는 AIWS가 한다.
+  - 용어: 모델 자원 → 가상 골드, 추상 오브젝트 → 가상 오브젝트, 가정 실험 → 가상 경기, 시드 → 재현 번호, 추상 규칙 → 정해진 규칙, JSON 내보내기 → 파일로 저장(3곳). `roster-observation-panel.tsx` 개발자 값은 '고급: 자료 확인 값' 접기로 이동. 계산·저장·링크 형식은 그대로다.
+  - 시즌 목록: `season-player-cards.ts` 새 `loadedSeasonYears`·`shownSeasonYear`, `season-lineup-panel.tsx`는 `LOADED` 연도만 옵션으로 보인다. 볼 연도가 없으면 선택을 끄고 안내를 보인다.
+  - 테스트: `season-player-cards.test.mjs` 3개 추가, 단위 9개·e2e 14개 문구 단언 갱신. 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 복사 글 길이 상한 여유, 실제 화면, grep 밖 e2e 의존, 타입 검사·lint.
+  - 나중 결정 후보: '모델 킬'·'모델 내부 승자'도 '가상' 계열로 바꿀지(LM19 단언 고정이라 이번엔 유지).
+- 이전 작업: LM38 — 웹 단위 테스트 묶음 시간 단축(`docs/DEVELOPMENT_LOG.md` LM38 항목). 완료 표시는 AIWS가 한다.
   - 후속 구현(Codex): 운영 세션 단독 측정에서 rendered-html 개선은 유효하지만 전체 200초 기준은 미달로 판정됐다. AIWS 실측값은 완료 기록 참조. 기존 승인에 따라 후속 최적화를 구현했고 재검수·운영 세션 재측정을 기다린다(직접 테스트 실행 없음).
   - `web/tests/shared-vite.mjs` 추가: team-selection-flow·locale·legal-notice·feed-display-label·draft-exchange의 동일 Vite 설정과 파일별 수명주기를 공용화했다. 정상 실행에서 서버 준비 호출은 합계 22회에서 파일별 1회씩 5회로 바뀐다. SSR 모듈을 재사용하며 실제 종료는 루트 after 훅에서 한다. 기존 finally의 close는 대여 반환용 무동작이다. 시작 실패는 다시 시도하고 종료 실패는 훅 실패로 전달한다(실행 검증 미확인).
   - 변경 5개 파일의 테스트 선언 27개와 준비 코드를 제외한 본문 일치 확인(정적 대조). solo-draft-explanation·practice-rename·roster-observation-practice는 이미 파일별 서버 1개이므로 유지했다. 시간 제한·실행 목록·제품 코드 불변. 이번 후속 변경의 속도 개선 폭과 200초 기준 달성은 미측정.

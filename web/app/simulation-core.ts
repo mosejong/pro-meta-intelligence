@@ -131,7 +131,7 @@ export function replayManagerFile(text: string): ManagerReplay {
       Object.keys(expected).every(key => matches(expected[key], actual[key]));
     return expected === actual;
   };
-  if (!matches(result, value.result)) return { ok: false, error: "기록된 결과가 입력·시드·규칙으로 재계산한 결과와 다릅니다." };
+  if (!matches(result, value.result)) return { ok: false, error: "기록된 결과가 입력·재현 번호·규칙으로 재계산한 결과와 다릅니다." };
   return { ok: true, result };
 }
 

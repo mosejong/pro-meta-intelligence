@@ -168,10 +168,11 @@ test("fixed-draft assumption experiment: adapter, mapping, frames and playback",
       const html = renderToStaticMarkup(createElement(ExperimentReplayPanel, { readyInput: null, blocked: false, nameOf: (id) => id }));
       assert.match(html, /추상 모델 실행/);
       assert.match(html, /실제 LoL 승률이나 실제 경기 재현이 아니며/);
-      assert.match(html, /<button type="submit" disabled="">가정 실험 실행/);
+      assert.match(html, /<button type="submit" disabled="">가상 경기 실행/);
       assert.doesNotMatch(html, /모델 내부 결과/);
-      assert.match(html, /실행 원본과 재생 입력은 이 브라우저 화면에만 있고 저장되지 않아 페이지를 떠나면 사라집니다/);
-      assert.match(html, /가정값·시드만 담은 링크를 복사할 수 있습니다/);
+      // LM31: shortened help keeps "not saved, gone when leaving" and the link contents.
+      assert.match(html, /결과는 저장되지 않아 페이지를 떠나면 사라집니다/);
+      assert.match(html, /가정값·재현 번호만 담은 링크를 복사할 수 있습니다/);
       assert.match(html, /실행 원본·밴픽·선수·역할·분석자료는 링크에 들어가지 않습니다/);
       assert.doesNotMatch(html, /저장·링크 공유되지 않아/, "old wording no longer matches the assumption-only link");
       assert.match(html, /<summary>가정값만 공유<\/summary>/);
@@ -179,10 +180,10 @@ test("fixed-draft assumption experiment: adapter, mapping, frames and playback",
       assert.match(html, /<button type="button" disabled=""[^>]*>가정값 적용<\/button>/);
       assert.doesNotMatch(html, /실행은 이 화면 메모리에만 있으며 저장·공유되지 않습니다/);
       const ready = renderToStaticMarkup(createElement(ExperimentReplayPanel, { readyInput: snapshot, blocked: false, nameOf: (id) => id }));
-      assert.match(ready, /<button type="submit">가정 실험 실행/);
+      assert.match(ready, /<button type="submit">가상 경기 실행/);
       assert.equal((ready.match(/value="0"/g) ?? []).length, 6, "six neutral assumptions");
-      assert.doesNotMatch(ready, /가정 실험 재생|모델 내부 결과/, "no run before the explicit click");
-      const expectedHelp = { lane: "모델 자원이 분마다 늘어나는 양에 반영됩니다.", tempo: "모델 자원 증가와 모델 교전 판정 양쪽에 반영됩니다.", teamfight: "모델 교전 판정에 반영됩니다." };
+      assert.doesNotMatch(ready, /가상 경기 재생|모델 내부 결과/, "no run before the explicit click");
+      const expectedHelp = { lane: "가상 골드가 분마다 늘어나는 양에 반영됩니다.", tempo: "가상 골드 증가와 모델 교전 판정 양쪽에 반영됩니다.", teamfight: "모델 교전 판정에 반영됩니다." };
       const assumptionInputs = [...ready.matchAll(/<input id="(experiment-(lane|tempo|teamfight)-[A-Za-z0-9_-]+)"[^>]*>/g)];
       assert.equal(assumptionInputs.length, 6, "six assumption inputs");
       const helpIds = new Set();

@@ -5,7 +5,7 @@ import { ROSTER_ROLES, type RosterRole } from "./roster-scenario";
 import { MIXED_SEASON_SCOPE, type SimulationInputSnapshot } from "./simulation-scenario";
 
 /** Shown with every mixed CURRENT/SEASON input, before the run and on its frozen result. */
-export const MIXED_SCOPE_NOTICE = "명단·밴픽은 고정 참고 문맥이며 선수·챔피언·시즌 효과나 실제 승률은 계산하지 않고, 직접 가정·seed·추상 규칙만 사용합니다.";
+export const MIXED_SCOPE_NOTICE = "명단·밴픽은 고정 참고 문맥이며 선수·챔피언·시즌 효과나 실제 승률은 계산하지 않고, 직접 가정·재현 번호·정해진 규칙만 사용합니다.";
 
 const roleLabels: Record<RosterRole, string> = { TOP: "탑", JUNGLE: "정글", MID: "미드", BOTTOM: "바텀", SUPPORT: "서포터" };
 const SIDES = ["BLUE", "RED"] as const;

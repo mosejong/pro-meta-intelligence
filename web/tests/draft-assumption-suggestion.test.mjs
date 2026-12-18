@@ -332,7 +332,7 @@ test("LM20a draft assumption suggestion rules", async (t) => {
       assert.match(text, /data-rule="OWN_PRIORITY_PICKED"/);
       assert.doesNotMatch(text, /현재 밴픽 제안값으로 채우기/, "nothing to restore while inputs equal the suggestion");
       assert.doesNotMatch(text, /추천 픽|이 픽을 하(라|세요)|승률 \d|확률 \d/);
-      assert.doesNotMatch(html, /aria-label="가정 실험 재생"/, "no run on render");
+      assert.doesNotMatch(html, /aria-label="가상 경기 재생"/, "no run on render");
       // Draft 2 gives other start values (the draft reaches the inputs only through the suggestion).
       const html2 = renderToStaticMarkup(createElement(ExperimentReplayPanel, { readyInput: s2, blocked: false, nameOf: (id) => id, report: ctx.report }));
       const valueOf2 = (team, field) => html2.match(new RegExp(`id="experiment-${field}-${team.replace(/[^A-Za-z0-9_-]/g, "_")}"[^>]*value="([^"]*)"`))?.[1];

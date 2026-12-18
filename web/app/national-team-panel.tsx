@@ -131,7 +131,7 @@ export function NationalTeamPanel({ report, nameOf }: { report: RadarReport; nam
         <div className="national-backup">
           <label>검증 기록 JSON 가져오기<input type="file" accept=".json,application/json" disabled={!ready || storageBlocked || importing} onChange={importChecks} /></label>
           <p>기존 기록에 합칩니다. 같은 기록의 예상·기준이 같으면 중복을 생략하고, 추가된 판정은 복원합니다. 예상이나 완료된 판정이 충돌하면 파일 전체를 취소합니다. 최대 30건 · 200KB.</p>
-          {checks.length > 0 && <button type="button" onClick={exportChecks}>검증 기록 JSON 내보내기</button>}
+          {checks.length > 0 && <button type="button" onClick={exportChecks}>검증 기록 파일로 저장</button>}
         </div>
         <form onSubmit={freeze} className="national-check-form">
           <p>기록 대상: <b>{subject}</b></p>

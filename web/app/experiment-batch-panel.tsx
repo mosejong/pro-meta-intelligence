@@ -106,7 +106,7 @@ export function ExperimentBatchPanel({ baseline, run, shownMinute, ready, label 
       <ul>
         {result.context.teamOrder.map((id) => <li key={id} data-source-id={id}>
           <b>{label(id)}</b> 모델 안에서 이 팀 쪽으로 끝난 반복 A {result.summary.wins[id].a}/{result.summary.denominator}회 → B {result.summary.wins[id].b}/{result.summary.denominator}회
-          <br /><small>모델 자원 B−A {spread(result.summary.gold[id])} · 모델 킬 B−A {spread(result.summary.kills[id])}</small>
+          <br /><small>가상 골드 B−A {spread(result.summary.gold[id])} · 모델 킬 B−A {spread(result.summary.kills[id])}</small>
         </li>)}
         <li>모델 종료 분 B−A {spread(result.summary.minute)}</li>
       </ul>

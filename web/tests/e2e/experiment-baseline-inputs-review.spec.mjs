@@ -5,7 +5,7 @@ import { showPanel } from "./studio-panels.mjs";
 const p = page => page.locator("section.experiment-replay");
 const c = page => p(page).locator("details.experiment-comparison");
 const inputs = page => p(page).locator('.experiment-replay-team input[type="number"]');
-const seed = page => p(page).getByLabel("재현 번호 (시드)", { exact: true });
+const seed = page => p(page).getByLabel("재현 번호", { exact: true });
 const run = page => p(page).locator('button[type="submit"]');
 const slider = page => p(page).locator('.experiment-replay-seek input[type="range"]');
 const load = page => c(page).getByRole("button", { name: "기준 A의 가정값 불러오기", exact: true });

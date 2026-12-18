@@ -113,7 +113,7 @@ export function ExperimentInputLinkPanel({ run, shownMinute, readyInput, blocked
     const next = planExperimentLinkApply(fresh.link, readyInput, blocked);
     if (!next.ok) { setApplied({ key: incomingKey, message: gateText[next.reason] }); return; }
     onApply(next);
-    setApplied({ key: incomingKey, message: "두 팀 가정값과 시드 입력란만 바꿨습니다. 결과를 보려면 직접 실행하세요." });
+    setApplied({ key: incomingKey, message: "두 팀 가정값과 재현 번호 입력란만 바꿨습니다. 결과를 보려면 직접 실행하세요." });
   }
 
   const order = readyInput ? sourceTeamOrder(readyInput) : null;
@@ -121,7 +121,7 @@ export function ExperimentInputLinkPanel({ run, shownMinute, readyInput, blocked
     if (readyInput && order?.includes(id)) return readyInput.draft.teams.BLUE.id === id ? readyInput.draft.teams.BLUE.name : readyInput.draft.teams.RED.name;
     return `팀 ${index + 1}`;
   };
-  const copyNote = !run ? "가정 실험을 실행하고 결과까지 확인하면 가정값 링크를 복사할 수 있습니다."
+  const copyNote = !run ? "가상 경기를 실행하고 결과까지 확인하면 가정값 링크를 복사할 수 있습니다."
     : !complete ? "결과까지 확인하면 이 실행의 가정값 링크를 복사할 수 있습니다." : copyError?.text ?? "";
   const incomingNote = !incoming ? "" : !incoming.ok ? (linkRefusalText[incoming.reason] ?? "가정값 링크가 손상되었거나 형식이 맞지 않아 미리보기를 표시하지 않습니다.")
     : plan && !plan.ok ? gateText[plan.reason] : "";
@@ -134,7 +134,7 @@ export function ExperimentInputLinkPanel({ run, shownMinute, readyInput, blocked
       <button type="button" disabled={!complete || copy?.status === "copying"} onClick={copyLink}
         aria-describedby={copyNote ? "experiment-input-link-copy-note" : undefined}>가정값 링크 복사</button>
       {copyNote && <p id="experiment-input-link-copy-note">{copyNote}</p>}
-      <p role="status">{copy?.status === "copying" ? "복사하는 중…" : copy?.status === "copied" ? "실행 당시 고정된 가정값·시드만 담은 링크를 복사했어요."
+      <p role="status">{copy?.status === "copying" ? "복사하는 중…" : copy?.status === "copied" ? "실행 당시 고정된 가정값·재현 번호만 담은 링크를 복사했어요."
         : copy?.status === "manual" ? "자동 복사를 할 수 없어요. 아래 주소를 직접 선택해 복사하세요." : ""}</p>
       {copy?.status === "manual" && <textarea readOnly value={copy.url} rows={3}
         aria-label="가정값 링크 (직접 복사)" onFocus={(event) => event.currentTarget.select()} />}
@@ -142,7 +142,7 @@ export function ExperimentInputLinkPanel({ run, shownMinute, readyInput, blocked
 
     <section className="experiment-input-link-incoming" aria-label="받은 가정값 링크">
       {incoming?.ok ? <>
-        <p><b>링크에서 받은 가정값</b> (현재 입력이 아님) · 시드 {incoming.link.seed} · 패치 {readyInput ? (readyInput.patch === incoming.link.patch ? "현재 자료와 같음" : "현재 자료와 다름") : "입력 준비 후 확인"}</p>
+        <p><b>링크에서 받은 가정값</b> (현재 입력이 아님) · 재현 번호 {incoming.link.seed} · 패치 {readyInput ? (readyInput.patch === incoming.link.patch ? "현재 자료와 같음" : "현재 자료와 다름") : "입력 준비 후 확인"}</p>
         <ul>{incoming.link.teams.map((team, index) => <li key={index}>
           <b>{teamLabel(team.id, index)}</b>{" "}
           {ASSUMPTION_FIELDS.map((field) => `${fieldLabels[field]} ${plainDecimal(team[field]) ?? "?"}`).join(" · ")}

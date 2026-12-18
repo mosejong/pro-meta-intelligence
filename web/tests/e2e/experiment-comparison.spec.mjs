@@ -50,7 +50,7 @@ test("keep finished run as A → change one assumption → B hidden until its en
   await readyInput(page);
 
   const inputs = panel(page).locator('.experiment-replay-team input[type="number"]');
-  const seed = panel(page).getByLabel("재현 번호 (시드)", { exact: true });
+  const seed = panel(page).getByLabel("재현 번호", { exact: true });
   const runButton = panel(page).locator('button[type="submit"]');
   const result = panel(page).locator(".experiment-replay-result");
   const slider = result.locator('.experiment-replay-seek input[type="range"]');

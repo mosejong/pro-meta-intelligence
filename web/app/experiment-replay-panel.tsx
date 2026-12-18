@@ -52,13 +52,13 @@ type ExperimentReplayPanelProps = {
 const fieldLabels: Record<AssumptionField, string> = { lane: "라인", tempo: "운영", teamfight: "한타" };
 // Plain-language effect of each assumption inside the abstract model only (no coefficients, no real stats).
 const fieldHelp: Record<AssumptionField, string> = {
-  lane: "모델 자원이 분마다 늘어나는 양에 반영됩니다.",
-  tempo: "모델 자원 증가와 모델 교전 판정 양쪽에 반영됩니다.",
+  lane: "가상 골드가 분마다 늘어나는 양에 반영됩니다.",
+  tempo: "가상 골드 증가와 모델 교전 판정 양쪽에 반영됩니다.",
   teamfight: "모델 교전 판정에 반영됩니다.",
 };
 const roleLabels: Record<RosterRole, string> = { TOP: "탑", JUNGLE: "정글", MID: "미드", BOTTOM: "바텀", SUPPORT: "서포터" };
 const sideLabel = (side: "BLUE" | "RED") => side === "BLUE" ? "블루" : "레드";
-const reasonLabel = { BASE_DESTROYED: "모델 기지 내구도 0", TIME_LIMIT: `${MAX_MINUTE}분 제한 도달 (기지 내구도·모델 자원 비교)` } as const;
+const reasonLabel = { BASE_DESTROYED: "모델 기지 내구도 0", TIME_LIMIT: `${MAX_MINUTE}분 제한 도달 (기지 내구도·가상 골드 비교)` } as const;
 const draftsEqual = (a: AssumptionDraft, b: Record<AssumptionField, number>) =>
   ASSUMPTION_FIELDS.every((field) => Number(a[field]) === b[field] && a[field].trim() !== "");
 
@@ -72,9 +72,9 @@ export function ExperimentReplayStates({ run, frame }: { run: ExperimentRun; fra
       return <div key={core} className={`experiment-replay-state ${team.sideAtRun.toLowerCase()}`} data-core={core}>
         <h4>{team.name}</h4>
         <dl>
-          <div><dt>모델 자원 <small>(실제 골드 아님)</small></dt><dd data-stat="gold">{state.gold.toLocaleString("ko-KR")}</dd></div>
+          <div><dt>가상 골드 <small>(실제 골드 아님)</small></dt><dd data-stat="gold">{state.gold.toLocaleString("ko-KR")}</dd></div>
           <div><dt>모델 킬</dt><dd data-stat="kills">{state.kills}</dd></div>
-          <div><dt>추상 오브젝트</dt><dd data-stat="objectives">{state.objectives}</dd></div>
+          <div><dt>가상 오브젝트</dt><dd data-stat="objectives">{state.objectives}</dd></div>
           <div><dt>기지 내구도</dt><dd data-stat="base">{state.base}/100</dd></div>
         </dl>
         <meter min={0} max={100} value={state.base} aria-label={`${team.name} 모델 기지 내구도`} />
@@ -176,12 +176,13 @@ export function ExperimentReplayPanel({ readyInput, blocked, nameOf, report = nu
 
   return <section className="experiment-replay" lang="ko" aria-labelledby="experiment-replay-title">
     <header>
-      <h3 id="experiment-replay-title">고정 밴픽 가정 실험·재생</h3>
+      <h3 id="experiment-replay-title">이 밴픽으로 가상 경기 돌려 보기</h3>
       <p className="experiment-replay-boundary" role="note">사용자 가정에 따른 추상 모델 실행입니다. 실제 LoL 승률이나 실제 경기 재현이 아니며, 챔피언·선수·시즌 기록은 모델 계산에 들어가지 않습니다. 밴픽은 아래 가정값 제안(작성 규칙, 고칠 수 있음)을 통해서만 반영됩니다.</p>
     </header>
     <details className="experiment-replay-help">
       <summary>모델 설명</summary>
-      <p>각 팀의 라인·운영·한타 가정(-1~1, 기본 0 중립)과 시드로 작성된 규칙(assumption-manager-v1)을 한 번 실행합니다. 계수는 작성자 규칙이며 학습된 효과가 아닙니다. 모델 자원은 실제 경기 골드가 아니고, 오브젝트는 추상 진행 단계입니다. 같은 입력·시드는 항상 같은 결과를 냅니다. 실행 원본과 재생 입력은 이 브라우저 화면에만 있고 저장되지 않아 페이지를 떠나면 사라집니다. 끝까지 재생한 실행은 요약 글과, 아래 &apos;가정값만 공유&apos;의 가정값·시드만 담은 링크를 복사할 수 있습니다. 실행 원본·밴픽·선수·역할·분석자료는 링크에 들어가지 않습니다.</p>
+      <p>팀마다 라인·운영·한타 값(-1~1, 0이 보통)과 재현 번호를 넣으면 정해진 규칙(assumption-manager-v1)으로 한 번 돌립니다. 가상 골드·가상 오브젝트는 실제 경기 수치가 아니고, 결과는 저장되지 않아 페이지를 떠나면 사라집니다.</p>
+      <p>끝까지 본 뒤 요약 글과 가정값·재현 번호만 담은 링크를 복사할 수 있습니다. 실행 원본·밴픽·선수·역할·분석자료는 링크에 들어가지 않습니다.</p>
     </details>
     {run?.snapshot.scope === MIXED_SEASON_SCOPE
       ? <p className="experiment-mixed-unsupported" role="note">현재·시즌 선수 혼합 실행은 가정값 링크를 만들지 않습니다. 링크는 명단·시즌 문맥을 담지 않아 받는 쪽에서 같은 조건을 재현할 수 없습니다.</p>
@@ -226,28 +227,28 @@ export function ExperimentReplayPanel({ readyInput, blocked, nameOf, report = nu
       })}</div> : null}
       <div className="experiment-replay-run">
         <div className="experiment-replay-field">
-          <label htmlFor="experiment-seed">재현 번호 (시드)</label>
+          <label htmlFor="experiment-seed">재현 번호</label>
           <input id="experiment-seed" type="number" inputMode="numeric" min={0} max={4294967295} step={1} value={seedText}
             aria-invalid={seedIssue ? true : undefined} aria-describedby={`experiment-seed-help${seedIssue ? " experiment-seed-issue" : ""}`}
             onChange={(event) => setSeedText(event.target.value)} />
           <small id="experiment-seed-help">같은 번호와 가정값이면 언제나 같은 흐름이 나옵니다. 번호를 바꾸면 우연 요소만 달라집니다.</small>
           {seedIssue && <small id="experiment-seed-issue" className="experiment-replay-issue">{seedIssue}</small>}
         </div>
-        <button type="submit" disabled={!canRun}>{run ? "현재 입력으로 새 실행" : "가정 실험 실행"}</button>
+        <button type="submit" disabled={!canRun}>{run ? "현재 입력으로 새 실행" : "가상 경기 실행"}</button>
       </div>
       {blockMessage && <p className="experiment-replay-blocked" role="status">{blockMessage}</p>}
       {runError && <p role="alert">{runError}</p>}
     </form>
 
-    {run && frame && <section className="experiment-replay-result" aria-label="가정 실험 재생">
+    {run && frame && <section className="experiment-replay-result" aria-label="가상 경기 재생">
       <div className="experiment-replay-identity" role="status">
         <b>실행 #{run.runId}</b>{" · "}
-        {sameInput ? (sameAssumptions ? "현재 밴픽 입력·가정값과 같음" : "현재 밴픽 입력과 같음 · 가정값/시드 입력란은 이 실행과 다름")
+        {sameInput ? (sameAssumptions ? "현재 밴픽 입력·가정값과 같음" : "현재 밴픽 입력과 같음 · 가정값/재현 번호 입력란은 이 실행과 다름")
           : "기존 실행 · 실행 뒤 현재 밴픽 입력이 바뀌었습니다 (아래는 실행 당시 고정 입력)"}
       </div>
       <details className="experiment-replay-fixed">
         <summary>실행에 고정한 입력 보기</summary>
-        <p>실행 당시 블루 {run.snapshot.draft.teams.BLUE.name} · 레드 {run.snapshot.draft.teams.RED.name} · {run.snapshot.draft.games.length + 1}세트 · 패치 {run.snapshot.patch} · 시드 {run.seed}</p>
+        <p>실행 당시 블루 {run.snapshot.draft.teams.BLUE.name} · 레드 {run.snapshot.draft.teams.RED.name} · {run.snapshot.draft.games.length + 1}세트 · 패치 {run.snapshot.patch} · 재현 번호 {run.seed}</p>
         <ul>{CORE_TEAM_IDS.map((core) => {
           const team = teamOf(core);
           return <li key={core}><b>{team.name}</b> ({sideLabel(team.sideAtRun)}) 라인 {team.assumptions.lane} · 운영 {team.assumptions.tempo} · 한타 {team.assumptions.teamfight}

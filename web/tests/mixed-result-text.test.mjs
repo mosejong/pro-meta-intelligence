@@ -81,7 +81,7 @@ test("mixed text carries the whole frozen context: ten players, season card, cha
     const champion = mixed.snapshot.roles[teamId][role];
     assert.ok(t.includes(`챔피언 이름-${champion} [${champion}]`));
   }
-  assert.ok(t.includes("고정 시드 4242") && t.includes("팀 가정") && t.includes("모델 내부 승자"));
+  assert.ok(t.includes("고정 재현 번호 4242") && t.includes("팀 가정") && t.includes("모델 내부 승자"));
   // Human-readable provenance (Codex #172 finding 2): source versions and the season card's fixed observed team(s).
   for (const source of mixed.snapshot.sourceVersions) assert.ok(t.includes(source), `source version printed whole: ${source}`);
   assert.ok(t.includes(`분석 자료 출처 버전 ${mixed.snapshot.sourceVersions.join(" · ")}`));

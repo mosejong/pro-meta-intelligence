@@ -15,7 +15,7 @@ async function start(page) {
   await showPanel(page, "SIMULATION");
   const example = page.locator("details.simulation-example"); await open(example);
   await example.getByRole("button", { name: "이 예시로 입력 준비", exact: true }).click();
-  await p(page).getByLabel("재현 번호 (시드)", { exact: true }).fill("4242");
+  await p(page).getByLabel("재현 번호", { exact: true }).fill("4242");
   await run(page).click(); await end(page);
   await open(comparison(page));
   await comparison(page).getByRole("button", { name: "이 실행을 비교 기준 A로 보관", exact: true }).click();
@@ -52,7 +52,7 @@ test("A/B history uses common actual minutes and vanishes on rewind, mismatched 
   expect((await chart(page).locator(":scope > summary").boundingBox()).height).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   const fixed = await chart(page).innerHTML();
-  await p(page).getByLabel("재현 번호 (시드)", { exact: true }).fill("8888");
+  await p(page).getByLabel("재현 번호", { exact: true }).fill("8888");
   expect(await chart(page).innerHTML()).toBe(fixed);
   await chart(page).locator("details.experiment-resource-history-values > summary").click();
   await chart(page).screenshot({ path: testInfo.outputPath("ab-resource-difference.png") });

@@ -39,6 +39,16 @@ export function parseSeasonCardCatalog(value: unknown): SeasonCardCatalog {
   }
   return structuredClone(value) as SeasonCardCatalog;
 }
+/** LM31: seasons the year picker lists — only LOADED years, in catalog order. NOT_LOADED years are left out
+ * (they appear automatically once the catalog marks them LOADED). Missing/malformed input yields []. */
+export function loadedSeasonYears(catalog: Pick<SeasonCardCatalog, "seasons"> | null | undefined): number[] {
+  if (!catalog || !Array.isArray(catalog.seasons)) return [];
+  return catalog.seasons.filter(s => object(s) && s.status === "LOADED" && Number.isInteger(s.season)).map(s => s.season);
+}
+/** LM31: the year actually shown — the chosen year when it is listed, otherwise the first listed year; null when none is listed. */
+export function shownSeasonYear(years: readonly number[], chosen: number): number | null {
+  return years.includes(chosen) ? chosen : years[0] ?? null;
+}
 /** Match the offline generator's sorted-key UTF-8 JSON; this is integrity, not a signature. */
 export async function verifySeasonCardIntegrity(catalog: SeasonCardCatalog) {
   const canonical = (x: unknown): unknown => Array.isArray(x) ? x.map(canonical) : object(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, canonical(x[k])])) : x;

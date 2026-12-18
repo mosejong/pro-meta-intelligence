@@ -350,7 +350,7 @@ export function DraftPracticeLibraryPanel({ scenario, roster = null, season = nu
 
   return <details className="draft-practice-library" lang="ko" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary>내 연습 보관함{entries !== null ? ` · ${total}/${PRACTICE_LIMIT}` : ""}</summary>
-    <p className="draft-practice-note">이 기기에만 최대 {PRACTICE_LIMIT}개 보관합니다. 밴픽·이전 세트·직접 배정한 포지션은 저장되고, 선택하면 현재 공개 스냅샷 선수로 짠 가상 로스터와 배정한 시즌 선수(자료 버전·카드 식별자만)도 함께 저장됩니다. 시즌 선수는 불러올 때 현재 공개 시즌 자료와 같은 버전일 때만 복원됩니다. 관측 문맥 준비를 켜고 준비했다면 그 참조 기록도 함께 저장되며, 불러올 때 출처와 적용된 구성이 모두 일치할 때만 준비됨으로 복원됩니다. 감독/코치·가정 실험·기준 A는 저장되지 않습니다.</p>
+    <p className="draft-practice-note">이 기기에만 최대 {PRACTICE_LIMIT}개 보관합니다. 밴픽·이전 세트·포지션·선수 구성은 저장되며, 시즌 선수와 관측 준비는 자료 버전이 같을 때만 그대로 복원됩니다. 감독/코치·가상 경기·기준 A는 저장되지 않습니다.</p>
     <form className="draft-practice-save" onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <label htmlFor="draft-practice-name">연습 이름</label>
       <div>

@@ -65,8 +65,8 @@ for (const automatic of [false, true]) {
         await expect(slot).toHaveValue("");
       }
     }
-    await expect(page.getByRole("region", { name: "가정 실험 재생", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "가정 실험 실행", exact: true })).toBeDisabled();
+    await expect(page.getByRole("region", { name: "가상 경기 재생", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "가상 경기 실행", exact: true })).toBeDisabled();
     await page.waitForTimeout(900);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath("completed-draft-readiness.png") });

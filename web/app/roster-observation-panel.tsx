@@ -94,7 +94,7 @@ export function RosterObservationPanel({ ownerKey, report, catalog, teamIds, tea
       <label><input type="checkbox" checked={enabled} onChange={(event) => setObservationFlag(event.currentTarget.checked)} /> 사용(기본 꺼짐)</label>
     </header>
     {!enabled ? <p className="roster-observation-note">켜면 현재·시즌 선수로 채운 두 팀 10역할의 선수 참조와 자료 기준을 명시적으로 고정해 연습 보관함에 함께 보관할 수 있습니다. 꺼져 있으면 기존 저장 방식 그대로입니다.</p> : <>
-      <p className="roster-observation-note">버튼을 누른 시점의 10역할 선수 참조·분석 데이터·시즌 자료 버전을 검증해 고정합니다. 능력치·효과·승률은 만들지 않습니다. 준비한 문맥은 시뮬레이션 탭에서 직접 확인하면 가정 실험의 <b>고정 참고 문맥</b>으로 쓸 수 있습니다(모델 입력 아님). 선수 구성을 바꾸면 준비는 철회됩니다.</p>
+      <p className="roster-observation-note">지금 10명의 선수 구성과 자료 버전을 확인해 고정합니다(능력치·승률은 만들지 않음). 시뮬레이션 탭에서 확인하면 가상 경기의 <b>참고용 명단</b>으로 쓰고, 선수 구성을 바꾸면 준비가 풀립니다.</p>
       <div className="roster-observation-actions">
         <button type="button" onClick={prepareNow} disabled={blocked || preparing}>관측 문맥 준비</button>
         {preparing && <button type="button" onClick={() => sessionRef.current?.invalidate()}>준비 취소</button>}
@@ -120,14 +120,18 @@ function ObservationStatus({ status, teamIds, teamName, index, catalog }: {
   const card = (cardId: string) => catalog?.cards.find((c) => c.id === cardId) ?? null;
   return <div className="roster-observation-card" role="status" aria-label="검증된 관측 문맥">
     <p className="roster-observation-ready"><b>{restored ? "저장된 관측 문맥을 다시 확인해 복원했습니다" : "검증된 관측 문맥"}</b> · 준비 시각 <time dateTime={context.analysis_as_of}>{context.analysis_as_of}</time></p>
-    <dl className="roster-observation-basis">
-      <div><dt>context_key</dt><dd title={context.context_key}><code>{short(context.context_key)}</code></dd></div>
-      <div><dt>분석 데이터 digest</dt><dd title={context.report_evidence_digest}><code>{short(context.report_evidence_digest)}</code></dd></div>
-      <div><dt>분석 데이터 cutoff</dt><dd>{context.report_cutoff}</dd></div>
-      <div><dt>시즌 자료 provenance digest</dt><dd title={context.catalog_provenance_digest}><code>{short(context.catalog_provenance_digest)}</code></dd></div>
-      <div><dt>시즌 자료 cutoff</dt><dd>{context.catalog_cutoff}</dd></div>
-      <div><dt>analysis_as_of</dt><dd>{context.analysis_as_of}</dd></div>
-    </dl>
+    {/* LM31: developer identifiers stay available but folded under '고급'. */}
+    <details className="roster-observation-advanced">
+      <summary>고급: 자료 확인 값</summary>
+      <dl className="roster-observation-basis">
+        <div><dt>context_key</dt><dd title={context.context_key}><code>{short(context.context_key)}</code></dd></div>
+        <div><dt>분석 데이터 digest</dt><dd title={context.report_evidence_digest}><code>{short(context.report_evidence_digest)}</code></dd></div>
+        <div><dt>분석 데이터 cutoff</dt><dd>{context.report_cutoff}</dd></div>
+        <div><dt>시즌 자료 provenance digest</dt><dd title={context.catalog_provenance_digest}><code>{short(context.catalog_provenance_digest)}</code></dd></div>
+        <div><dt>시즌 자료 cutoff</dt><dd>{context.catalog_cutoff}</dd></div>
+        <div><dt>analysis_as_of</dt><dd>{context.analysis_as_of}</dd></div>
+      </dl>
+    </details>
     <div className="roster-observation-teams">
       {teamIds.slice().sort().map((teamId) => <section key={teamId} aria-label={`${teamName(teamId)} 선수 참조`}>
         <h5>{teamName(teamId)}</h5>
@@ -143,7 +147,7 @@ function ObservationStatus({ status, teamIds, teamName, index, catalog }: {
         })}</ol>
       </section>)}
     </div>
-    <p className="roster-observation-note">선수 참조와 자료 기준만 담은 기록입니다. 현재 실력·효과·승률이 아니며 모델 입력이 아닙니다. 시뮬레이션 탭에서 혼합 명단 사용을 확인하면 가정 실험의 고정 참고 문맥으로 쓸 수 있습니다.</p>
+    <p className="roster-observation-note">선수 구성과 자료 기준만 담은 기록입니다(실력·승률 아님). 시뮬레이션 탭에서 혼합 명단 사용을 확인하면 가상 경기의 참고용 명단으로 쓸 수 있습니다.</p>
   </div>;
 }
 

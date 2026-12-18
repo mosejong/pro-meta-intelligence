@@ -100,7 +100,7 @@ test("received link: notice → keyboard choose picks only the two teams, nothin
   await share.locator(":scope > summary").click();
   await share.getByRole("button", { name: "가정값 적용", exact: true }).click();
   const replay = page.locator("section.experiment-replay");
-  await expect(replay.getByLabel("재현 번호 (시드)", { exact: true })).toHaveValue("4242");
+  await expect(replay.getByLabel("재현 번호", { exact: true })).toHaveValue("4242");
   await expect(replay.locator(".experiment-replay-result")).toHaveCount(0);
   expect(errors).toEqual([]);
 });

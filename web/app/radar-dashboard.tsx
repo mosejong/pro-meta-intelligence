@@ -1049,7 +1049,7 @@ function RadarDashboardContent({ initialSpace = "ONBOARDING" }: { initialSpace?:
           </div>
           <div className="brief-actions">
             <button type="button" onClick={() => window.print()}>인쇄 / PDF</button>
-            <button type="button" onClick={downloadTeamBrief}>JSON 내보내기</button>
+            <button type="button" onClick={downloadTeamBrief}>파일로 저장</button>
           </div>
         </div>
 

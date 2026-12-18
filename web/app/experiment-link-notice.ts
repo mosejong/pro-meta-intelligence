@@ -48,9 +48,9 @@ export type LinkNotice =
 export const NOTICE_FIELD_LABELS: Record<AssumptionField, string> = { lane: "라인", tempo: "운영", teamfight: "한타" };
 
 /** What the link can and cannot fill, shown before the user decides. */
-export const NOTICE_SUPPORTED = "적용할 수 있는 것: 두 팀 선택, 두 팀의 라인·운영·한타 가정값, 재현 번호(시드).";
+export const NOTICE_SUPPORTED = "적용할 수 있는 것: 두 팀 선택, 두 팀의 라인·운영·한타 가정값, 재현 번호.";
 export const NOTICE_UNSUPPORTED = "링크에 없는 것: 밴·픽, 블루/레드 진영, 선수, 역할 배정, 실행 결과. 이것들은 직접 정해야 하고, 실행도 직접 눌러야 합니다.";
-export const NOTICE_NEXT_STEPS = ["밴픽 20개를 끝내기", "시뮬레이션 준비 탭에서 역할 10개 배정", "같은 탭의 '가정값만 공유'에서 받은 가정값 적용", "가정 실험 실행을 직접 누르기"] as const;
+export const NOTICE_NEXT_STEPS = ["밴픽 20개를 끝내기", "시뮬레이션 준비 탭에서 역할 10개 배정", "같은 탭의 '가정값만 공유'에서 받은 가정값 적용", "가상 경기 실행을 직접 누르기"] as const;
 
 const INVALID_TEXT: Partial<Record<LinkRefusal, string>> = {
   TOO_LONG: "링크가 너무 길어 읽지 않았어요.",

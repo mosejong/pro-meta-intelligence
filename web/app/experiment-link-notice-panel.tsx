@@ -87,7 +87,7 @@ export function ExperimentLinkNoticePanel({ onChooseTeams, ...context }: Props) 
         <summary>링크로 할 수 있는 것과 없는 것</summary>
         <p>{NOTICE_SUPPORTED}</p>
         <p>{NOTICE_UNSUPPORTED}</p>
-        <p>가정 실험은 사용자 가정에 따른 추상 모델이며 실제 승률·선수 실력·경기 예측이 아닙니다. 링크 숫자는 누구나 고칠 수 있어 원본 실험의 증명도 아닙니다.</p>
+        <p>가상 경기는 사용자가 정한 가정으로 돌린 결과이며 실제 승률·선수 실력·경기 예측이 아닙니다. 링크 숫자는 누구나 고칠 수 있어 원본 실행의 증명도 아닙니다.</p>
       </details>
       {!notice.choose.ok && !shownOutcome && <p className="experiment-link-notice-reason" id="experiment-link-notice-reason">{CHOOSE_REFUSAL_TEXT[notice.choose.reason]}</p>}
       <div className="experiment-link-notice-actions">

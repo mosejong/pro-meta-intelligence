@@ -247,7 +247,7 @@ test("A/B same-minute model resource difference (B − A of the same team)", asy
       assert.match(html, new RegExp(`^<details class="experiment-comparison-history" data-common-end-minute="${h.commonEndMinute}">`));
       assert.equal(html.includes(" open"), false, "all details closed");
       assert.equal(html.includes('class="experiment-resource-history"'), false, "own root, not the single-run root");
-      for (const text of ["같은 시각의 모델 자원 차이", "같은 팀의 B−A이며 두 팀 사이 격차가 아닙니다.", "두 실행이 모두 진행된 구간만 비교합니다.",
+      for (const text of ["같은 시각의 가상 골드 차이", "같은 팀의 B−A이며 두 팀 사이 격차가 아닙니다.", "두 실행이 모두 진행된 구간만 비교합니다.",
         "실제 골드·승률·선수 기여도가 아닙니다.", "분별 값 보기", "실선", "점선", '<line class="zero"']) assert.ok(html.includes(text), text);
       const svg = html.match(/<svg class="experiment-resource-history-chart"[^>]*>/)[0];
       assert.match(svg, /role="img"/);

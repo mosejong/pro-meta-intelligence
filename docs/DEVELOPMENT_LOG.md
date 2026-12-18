@@ -8,6 +8,30 @@
 - 원인 조사(2026-12-17 23시경, 운영 세션, 대표 지시 "원인파악해봐"): 공개 폴더 목록을 1회 조회해 보니 manifest의 파일 ID 13개(2014~2026)가 모두 현재 목록과 일치한다(실제 확인) → 파일 이동·삭제는 원인이 아님. 남은 후보는 Drive 내려받기 단계의 ① 내려받기 횟수 제한 페이지 ② 큰 파일 바이러스 검사 확인 페이지(`confirm=t`만으로 부족하고 양식 값 요구) 중 하나이며 미확인(실패 응답 본문을 저장하지 않음). 다음 재시도(12-18, 같은 1회 요청)에서 HTML이면 제목·양식 항목 이름만 기록해 판정한다. 별건: 공개 사이트 자동 수집(hosted-oe-sync)이 12-05~12-07 예약 실행 연속 실패 후 실행 기록 없음(`COLLECTOR_JOB_FAILED`, 미조사).
 - ROADMAP: LM27 완료(1105168, 운영 세션 수동 커밋 — 체인 테스트 3~5회차 web 제한 초과, 직접 실행 860 pass·pytest 951 passed). LM36 다크모드 색 통일 추가, LM31에 자료 없는 연도 목록 제외 추가, LM10 의존에 LM36 추가.
 
+## 2026-12-18 · LM31 개발자 용어·긴 안내문 정리, 시즌 목록에서 자료 없는 연도 제외
+
+- 범위(ROADMAP LM31): 화면의 개발자 용어를 LoL 사용자 말로 바꾸거나 '고급' 접기로 옮김. 긴 안내문은 "실제 경기 예측 아님" 뜻을 지키며 줄임. 시즌 선택 목록에서 `NOT_LOADED` 연도 제외. 계산·저장 형식·링크 형식은 바꾸지 않았다(문구와 표시만).
+- 시즌 목록: `web/app/season-player-cards.ts`에 `loadedSeasonYears(catalog)`(`status === "LOADED"`이고 정수인 연도만, null·배열 아님·형식 틀린 행은 건너뜀)와 `shownSeasonYear(years, chosen)`(목록에 없으면 첫 연도, 빈 목록이면 null)를 더했다. `season-lineup-panel.tsx`는 이 목록만 옵션으로 보이고 '자료 미확보' 표시를 없앴다. 볼 연도가 없으면 선택을 끄고 "아직 볼 수 있는 시즌 자료가 없습니다."를 보인다. 별도 허용 목록이 없어서 카탈로그에서 연도가 `LOADED`로 바뀌면 자동으로 목록에 나타난다. 카탈로그 검증 규칙(`parseSeasonCardCatalog`)은 그대로다.
+- 판단 근거: '골드'·'오브젝트'는 LoL 사용자가 바로 아는 말이라 그대로 쓰고, 앞에 '가상'을 붙여 실제 경기 수치가 아님을 드러냈다. '시드'는 '재현 번호'로 통일했다(이미 입력란 이름에 쓰던 말).
+- 바꾼 문구 표:
+
+| 이전 | 바꾼 뒤 | 위치(대표) |
+|---|---|---|
+| 모델 자원 | 가상 골드 (결과 칸은 '가상 골드 (실제 골드 아님)') | experiment-replay-panel·batch·comparison(-history)·resource-history·result-text·comparison-text |
+| 추상 오브젝트 | 가상 오브젝트 | experiment-replay-panel·event-log·comparison·result-text |
+| 가정 실험 (제목·버튼·재생 영역·요약 복사) | 가상 경기 (예: '가상 경기 실행', '가상 경기 재생', '가상 경기 요약 복사', 머리 줄 `[가상 경기 요약]`) | experiment-replay-panel·result-share-panel·result-text·input-link-panel·link-notice·draft-lab·simulation-example·simulation-readiness-panel·draft-practice-library-panel |
+| 재현 번호 (시드) / 시드 / 고정 시드 / seed | 재현 번호 / 고정 재현 번호 | experiment-replay-panel·replay(오류 문구)·comparison(-text)·result-text·fixed-input·input-link-panel·link-notice·simulation-core |
+| 추상 규칙 | 정해진 규칙 | experiment-replay-panel·result-text·fixed-input |
+| 혼합 명단을 고정 참고 문맥으로 가정 실험에 사용 | 혼합 명단을 참고용으로 가상 경기에 사용 | simulation-readiness-panel |
+| JSON 내보내기 / 검증 기록 JSON 내보내기 / 현재 JSON 내보내기 | 파일로 저장 / 검증 기록 파일로 저장 / 현재 연습 파일로 저장 | radar-dashboard·national-team-panel·player-practice-panel |
+| 관측 문맥 개발자 값(context_key·digest·cutoff·analysis_as_of) | '고급: 자료 확인 값' 접기 안으로 이동 | roster-observation-panel |
+| 시즌 선택 '20xx · 자료 미확보' 옵션 | 목록에서 제외 | season-lineup-panel |
+
+- 줄인 안내문: 시뮬레이션 '모델 설명'(2문단), 시즌 선수 패널 첫 안내(4문장 → 2문장), 연습 보관함 안내(5문장 → 3문장), 관측 문맥 안내·카드 안내, 혼합 명단 안내, 링크 경고. "실제 경기 예측 아님", "결과는 저장되지 않음", "링크에 실행 원본·선수 정보 없음", "시즌 선수 실력은 계산하지 않음"은 남겼다.
+- 그대로 둔 것: '모델 킬'·'모델 내부 승자'(LM19 단언 고정), 결과 경계 안내 문구(여러 테스트가 단언), 대회 시드를 뜻하는 worlds-preparation '시드', `player-season-panel.tsx`의 '2014년 이후 자료를 순차 확보 중'(LM31 대상 화면 밖, e2e 단언 있음), 가져오기 버튼 이름('JSON 가져오기'·'샘플 JSON').
+- 테스트: `web/tests/season-player-cards.test.mjs`에 3개 추가(목록 함수 입력 경계, 표시 연도 대체, SeasonLineupPanel 서버 렌더링에서 2015·2022·2026만 옵션이고 '자료 미확보' 없음, 전부 NOT_LOADED면 안내 표시). 문구 단언 갱신: 단위 `experiment-replay`·`experiment-comparison-history`·`experiment-comparison-text`·`experiment-result-text`·`mixed-result-text`·`experiment-event-log`·`experiment-resource-history`·`rendered-html`(JSON 내보내기 → 파일로 저장)·`draft-assumption-suggestion`, e2e 14개(`재현 번호` 입력란 이름, 혼합 확인란, 요약 복사 버튼, `고정 재현 번호`, `roster-season-slots` 경계 문장 등). 실행 결과: AIWS 실측값은 완료 기록 참조(직접 실행 없음).
+- 미확인: 복사 글 길이 상한(2000·6000·2400자) 여유(용어가 몇 글자 늘어남), 실제 화면 줄바꿈·접기 표시, grep에 안 잡히는 e2e 숨은 의존, 타입 검사·lint.
+
 ## 2026-12-18 · LM38 웹 단위 테스트 묶음 실행 시간 단축 — `rendered-html.test.mjs` 공용 준비 재사용, 후속으로 상위 파일 5개 Vite 서버 재사용
 
 - 배경: LM30 운영 세션 단독 실행에서 웹 묶음이 273.5초였다(300초 제한까지 약 26초). 가장 느린 파일은 `web/tests/rendered-html.test.mjs`(126.8초, 52개)였다(운영 세션 실측, 이 작업에서 다시 재지 않음).

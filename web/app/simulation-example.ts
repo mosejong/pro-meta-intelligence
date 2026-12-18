@@ -60,7 +60,7 @@ export type ExampleGuard = {
 export function exampleBlockReason(guard: ExampleGuard): string | null {
   if (guard.roomActive) return "친구와 함께하는 방에서는 예시를 쓸 수 없습니다.";
   if (!guard.canSelect) return "자료와 저장 상태를 준비하는 중입니다.";
-  if (guard.hasHistoricalPlayers) return "과거 시즌 선수가 있는 구성은 가정 실험 입력이 아닙니다.";
+  if (guard.hasHistoricalPlayers) return "과거 시즌 선수가 있는 구성은 가상 경기 예시로 쓸 수 없습니다.";
   if (guard.games > 0) return "이전 세트가 있어 예시를 쓸 수 없습니다. 새 시리즈에서만 쓸 수 있습니다.";
   if (guard.selections > 0 || guard.pendingChampion) return "진행 중인 밴픽이 있어 덮어쓰지 않습니다. 빈 첫 세트에서만 쓸 수 있습니다.";
   return null;
@@ -73,7 +73,7 @@ export function exampleBlockReason(guard: ExampleGuard): string | null {
  */
 export function buildSimulationExample(input: SimulationExampleInput): SimulationExample {
   const { report, blueTeam, redTeam, firstPickSide, roster } = input;
-  if (input.hasHistoricalPlayers) return { ok: false, message: "과거 시즌 선수가 있는 구성은 가정 실험 입력이 아닙니다." };
+  if (input.hasHistoricalPlayers) return { ok: false, message: "과거 시즌 선수가 있는 구성은 가상 경기 예시로 쓸 수 없습니다." };
   if (firstPickSide !== "BLUE" && firstPickSide !== "RED") return { ok: false, message: "첫 선택 진영이 올바르지 않습니다." };
   if (!blueTeam || !redTeam) return { ok: false, message: "블루·레드 팀을 먼저 선택하세요." };
   if (blueTeam.team_id === redTeam.team_id) return { ok: false, message: "서로 다른 두 팀을 선택하세요." };

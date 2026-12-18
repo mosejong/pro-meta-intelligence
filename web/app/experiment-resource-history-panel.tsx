@@ -90,12 +90,12 @@ export function ExperimentResourceHistoryPanel({ run, shownMinute }: ExperimentR
   const labels = { team_a: history.teams.team_a.label, team_b: history.teams.team_b.label };
 
   return <details className="experiment-resource-history" data-shown-minute={history.shownMinute}>
-    <summary>지금까지의 모델 자원 흐름</summary>
-    <p className="experiment-resource-history-note">실제 골드가 아닌 모델 자원이며, 현재 재생 시각({history.shownMinute}분)까지의 고정 기록입니다. 모델을 다시 계산하지 않습니다(재실행 없음). 이미 만든 실행의 재생 기록만 읽습니다.</p>
+    <summary>지금까지의 가상 골드 흐름</summary>
+    <p className="experiment-resource-history-note">실제 골드가 아닌 가상 골드이며, 현재 재생 시각({history.shownMinute}분)까지의 기록입니다. 다시 계산하지 않습니다.</p>
     <ResourceChartView series={history} geo={geo} labels={labels} titleId={titleId} descId={descId}
-      title="모델 자원 흐름 (실제 골드 아님)"
-      desc={`0분부터 ${history.shownMinute}분까지 두 팀의 모델 자원입니다. 현재 ${nowText}.`}
-      caption={`0분~${history.shownMinute}분 모델 자원 (실제 골드 아님)`} format={ko} />
+      title="가상 골드 흐름 (실제 골드 아님)"
+      desc={`0분부터 ${history.shownMinute}분까지 두 팀의 가상 골드입니다. 현재 ${nowText}.`}
+      caption={`0분~${history.shownMinute}분 가상 골드 (실제 골드 아님)`} format={ko} />
   </details>;
 }
 

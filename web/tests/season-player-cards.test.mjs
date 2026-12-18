@@ -71,3 +71,34 @@ test("current plus seasonal identity, another season of same player, and opposin
   const next = structuredClone(state); next.blue.TOP = null; next.red.MID.player_id = nuguri().player_id;
   assert.throws(() => S.validateSeasonLineup(club.seasonSlots, next, "blue", catalog), /다른 자리/);
 });
+// LM31: the season picker lists only LOADED years; NOT_LOADED years are hidden, not labelled.
+test("season picker years: only LOADED integer years, malformed and empty inputs give an empty list", () => {
+  assert.deepEqual(S.loadedSeasonYears(catalog), [2015, 2022, 2026]);
+  assert.ok(catalog.seasons.some(y => y.status === "NOT_LOADED"), "fixture still has unloaded years to hide");
+  for (const empty of [null, undefined, {}, { seasons: null }, { seasons: "2015" }, { seasons: [] }]) assert.deepEqual(S.loadedSeasonYears(empty), []);
+  assert.deepEqual(S.loadedSeasonYears({ seasons: [{ season: 2014, status: "NOT_LOADED" }, { season: 2016, status: "NOT_LOADED" }] }), []);
+  assert.deepEqual(S.loadedSeasonYears({ seasons: [null, 7, { season: NaN, status: "LOADED" }, { season: -1.5, status: "LOADED" }, { season: "2020", status: "LOADED" }, { season: 2019, status: "loaded" }, { season: 2021, status: "LOADED" }] }), [2021]);
+  // A year whose data arrives later appears automatically (no separate allow-list).
+  const later = structuredClone(raw.seasons).map(y => y.season === 2014 ? { ...y, status: "LOADED" } : y);
+  assert.ok(S.loadedSeasonYears({ seasons: later }).includes(2014));
+});
+test("shown season: keeps a listed choice, falls back to the first listed year, null when nothing is listed", () => {
+  assert.equal(S.shownSeasonYear([2015, 2022, 2026], 2022), 2022);
+  assert.equal(S.shownSeasonYear([2015, 2022, 2026], 2014), 2015);
+  assert.equal(S.shownSeasonYear([2015, 2022, 2026], NaN), 2015);
+  assert.equal(S.shownSeasonYear([2015, 2022, 2026], -1), 2015);
+  assert.equal(S.shownSeasonYear([], 2022), null);
+});
+test("season lineup panel renders only loaded years and no '자료 미확보' option", async () => {
+  const { createElement } = await import("react"); const { renderToStaticMarkup } = await import("react-dom/server");
+  const { SeasonLineupPanel } = await vite.ssrLoadModule("/app/season-lineup-panel.tsx");
+  const props = { onCatalog() {}, lineups: {}, teams: [], publicationRoot: "./", disabled: false, onChoose() {}, onApplyPreset() {} };
+  const html = renderToStaticMarkup(createElement(SeasonLineupPanel, { ...props, catalog }));
+  const options = [...html.matchAll(/<option value="(\d+)"[^>]*>(\d+)<\/option>/g)].map(m => Number(m[1]));
+  assert.deepEqual(options, [2015, 2022, 2026]);
+  assert.doesNotMatch(html, /자료 미확보/);
+  assert.doesNotMatch(html, /아직 볼 수 있는 시즌 자료가 없습니다/);
+  const none = renderToStaticMarkup(createElement(SeasonLineupPanel, { ...props, catalog: { ...catalog, seasons: catalog.seasons.map(y => ({ ...y, status: "NOT_LOADED" })) } }));
+  assert.match(none, /아직 볼 수 있는 시즌 자료가 없습니다/);
+  assert.doesNotMatch(none, /<option value="\d+"/);
+});

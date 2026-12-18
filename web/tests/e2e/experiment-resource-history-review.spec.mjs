@@ -14,7 +14,7 @@ async function ready(page) {
   const example = page.locator("details.simulation-example");
   await openDetails(example);
   await example.getByRole("button", { name: "이 예시로 입력 준비", exact: true }).click();
-  await panel(page).getByLabel("재현 번호 (시드)", { exact: true }).fill("4242");
+  await panel(page).getByLabel("재현 번호", { exact: true }).fill("4242");
   await panel(page).locator('button[type="submit"]').click();
 }
 async function rowsMatchVisibleState(page, minute) {
@@ -40,15 +40,15 @@ test("resource history follows shown past only, stays fixed after input edits an
   expect(await history(page).locator(".experiment-resource-history-legend").evaluate(el => getComputedStyle(el).display)).toBe("flex");
   for (const item of await history(page).locator(".experiment-resource-history-legend li").all()) expect(await item.evaluate(el => getComputedStyle(el).display)).toBe("flex");
   const initialLines = await history(page).locator("polyline").evaluateAll(lines => lines.map(line => line.getAttribute("points")));
-  const svg = history(page).getByRole("img", { name: /모델 자원 흐름/ });
+  const svg = history(page).getByRole("img", { name: /가상 골드 흐름/ });
   await expect(svg).toBeVisible();
-  await expect(history(page)).toContainText("실제 골드가 아닌 모델 자원");
+  await expect(history(page)).toContainText("실제 골드가 아닌 가상 골드");
   for (let i = 1; i <= 3; i += 1) {
     await panel(page).getByRole("button", { name: "한 단계 (+1분)", exact: true }).click();
     await rowsMatchVisibleState(page, i);
   }
   const fixed = await history(page).innerHTML();
-  await panel(page).getByLabel("재현 번호 (시드)", { exact: true }).fill("98765");
+  await panel(page).getByLabel("재현 번호", { exact: true }).fill("98765");
   await panel(page).locator('.experiment-replay-team input[type="number"]').first().fill("-0.8");
   expect(await history(page).innerHTML()).toBe(fixed);
   await expect(panel(page).locator(".experiment-replay-outcome")).toHaveCount(0);

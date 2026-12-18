@@ -6,7 +6,7 @@ const root = "/pro-meta-intelligence/";
 const experiment = page => page.locator("section.experiment-replay");
 const share = page => page.locator("details.experiment-input-link");
 const fields = page => experiment(page).locator('.experiment-replay-team input[type="number"]');
-const seed = page => experiment(page).getByLabel("재현 번호 (시드)", { exact: true });
+const seed = page => experiment(page).getByLabel("재현 번호", { exact: true });
 const runButton = page => experiment(page).locator('button[type="submit"]');
 const slider = page => experiment(page).locator('.experiment-replay-seek input[type="range"]');
 const copy = page => share(page).getByRole("button", { name: "가정값 링크 복사", exact: true });
@@ -55,7 +55,7 @@ test("assumption-only link: fresh recipient must prepare, explicitly apply, then
   try {
     await receiver.goto(link); await enterDraftForReview(receiver); await openShare(receiver);
     await expect(share(receiver)).toContainText("링크에서 받은 가정값");
-    await expect(share(receiver)).toContainText("시드 4242");
+    await expect(share(receiver)).toContainText("재현 번호 4242");
     await expect(apply(receiver)).toBeDisabled();
     await expect(experiment(receiver).locator(".experiment-replay-result")).toHaveCount(0);
     await prepare(receiver);
@@ -74,7 +74,7 @@ test("assumption-only link: fresh recipient must prepare, explicitly apply, then
     const edited = structuredClone(payload); edited.seed = 123; edited.teams[0].lane = Number.MIN_VALUE;
     const hash = "experiment=" + Buffer.from(JSON.stringify(edited)).toString("base64url");
     await receiver.evaluate(value => { location.hash = value; }, hash);
-    await expect(share(receiver)).toContainText("시드 123"); await apply(receiver).click();
+    await expect(share(receiver)).toContainText("재현 번호 123"); await apply(receiver).click();
     await expect(seed(receiver)).toHaveValue("123");
     const tiny = await fields(receiver).nth(0).inputValue(); expect(tiny).not.toMatch(/e/i); expect(Number(tiny)).toBe(Number.MIN_VALUE);
     await expect(runButton(receiver)).toBeEnabled();
