@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import { openVite } from "./shared-vite.mjs";
 
 async function withVite(run) {
-  const vite = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false,
-    publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   try { await run(vite); } finally { await vite.close(); }
 }
 

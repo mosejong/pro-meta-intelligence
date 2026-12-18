@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { access, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import test from "node:test";
+import test, { after } from "node:test";
 import { gzipSync } from "node:zlib";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -27,10 +27,68 @@ test("publishes the reviewed submission brief in the Worker asset output", async
   assert.deepEqual(brief, await readFile(new URL("../public/briefs/worlds-strategy-brief.pdf", import.meta.url)));
 });
 
+// LM38: this file used to start a new Vite SSR server in each of 35 tests (same options every
+// time) and to re-import the built Worker bundle with a fresh query string on every render()
+// call, so the same transforms and bundle evaluation were repeated dozens of times. Both are
+// now prepared once per file and reused; every test and assertion is unchanged.
+// - openVite(): the shared server is created on first use. A rejected start is not kept, so the
+//   next test calls createServer() again (it may fail the same way; success is not guaranteed).
+//   The lease's close() is intentionally a no-op so the existing
+//   `finally { await vite.close(); }` blocks stay as they were; the real close is in after().
+// - render(): the Worker module is imported once. A failed import is NOT retried in a useful
+//   way: the ESM loader keeps the failed module record for the same URL, so later render()
+//   calls get the same error. That is acceptable here (every render-based test then fails
+//   loudly with the import error).
+// - Sharing means module-level state loaded through the shared server or the Worker bundle is
+//   also shared between tests. Tests can affect each other through it, and the existing
+//   assertions are not guaranteed to detect every such effect.
+const VITE_SSR_OPTIONS = Object.freeze({
+  root: fileURLToPath(templateRoot),
+  configFile: false,
+  publicDir: false,
+  server: { middlewareMode: true },
+  appType: "custom",
+  logLevel: "silent",
+});
+let sharedVite = null;
+let sharedWorker = null;
+
+function sharedViteServer() {
+  sharedVite ??= createServer({ ...VITE_SSR_OPTIONS, server: { ...VITE_SSR_OPTIONS.server } }).catch((error) => {
+    sharedVite = null;
+    throw error;
+  });
+  return sharedVite;
+}
+
+async function openVite() {
+  const server = await sharedViteServer();
+  return Object.freeze({
+    ssrLoadModule: (url) => server.ssrLoadModule(url),
+    close: async () => {},
+  });
+}
+
+after(async () => {
+  const pending = sharedVite;
+  sharedVite = null;
+  if (!pending) return;
+  let server;
+  try {
+    server = await pending;
+  } catch {
+    return; // never started; the test that needed it already failed with the start error
+  }
+  await server.close();
+});
+
+function workerModule() {
+  sharedWorker ??= import(new URL("../dist/server/index.js", import.meta.url).href);
+  return sharedWorker;
+}
+
 async function render(path = "/") {
-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}`);
-  const { default: worker } = await import(workerUrl.href);
+  const { default: worker } = await workerModule();
 
   return worker.fetch(
     new Request(`https://meta-radar.example${path}`, {
@@ -364,7 +422,7 @@ test("launch checklist: room entry stays 'preparing', Riot notice and source, fe
   assert.ok(footer.includes(`<p>${riotNotice}</p>`), "full Riot notice with the source line");
   assert.match(footer, /class="tester-feedback-open"[^>]*>의견 보내기<\/button>/);
 
-  const vite = await createServer({ root: fileURLToPath(templateRoot), configFile: false, publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   try {
     // No form link set: the send hint points back to whoever shared the service instead of a missing form.
     // Inputs are explicit ("" / null) so a VITE_FEEDBACK_FORM_URL in the test environment cannot change the case.
@@ -445,7 +503,7 @@ test("LM19: simulation tab is an assumption-based analysis tool with boundary, r
   assert.ok((between.match(/<\/div>/g) ?? []).length - (between.match(/<div[\s>]/g) ?? []).length >= 1, "simulation panel is closed before the footer");
   assert.match(text.slice(text.indexOf('<footer class="studio-preview-footer"')), /isn&#x27;t endorsed by Riot Games/);
 
-  const vite = await createServer({ root: fileURLToPath(templateRoot), configFile: false, publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   try {
     const N = await vite.ssrLoadModule("/app/simulation-tool-notice.tsx");
     assert.equal(N.SIMULATION_TOOL_TITLE, toolTitle);
@@ -806,14 +864,7 @@ test("server-renders an actual-turn-order Draft Lab with a bounded agent", async
 
 test("replays the standard 20-turn draft and rejects duplicate champions", async () => {
   const feed = JSON.parse(await readFile(new URL("public/feed/current.json", templateRoot), "utf8"));
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
   try {
     const {
       STANDARD_DRAFT_SEQUENCE,
@@ -851,7 +902,7 @@ test("replays the standard 20-turn draft and rejects duplicate champions", async
 
 test("stages deterministic opponent previews without committing or guessing intervening turns", async () => {
   const feed = JSON.parse(await readFile(new URL("public/feed/current.json", templateRoot), "utf8"));
-  const vite = await createServer({ root: fileURLToPath(templateRoot), configFile: false, publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   try {
     const { previewOpponentPick, buildDraftAgentFrame, applyDraftSelection, STANDARD_DRAFT_SEQUENCE } = await vite.ssrLoadModule("/app/draft-agent.ts");
     const [blue, red] = feed.opponent_prep.teams;
@@ -891,7 +942,7 @@ test("stages deterministic opponent previews without committing or guessing inte
 
 test("carries only completed-game picks into fearless bans and exports reproducible inputs", async () => {
   const feed = JSON.parse(await readFile(new URL("public/feed/current.json", templateRoot), "utf8"));
-  const vite = await createServer({ root: fileURLToPath(templateRoot), configFile: false, publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   try {
     const { applyDraftSelection, completeFearlessGame, fearlessLocks, isChampionLocked, buildDraftAgentFrame, serializeDraftScenario, DRAFT_MODEL_VERSION } = await vite.ssrLoadModule("/app/draft-agent.ts");
     const [blue, red] = feed.opponent_prep.teams;
@@ -929,7 +980,7 @@ test("carries only completed-game picks into fearless bans and exports reproduci
 
 test("separates target-team evidence from global evidence and deduplicates confidence", async () => {
   const feed = JSON.parse(await readFile(new URL("public/feed/current.json", templateRoot), "utf8"));
-  const vite = await createServer({ root: fileURLToPath(templateRoot), configFile: false, publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   try {
     const { previewOpponentPick } = await vite.ssrLoadModule("/app/draft-agent.ts");
     const [blue, red] = feed.opponent_prep.teams;
@@ -958,7 +1009,7 @@ test("separates target-team evidence from global evidence and deduplicates confi
 
 test("restores complete fearless inputs and rejects incompatible or illegal sessions", async () => {
   const feed = JSON.parse(await readFile(new URL("public/feed/current.json", templateRoot), "utf8"));
-  const vite = await createServer({ root: fileURLToPath(templateRoot), configFile: false, publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   try {
     const { serializeDraftScenario, applyDraftSelection, previewOpponentPick, fearlessLocks } = await vite.ssrLoadModule("/app/draft-agent.ts");
     const { parseDraftSession } = await vite.ssrLoadModule("/app/draft-session.ts");
@@ -1031,14 +1082,7 @@ test("keeps human AI baselines local, bounded, and explicitly ungraded", async (
   const feed = JSON.parse(await readFile(new URL("public/feed/current.json", templateRoot), "utf8"));
   const entry = feed.entries.find((item) => item.evidence_event_ids.length > 0);
   assert.ok(entry);
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
   try {
     const {
       buildEvidenceBaselineTasks,
@@ -1106,14 +1150,7 @@ test("keeps human AI baselines local, bounded, and explicitly ungraded", async (
 
 test("builds a balanced private-safe 30-case player tendency human baseline deck", async () => {
   const feed = JSON.parse(await readFile(new URL("public/feed/current.json", templateRoot), "utf8"));
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
   try {
     const {
       buildPlayerTendencyHoldoutTasks,
@@ -1188,14 +1225,7 @@ test("keeps human team decisions snapshot-scoped and validates local journal dat
   const feed = JSON.parse(await readFile(new URL("./fixtures/eligible-feed-20261114.json", import.meta.url), "utf8"));
   const t1 = feed.opponent_prep.teams.find((team) => team.team_name === "T1");
   assert.ok(t1);
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
 
   try {
     const { buildTeamBrief } = await vite.ssrLoadModule("/app/team-brief.ts");
@@ -1262,14 +1292,7 @@ test("keeps human team decisions snapshot-scoped and validates local journal dat
 test("reconciles journal decisions only to exact or immutable source-state outcomes using frozen eligible 20261114 fixtures", async () => {
   const feed = JSON.parse(await readFile(new URL("./fixtures/eligible-feed-20261114.json", import.meta.url), "utf8"));
   const t1 = feed.opponent_prep.teams.find((team) => team.team_name === "T1");
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
 
   try {
     const { buildTeamBrief } = await vite.ssrLoadModule("/app/team-brief.ts");
@@ -1346,14 +1369,7 @@ test("builds deterministic creator scenes for YouTube and Shorts exports using f
   const entry = feed.entries.find((item) => item.eligible_for_review);
   assert.ok(entry);
 
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
 
   try {
     const { buildCreatorScene, creatorCanvasSize } = await vite.ssrLoadModule("/app/creator-export.tsx");
@@ -1381,14 +1397,7 @@ test("builds deterministic creator scenes for YouTube and Shorts exports using f
 test("builds a claim-locked five-scene storyboard from the creator brief using frozen eligible 20261114 fixtures", async () => {
   const feed = JSON.parse(await readFile(new URL("./fixtures/eligible-feed-20261114.json", import.meta.url), "utf8"));
   const brief = JSON.parse(await readFile(new URL("./fixtures/eligible-creator-20261114.json", import.meta.url), "utf8"));
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
 
   try {
     const { buildCreatorStoryboard, creatorStoryboardMarkdown, isCreatorBrief } = await vite.ssrLoadModule("/app/creator-storyboard.ts");
@@ -1426,14 +1435,7 @@ test("builds a claim-locked five-scene storyboard from the creator brief using f
 
 test("builds T1 creator angles only from exact public pick and Radar overlaps using frozen eligible 20261114 fixtures", async () => {
   const feed = JSON.parse(await readFile(new URL("./fixtures/eligible-feed-20261114.json", import.meta.url), "utf8"));
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
 
   try {
     const { buildT1CreatorAngles } = await vite.ssrLoadModule("/app/creator-t1-angle.ts");
@@ -1485,14 +1487,7 @@ test("builds a deterministic evidence-bounded match-day brief from the feed usin
   const t1 = feed.opponent_prep.teams.find((team) => team.team_name === "T1");
   assert.ok(t1);
 
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
 
   try {
     const { buildEmergencyBrief } = await vite.ssrLoadModule("/app/emergency-brief.ts");
@@ -1537,10 +1532,7 @@ test("published sources remain aligned and an ineligible view abstains without f
   const brief = JSON.parse(await readFile(new URL("public/feed/current-creator.json", templateRoot), "utf8"));
   // Always exercise abstention, even after the daily feed produces eligible entries again.
   const feed = { ...published, entries: published.entries.map(entry => ({ ...entry, eligible_for_review: false })) };
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot), configFile: false, publicDir: false,
-    server: { middlewareMode: true }, appType: "custom", logLevel: "silent",
-  });
+  const vite = await openVite();
   try {
     const { buildTeamBrief } = await vite.ssrLoadModule("/app/team-brief.ts");
     const { isCreatorBrief } = await vite.ssrLoadModule("/app/creator-storyboard.ts");
@@ -1583,14 +1575,7 @@ test("ranks opponents from an explicit own-team perspective without self-matches
   assert.ok(t1);
   assert.ok(geng);
 
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
 
   try {
     const { buildTeamContext, scoreOpponent } = await vite.ssrLoadModule("/app/team-context.ts");
@@ -1653,14 +1638,7 @@ test("builds an evidence-bounded own-team draft battlecard", async () => {
   assert.ok(t1);
   assert.ok(geng);
 
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
 
   try {
     const { scoreOpponent } = await vite.ssrLoadModule("/app/team-context.ts");
@@ -1710,14 +1688,7 @@ test("builds a deterministic T1 target profile with players, patch shifts, and o
   assert.ok(t1);
   assert.ok(geng);
 
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
 
   try {
     const { scoreOpponent } = await vite.ssrLoadModule("/app/team-context.ts");
@@ -1761,14 +1732,7 @@ test("builds a T1 match-day brief without guessing a TBD bracket opponent", asyn
   assert.ok(t1);
   assert.ok(geng);
 
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
 
   try {
     const { buildTargetProfile } = await vite.ssrLoadModule("/app/target-profile.ts");
@@ -1927,14 +1891,7 @@ test("filters the large team list by name, alias, and league", async () => {
   const t1 = feedT1 && { ...feedT1, leagues: ["LCK"] };
   assert.ok(t1);
 
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
 
   try {
     const { teamChoices } = await vite.ssrLoadModule("/app/team-chooser.tsx");
@@ -1961,14 +1918,7 @@ test("accepts only bounded own-team private practice and summarizes roster match
   const player = t1.player_profiles.find((candidate) => candidate.roster_status === "CURRENT");
   assert.ok(player);
 
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
 
   try {
     const {
@@ -2147,14 +2097,7 @@ test("accepts only bounded own-team private practice and summarizes roster match
 });
 
 test("builds a canonical share link that restores the analysis workspace", async () => {
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
 
   try {
     const { buildWorkspaceUrl, parseWorkspaceSearch } = await vite.ssrLoadModule("/app/workspace-link.ts");
@@ -2186,14 +2129,7 @@ test("builds a canonical share link that restores the analysis workspace", async
 });
 
 test("maps direct paths and relative navigation across product spaces", async () => {
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
 
   try {
     const { productSpaceFromPath, productSpaceHref } = await vite.ssrLoadModule("/app/product-space.ts");
@@ -2215,14 +2151,7 @@ test("maps direct paths and relative navigation across product spaces", async ()
 });
 
 test("routes plain-language home questions without sending them to AI", async () => {
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
 
   try {
     const { homeSpaceForQuestion } = await vite.ssrLoadModule("/app/home-intent.ts");
@@ -2238,14 +2167,7 @@ test("routes plain-language home questions without sending them to AI", async ()
 });
 
 test("classifies publication freshness at explicit safety boundaries", async () => {
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
 
   try {
     const { snapshotFreshness } = await vite.ssrLoadModule("/app/freshness.ts");
@@ -2321,14 +2243,7 @@ test("classifies publication freshness at explicit safety boundaries", async () 
 
 test("chooses deterministic neutral teams without favoring T1", async () => {
   const feed = JSON.parse(await readFile(new URL("public/feed/current.json", templateRoot), "utf8"));
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
 
   try {
     const { defaultDraftMatchup, defaultOpponentFor } = await vite.ssrLoadModule("/app/team-defaults.ts");
@@ -2445,14 +2360,7 @@ test("ships a normalized official schedule companion feed", async () => {
 test("ships a fail-closed human-paired AI validation status", async () => {
   const text = await readFile(new URL("public/feed/ai-validation.json", templateRoot), "utf8");
   const status = JSON.parse(text);
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
   try {
     const { isAIValidationStatus, validationForTask } = await vite.ssrLoadModule("/app/ai-validation.ts");
     assert.equal(isAIValidationStatus(status), true);
@@ -2472,8 +2380,7 @@ test("ships a fail-closed human-paired AI validation status", async () => {
 });
 
 test("expired collection records never claim automation is currently running", async () => {
-  const vite = await createServer({ root: fileURLToPath(templateRoot), configFile: false, publicDir: false,
-    server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   try {
     const { collectionStatusMessage } = await vite.ssrLoadModule("/app/collection-status.ts");
     const status = JSON.parse(await readFile(new URL("../public/feed/collection-status.json", import.meta.url), "utf8"));
@@ -2490,14 +2397,7 @@ test("expired collection records never claim automation is currently running", a
 });
 
 test("maps official champion names and searches in Korean or English", async () => {
-  const vite = await createServer({
-    root: fileURLToPath(templateRoot),
-    configFile: false,
-    publicDir: false,
-    server: { middlewareMode: true },
-    appType: "custom",
-    logLevel: "silent",
-  });
+  const vite = await openVite();
   try {
     const {
       championDisplayName,
@@ -2524,8 +2424,7 @@ test("maps official champion names and searches in Korean or English", async () 
 });
 
 test("national review keeps club identity and incomplete event observations separate", async () => {
-  const vite = await createServer({ root: fileURLToPath(templateRoot), configFile: false, publicDir: false,
-    server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   try {
     const { nationalClubBaseline, nationalObservations, nationalMatchObservations, NATIONAL_REVIEW } = await vite.ssrLoadModule("/app/national-team-analysis.ts");
     const player = { player_id: "player:keria", player_name: "Keria", role: "SUPPORT", game_count: 2,
@@ -2559,8 +2458,7 @@ test("national review keeps club identity and incomplete event observations sepa
 });
 
 test("national hypotheses freeze criteria and retain unverified timing after outcome and restore", async () => {
-  const vite = await createServer({ root: fileURLToPath(templateRoot), configFile: false, publicDir: false,
-    server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   try {
     const { createNationalCheck, resolveNationalCheck, parseNationalChecks, serializeNationalChecks } = await vite.ssrLoadModule("/app/national-team-analysis.ts");
     const input = { id: "case-1", subject: "Keria", target: "Korea vs Vietnam game 1", hypothesis: "Roams mid before 8 minutes",
@@ -2587,8 +2485,7 @@ test("national hypotheses freeze criteria and retain unverified timing after out
 });
 
 test("national journal restores backups without changing criteria or losing completed verdicts", async () => {
-  const vite = await createServer({ root: fileURLToPath(templateRoot), configFile: false, publicDir: false,
-    server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   try {
     const { createNationalCheck, resolveNationalCheck, mergeNationalChecks, parseNationalChecks, serializeNationalChecks } = await vite.ssrLoadModule("/app/national-team-analysis.ts");
     const check = createNationalCheck({ id: "case-1", subject: "Keria", target: "Future series game 1",
@@ -2616,8 +2513,7 @@ test("national journal restores backups without changing criteria or losing comp
 });
 
 test("national journal refuses stale-tab writes and preserves storage after failed imports", async () => {
-  const vite = await createServer({ root: fileURLToPath(templateRoot), configFile: false, publicDir: false,
-    server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   try {
     const { createNationalCheck, saveNationalChecks, serializeNationalChecks, mergeNationalChecks } = await vite.ssrLoadModule("/app/national-team-analysis.ts");
     const check = createNationalCheck({ id: "case-1", subject: "Keria", target: "Future game",
@@ -2637,8 +2533,7 @@ test("national journal refuses stale-tab writes and preserves storage after fail
 
 test("national review renders sourced observations and manual verification without accuracy claims", async () => {
   // The archive still validates its evidence, but it is no longer part of the evergreen studio.
-  const vite = await createServer({ root: fileURLToPath(templateRoot), configFile: false, publicDir: false,
-    server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   let html;
   try {
     const { NationalTeamPanel } = await vite.ssrLoadModule("/app/national-team-panel.tsx");

@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { createServer } from "vite";
+import { openVite } from "./shared-vite.mjs";
 
 test("feed labels are shown as plain Korean with the data date", async () => {
-  const vite = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false, publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   try {
     const { feedDisplayLabel } = await vite.ssrLoadModule("/app/feed-display-label.ts");
     assert.equal(feedDisplayLabel("STALE · REVIEW ONLY", "2026-11-24T04:17:26+00:00"), "공개 경기 기준 11/24 · 갱신 지연");
@@ -19,7 +18,7 @@ test("feed labels are shown as plain Korean with the data date", async () => {
 });
 
 test("a shared draft preview lists each side's bans and picks by name", async () => {
-  const vite = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false, publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   try {
     const { sharedSideSummary } = await vite.ssrLoadModule("/app/draft-share-panel.tsx");
     const session = { selections: [
@@ -34,7 +33,7 @@ test("a shared draft preview lists each side's bans and picks by name", async ()
 });
 
 test("result sharing uses the native share sheet, then the clipboard, then explains", async () => {
-  const vite = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false, publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   try {
     const { shareDraftLink } = await vite.ssrLoadModule("/app/draft-result-panel.tsx");
     const shared = [];

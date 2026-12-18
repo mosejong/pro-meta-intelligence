@@ -1,17 +1,15 @@
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import { openVite } from "./shared-vite.mjs";
 
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 // LM30: Vite exposes VITE_* from the process environment, so this mirrors app/proof-launch.ts (default off).
 const PROOF_ON = process.env.VITE_PROOF_ENABLED?.trim().toLowerCase() === "true";
 
 async function withVite(run) {
-  const vite = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false,
-    publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   try { await run(vite); } finally { await vite.close(); }
 }
 

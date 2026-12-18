@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import { openVite } from "./shared-vite.mjs";
 
 // LM26: the bottom legal notice comes from one module (app/legal-notice.tsx) on all three screens.
 const webRoot = new URL("../", import.meta.url);
@@ -33,8 +32,7 @@ function escapeHtml(text) {
 }
 
 async function withVite(run) {
-  const vite = await createServer({ root: fileURLToPath(webRoot), configFile: false,
-    publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   try { return await run(vite); } finally { await vite.close(); }
 }
 

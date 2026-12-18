@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { createServer } from "vite";
+import { openVite } from "./shared-vite.mjs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 test("exchange branches preserve legality, readiness, locks and the real draft", async (t) => {
-  const vite = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false,
-    publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   try {
     const { compareDraftExchange, ownPreparationOptions } = await vite.ssrLoadModule("/app/draft-exchange.ts");
     const { DraftExchangePanel } = await vite.ssrLoadModule("/app/draft-exchange-panel.tsx");
@@ -138,8 +136,7 @@ test("exchange branches preserve legality, readiness, locks and the real draft",
 });
 
 test("all seven packs keep locks, readiness and committed picks consistent under hard drafts", async () => {
-  const vite = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false,
-    publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
+  const vite = await openVite();
   try {
     const { compareDraftExchange, ownPreparationOptions } = await vite.ssrLoadModule("/app/draft-exchange.ts");
     const { draftScoutFor, buildDraftScoutBrief, DRAFT_SCOUT_PACKS } = await vite.ssrLoadModule("/app/draft-scout.ts");
