@@ -7,7 +7,9 @@ import { createServer } from "vite";
 
 // LM23: Vite exposes VITE_* from the process environment, so this mirrors app/creator-launch.ts.
 const CREATOR_ON = process.env.VITE_CREATOR_ENABLED?.trim().toLowerCase() === "true";
-const RESOURCES = ["TEAM", "RADAR", ...(CREATOR_ON ? ["CREATOR"] : []), "PROOF"];
+// LM30: same for the proof (검증 상태) page (app/proof-launch.ts).
+const PROOF_ON = process.env.VITE_PROOF_ENABLED?.trim().toLowerCase() === "true";
+const RESOURCES = ["TEAM", "RADAR", ...(CREATOR_ON ? ["CREATOR"] : []), ...(PROOF_ON ? ["PROOF"] : [])];
 
 test("shared header SSR preserves routes, locale, active resources and the main return link", async () => {
   const vite = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false,
@@ -38,6 +40,10 @@ test("shared header SSR preserves routes, locale, active resources and the main 
         assert.equal(main.includes('aria-current="page"'), ["ONBOARDING", "DRAFT"].includes(space));
         const menu = html.match(/<div class="workspace-resource-menu">([\s\S]*?)<\/div>/)[1];
         if (!CREATOR_ON) assert.doesNotMatch(menu, /creator\//, `${space}: creator link hidden while the feature is off`);
+        if (!PROOF_ON) {
+          assert.doesNotMatch(menu, /proof\//, `${space}: proof link hidden while the page is off`);
+          assert.ok(!menu.includes(`>${m["space.PROOF"]}</a>`), `${space}: proof label hidden while the page is off`);
+        }
         assert.equal(menu.match(/<a /g)?.length, RESOURCES.length, `${space}: resource link count`);
         for (const resource of RESOURCES) {
           const link = menu.match(new RegExp(`<a href="([^"]+)"([^>]*)>${m[`space.${resource}`]}</a>`));

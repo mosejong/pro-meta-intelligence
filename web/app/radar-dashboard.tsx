@@ -12,6 +12,7 @@ import { DataTrustBar } from "./data-trust-bar";
 // Eager: the server-rendered team page streams it ahead of the workspace (rendered-html.test.mjs).
 import { CreatorExportLab } from "./creator-export";
 import { CREATOR_ENABLED, CREATOR_UNAVAILABLE_DETAIL, CREATOR_UNAVAILABLE_TITLE } from "./creator-launch";
+import { PROOF_ENABLED, PROOF_UNAVAILABLE_DETAIL, PROOF_UNAVAILABLE_TITLE } from "./proof-launch";
 // Same notice on the workspace pages and the creator "준비 중" notice (LM23 keeps it; LM26 shared constants).
 import { RiotLegalNotice } from "./legal-notice";
 import { SCHEDULE_ENABLED } from "./schedule-launch";
@@ -812,6 +813,19 @@ function RadarDashboardContent({ initialSpace = "ONBOARDING" }: { initialSpace?:
       <WorkspaceHeader currentSpace={initialSpace} />
       <section className="section-portal-hero" id="top" role="status">
         <div><h1>{CREATOR_UNAVAILABLE_TITLE}</h1><p>{CREATOR_UNAVAILABLE_DETAIL}</p></div>
+        <a href={productSpaceHref(initialSpace, "DRAFT")}>모의 밴픽으로 가기 <b>→</b></a>
+      </section>
+      <RiotLegalNotice />
+    </main>;
+  }
+
+  // LM30: with the proof page off, /proof/ shows only a short notice — the submission page
+  // (SubmissionProof, kept in the repository for review builds) is not rendered or loaded.
+  if (initialSpace === "PROOF" && !PROOF_ENABLED) {
+    return <main className="legacy-workspace proof-unavailable">
+      <WorkspaceHeader currentSpace={initialSpace} />
+      <section className="section-portal-hero" id="top" role="status">
+        <div><h1>{PROOF_UNAVAILABLE_TITLE}</h1><p>{PROOF_UNAVAILABLE_DETAIL}</p></div>
         <a href={productSpaceHref(initialSpace, "DRAFT")}>모의 밴픽으로 가기 <b>→</b></a>
       </section>
       <RiotLegalNotice />

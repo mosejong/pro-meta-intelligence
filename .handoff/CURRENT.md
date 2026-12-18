@@ -1,7 +1,23 @@
 # 현재 인계 상태
 
 - 갱신: 2026-12-18 · 브랜치 `dev/launch`
-- 방금 한 작업: LM37 — 웹 묶음 300초 제한 초과 원인 조사용 파일별 시간 진단(`docs/DEVELOPMENT_LOG.md` LM37 항목). 완료 표시는 AIWS가 한다.
+- 방금 한 작업: LM30 — '연구 자료 · 검증 상태'(`/proof/`) 화면을 일반 사용자 메뉴에서 숨김(`docs/DEVELOPMENT_LOG.md` LM30 항목). 완료 표시는 AIWS가 한다.
+  - 새 `web/app/proof-launch.ts`: 빌드 변수 `VITE_PROOF_ENABLED`(정확히 `true`만 켜짐, 기본 꺼짐). LM23 크리에이터 스위치와 같은 방식이다. 빌드·배포 설정에는 넣지 않았다.
+  - 꺼지면 빠짐: 헤더 '연구 자료' 메뉴의 '검증 상태'(`workspace-header.tsx`), 아래 '전체 메뉴'의 '검증 상태'(`app-navigation.tsx`), 밴픽 상세 분석 탭의 '예측 검증 결과'·'현재 제품 검증 상태 →'(`draft-lab.tsx`). `/proof/`는 안내 + 모의 밴픽 링크 + Riot 고지만 보인다(`radar-dashboard.tsx`, `proof-unavailable`).
+  - 그대로: `submission-proof.tsx`·`app/proof/page.tsx`·`static-site/proof/index.html`·문서. 렌더링되지 않는 `product-home.tsx`·`home-intent.ts`는 손대지 않았다.
+  - 테스트: 새 `web/tests/proof-launch.test.mjs`(2개, package.json 추가), `rendered-html.test.mjs` 새 LM30 1개 + 메뉴 단언 조건화 + 제출 화면 테스트 켠 빌드 전용(기본 실행 건너뜀 1개 증가), `workspace-header.test.mjs` 조건화. 실행 결과: AIWS 실측값은 완료 기록 참조. 켠 빌드·타입 검사·lint·e2e·실제 화면: 미확인.
+  - 교차 검수 1회차(PASS) 설명 정정: '정확히 `true`'는 앞뒤 공백·대소문자를 무시한 `true`다. `/proof/` 안내 화면에도 공통 헤더·아래 메뉴는 보인다.
+  - AIWS 테스트 1회차 실패: 웹 단위 테스트 전체 300초 제한 초과(LM27·LM29와 같은 증상). 받은 출력에 단언 실패가 없고, 강제 종료 때 실행 중이던 것은 기존 테스트였다. 원인은 미확인이다. 이번에 늘린 실행량만 줄였다(LM30 렌더링 테스트 Worker 불러오기 9→7회, `proof-launch.test.mjs` Vite 서버 2→1회, 단언 그대로). 시간 제한·제품 코드는 그대로다. 또 초과하면 시간 제한·묶음 나누기를 운영 세션이 정한다(LM37 진단 로그 참고).
+  - AIWS 테스트 2회차 실패: 다시 300초 초과다. 받은 출력에 단언 실패는 없다. 느린 파일(`draft-exchange`·`locale`·`mixed-simulation-input`, 각 31~33초)과 멈춘 테스트(`rendered-html` launch checklist, `roster-observation-context`)는 모두 LM30 이전부터 있던 것이다. CPU는 100%였다. 원인은 미확인이다. 코드는 바꾸지 않았고 설명만 정정했다(`proof-launch.test.mjs` 주석, 개발일지 1회차 표현). (이 회차의 '대기'는 아래 운영 세션 답으로 끝남.)
+  - 운영 세션 진단 반영(1·2회차의 "원인 미확인·단언 실패 없음"은 정정됨):
+    - 시간 초과는 다른 AIWS 프로젝트의 동시 `pytest -n 4` 때문이었다. 시간 제한·묶음은 그대로 둔다(A·B·C 모두 아님).
+    - 실제 실패 1건은 LM30 때문이었다. `web/tests/locale.test.mjs` "navigation renders Korean by default …"가 zh-CN 아래 메뉴에 `space.PROOF`를 기대했다.
+    - 수정: 이 테스트에 `PROOF_ON` 조건을 두었다. 켠 빌드는 zh-CN 번역 라벨을 확인한다. 기본 빌드는 ko·zh-CN 메뉴에 검증 라벨·`proof/` 링크가 없음을 단언한다. 다른 단언은 그대로다.
+    - `web/tests` grep에서 조건 없이 검증 메뉴를 기대하는 단언은 더 발견하지 못했다(실행 확인 아님).
+    - 실행 결과: AIWS 실측값은 완료 기록 참조. 켠 빌드 실행: 미확인.
+  - AIWS 테스트 3회차(locale 수정 뒤): 다시 300초 초과다. 받은 출력 끝부분에 단언 실패는 없다. 실행 중이던 것은 `rendered-html` creator scenes, `solo-draft-explanation`, `solo-fearless-denial`, `solo-draft`(불러오는 중)로, 모두 LM30 밖의 기존 테스트다. `proof-launch.test.mjs`는 `after`에서 Vite 서버를 닫는다. 코드는 바꾸지 않았다. 동시 부하 여부는 미확인이다. 다른 프로젝트와 겹치지 않을 때 다시 실행할지는 '지금 결정 필요'로 올렸다.
+  - 나중 결정 후보: 헤더 메뉴 설명 '상대 분석·메타·검증 자료'에서 '검증'을 뺄지.
+- 이전 작업: LM37 — 웹 묶음 300초 제한 초과 원인 조사용 파일별 시간 진단(`docs/DEVELOPMENT_LOG.md` LM37 항목). 완료 표시는 AIWS가 한다.
   - 원인 판정: 미확인. 다음 AIWS 실행 로그의 `[test-timing]` 줄로 판정한다. 로그에는 30초마다 상태, 270초·끝 보고서, 제한 초과 때 러너가 만든 보고서가 남는다. 단서는 `SLOW_FILE`·`EXIT_DELAY_AFTER_LAST_TEST`·`PROCESS_OVERHEAD`(진행 자료 없을 때만)·`NO_EXIT_TEST_RUNNING`·`NO_EXIT_AFTER_LAST_TEST`·`NO_EXIT_OTHER`·`MACHINE_LOAD`·`PROBE_MISSING`이다(2회차에서 이름 정정).
   - 새 파일:
     - `web/scripts/test-timing.mjs`: 집계, 리포터, 표지, 러너 부하 샘플러.

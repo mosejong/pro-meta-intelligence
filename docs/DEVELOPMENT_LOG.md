@@ -8,6 +8,47 @@
 - 원인 조사(2026-12-17 23시경, 운영 세션, 대표 지시 "원인파악해봐"): 공개 폴더 목록을 1회 조회해 보니 manifest의 파일 ID 13개(2014~2026)가 모두 현재 목록과 일치한다(실제 확인) → 파일 이동·삭제는 원인이 아님. 남은 후보는 Drive 내려받기 단계의 ① 내려받기 횟수 제한 페이지 ② 큰 파일 바이러스 검사 확인 페이지(`confirm=t`만으로 부족하고 양식 값 요구) 중 하나이며 미확인(실패 응답 본문을 저장하지 않음). 다음 재시도(12-18, 같은 1회 요청)에서 HTML이면 제목·양식 항목 이름만 기록해 판정한다. 별건: 공개 사이트 자동 수집(hosted-oe-sync)이 12-05~12-07 예약 실행 연속 실패 후 실행 기록 없음(`COLLECTOR_JOB_FAILED`, 미조사).
 - ROADMAP: LM27 완료(1105168, 운영 세션 수동 커밋 — 체인 테스트 3~5회차 web 제한 초과, 직접 실행 860 pass·pytest 951 passed). LM36 다크모드 색 통일 추가, LM31에 자료 없는 연도 목록 제외 추가, LM10 의존에 LM36 추가.
 
+## 2026-12-18 · LM30 '연구 자료 · 검증 상태' 화면을 일반 사용자 메뉴에서 숨김(기본 꺼짐)
+
+- 배경: 2026-12-17 대표 승인("ㅇㅇ"). 검증 상태(`/proof/`) 화면은 제출·검토용 자료라 일반 사용자 메뉴에서 뺀다. 자료·문서 파일은 저장소에 그대로 둔다.
+- 새 `web/app/proof-launch.ts`: 빌드 변수 `VITE_PROOF_ENABLED`. 정확히 `true`(대소문자·앞뒤 공백 무시)만 켜고, 그 밖의 값은 모두 끈다. 기본은 꺼짐이다. 순수 판정 함수 `proofEnabled(raw)`, 상수 `PROOF_ENABLED`·`PROOF_UNAVAILABLE_TITLE`·`PROOF_UNAVAILABLE_DETAIL`이 있다. LM23 `creator-launch.ts`와 같은 방식이다. 빌드·배포 설정에는 변수를 넣지 않았다.
+- 꺼지면 빠지는 것:
+  - 위쪽 헤더 '연구 자료' 메뉴의 '검증 상태' 링크(`workspace-header.tsx`).
+  - 아래쪽 '전체 메뉴'의 '검증 상태' 링크(`app-navigation.tsx`).
+  - 밴픽 화면 상세 분석 탭의 '예측 검증 결과' 링크와 '검증 경계' 안내 끝의 '현재 제품 검증 상태 →' 링크(`draft-lab.tsx`). '검증 경계' 안내 문장은 그대로다.
+  - `/proof/` 직접 접속: 제출 화면(`SubmissionProof`) 대신 짧은 안내('이 화면은 일반 메뉴에서 제공하지 않습니다'), 모의 밴픽으로 가는 링크, Riot 고지만 보인다(`radar-dashboard.tsx`).
+- 그대로: `submission-proof.tsx`, `app/proof/page.tsx`, 정적 진입 `static-site/proof/index.html`(제목·OG 포함), 빌드 입력 목록, 이용 통계의 경로 허용 목록, 문서 파일. 변수를 `true`로 켠 빌드에서는 예전 화면과 링크가 모두 돌아온다(코드 경로 기준, 켠 빌드 실행은 미확인).
+- 손대지 않음: 어느 경로도 렌더링하지 않는 `product-home.tsx`의 검증 링크 3개와 `home-intent.ts`의 '검증' 검색어. 헤더 메뉴 설명 '상대 분석·메타·검증 자료' 문구.
+- 테스트:
+  - 새 `web/tests/proof-launch.test.mjs`(2개, package.json 추가). 스위치 판정 경계값과 아래 메뉴의 검증 링크 유무(ko·zh-CN)를 본다.
+  - `rendered-html.test.mjs`: 새 LM30 테스트 1개(꺼진 빌드 전용). 7개 경로에 검증 링크·제출 화면이 없는지, `/proof` 안내, 소스 조건을 본다. 기존 홈·`/draft` 메뉴 단언은 변수 조건으로 바꿨다. 제출 화면 테스트("server-renders a truthful submission proof …")는 켠 빌드에서만 돌아서 기본 실행에서 건너뜀이 1개 는다.
+  - `workspace-header.test.mjs`: 헤더 메뉴 기대 목록을 변수 조건으로 바꾸고, 꺼진 빌드에서 검증 링크·라벨이 없음을 단언한다.
+  - 실행 결과: AIWS 실측값은 완료 기록 참조. 켠 빌드 실행·타입 검사·lint·e2e·실제 화면: 미확인.
+- 교차 검수 1회차(PASS) 설명 정정: 위 '정확히 `true`'는 '앞뒤 공백과 대소문자를 무시한 문자열 `true`'라는 뜻이다(`TRUE`·` True `도 켜짐, 테스트에 명시). `/proof/` 안내 화면에도 공통 헤더와 아래 메뉴는 그대로 보인다. 안내·모의 밴픽 링크·Riot 고지는 제출 본문 자리를 대신한다.
+- AIWS 테스트 1회차 실패: pytest `test_web_suite_passes`가 웹 단위 테스트 전체 300초 제한 초과로 실패했다(LM27·LM29와 같은 증상). 받은 출력 끝부분에는 단언 실패(✖)가 없다. `[test-timing]` 단서는 `SLOW_FILE`(`draft-exchange.test.mjs` 30.5초), 강제 종료 때 실행 중이던 `rendered-html.test.mjs`의 기존 테스트 "replays the standard 20-turn draft …"(4.6초째), 진행·종료 표지가 없고 생존 확인이 `live=no`인 3개 파일(시작 단계에서 멈췄는지는 확정 못 함, 2회차에서 표현 정정), `MACHINE_LOAD`(CPU 99%, 동시 4개, 8코어)였다. 이번에 더한 LM30 테스트가 원인이라는 근거는 출력에 없다(원인 미확인). 다만 이번 변경이 늘린 중복 작업 횟수를 줄였다(시간 절감 효과는 미측정).
+  - `rendered-html.test.mjs` LM30 테스트: 경로마다 한 번만 렌더링하고 `/proof`·`/draft` 결과를 다시 쓴다(Worker 다시 불러오기 9회 → 7회). 단언은 그대로다.
+  - `proof-launch.test.mjs`: 두 테스트가 Vite 서버 하나를 같이 쓴다(`before`/`after`, 서버 시작 2회 → 1회). 단언은 그대로다.
+  - 시간 제한(300초·900초)·테스트 플래그·제품 코드는 바꾸지 않았다. 같은 초과가 또 나오면 시간 제한 조정이나 묶음 나누기를 운영 세션이 정해야 한다(LM37 진단 로그로 판정).
+- AIWS 테스트 2회차 실패: 다시 웹 단위 테스트 전체 300초 제한 초과다. 받은 출력 끝부분에 단언 실패(✖)는 없다. 단서는 다음과 같다.
+  - `SLOW_FILE`: `draft-exchange.test.mjs` 32.8초, `locale.test.mjs` 32.1초, `mixed-simulation-input.test.mjs` 31.1초. 셋 다 LM30이 손대지 않은 파일이다.
+  - 강제 종료 때 실행 중이던 테스트: `rendered-html.test.mjs`의 기존 "launch checklist: room entry stays 'preparing' …"(14.4초째)와 `roster-observation-context.test.mjs`의 기존 테스트.
+  - 진행 표지가 없는 파일 2개(`live=no`), `MACHINE_LOAD`(CPU 100%, 동시 4개, 8코어).
+  - 1회차와 멈춘 지점이 다르고, 걸린 테스트는 모두 LM30 이전부터 있던 것이다. LM30 테스트가 원인이라는 근거는 출력에 없다(원인 미확인).
+  - 이번 회차에는 코드를 바꾸지 않았다. 남은 방법은 시간 제한 조정·묶음 나누기·운영 세션 직접 실행처럼 테스트 운영 방식을 바꾸는 것뿐인데, 이는 운영 세션이 정하기로 되어 있다(LM29·LM37). 그래서 '지금 결정 필요'로 올렸다.
+  - 설명 정정(교차 검수 2회차 지적): 1회차의 '시작 단계 3개 파일'은 '진행·종료 표지가 없고 `live=no`인 파일'로 고쳤다. `proof-launch.test.mjs` 주석의 '서버 시작이 느린 부분'은 '시간 절감 미측정'으로 고쳤다.
+- 운영 세션 진단 반영(2026-12-18). 위 1·2회차의 "원인 미확인", "LM30 테스트가 원인이라는 근거 없음", "단언 실패 없음"은 아래로 정정한다:
+  - 300초 초과 원인: 같은 시간에 다른 AIWS 프로젝트가 `pytest -n 4`(1832초)를 돌려 CPU를 나눠 썼다. 그래서 파일 전체가 2.5~3배 느려졌다(운영 세션 판정, LM37 진단 근거). 시간 제한·묶음 구성은 바꾸지 않는다. 2회차에 올린 '지금 결정'(A·B·C)은 운영 세션이 "A·B 선택 안 함, C 아님"으로 답했다.
+  - 실제 실패 1건(시간 초과 아님, 운영 세션이 Hub 작업 0에서 `npm --prefix web test` 직접 실행해 발견): `web/tests/locale.test.mjs` "navigation renders Korean by default and Chinese only when the provider is set to zh-CN"이 zh-CN 아래 메뉴에 `space.PROOF` 라벨이 있다고 기대했다. LM30이 기본 메뉴에서 검증 화면을 뺐으니 LM30 때문에 깨진 것이다. 1회차에 검증 링크를 기대하는 테스트를 찾을 때 이 파일을 빠뜨렸다.
+  - 수정: 이 테스트에 `PROOF_ON`(`VITE_PROOF_ENABLED`, `proof-launch.ts`와 같은 판정)을 두었다. 켠 빌드에서는 예전처럼 zh-CN 번역 라벨 `space.PROOF`가 메뉴에 있는지 확인한다. 기본 빌드에서는 ko·zh-CN 메뉴 모두에 검증 라벨과 `proof/` 링크가 없음을 단언한다. 한글 잔존 금지·두 언어 href 동일·잘못된 언어 대체 단언은 그대로다.
+  - 같은 원인 재확인: `web/tests` 전체를 `space.PROOF`·'검증 상태'·'验证状态'·`"PROOF"`·`proof/`·'예측 검증 결과'·'제품 검증 상태'로 grep했다. 남은 결과는 다음과 같고, 조건 없이 메뉴에 검증 항목을 기대하는 단언은 더 발견하지 못했다(grep·코드 읽기 기준, 실행 확인 아님. 교차 검수 3회차 지적으로 표현을 좁힘).
+    - 이미 조건화한 곳: `rendered-html`·`workspace-header`·`proof-launch`.
+    - 경로·정적 파일 확인만 하는 곳: `brand`·`pages-build`·`usage-analytics`·`rendered-html`의 경로 해석.
+    - 현재 화면 값으로만 쓰는 곳: `creator-launch`, e2e `creator-off`(크리에이터 항목만 확인).
+  - 켠 빌드(`VITE_PROOF_ENABLED=true`)로 실행한 적은 없다(미확인).
+- AIWS 테스트 3회차(locale 수정 뒤, 2026-12-18): 다시 웹 묶음 300초 제한 초과다. 받은 출력 끝부분에 단언 실패(✖)는 없다. 제한에 걸렸을 때 실행 중이던 것은 `rendered-html` "builds deterministic creator scenes …", `solo-draft-explanation` "real feed …", `solo-fearless-denial` "seven opponents …", 그리고 불러오는 중이던 `solo-draft`다. 모두 LM30이 건드리지 않은 기존 테스트다. `solo-fearless-denial`은 제한 2.6초 전에야 시작했으니 묶음이 끝까지 가지 못했다.
+  - 확인한 것: 새 `proof-launch.test.mjs`는 `after`에서 Vite 서버를 닫는다(`vite?.close()`). 그래서 이 파일이 프로세스를 붙잡는다는 근거는 찾지 못했다. 받은 출력은 끝부분뿐이라 이 파일의 종료 표지는 미확인이다.
+  - 판단: 코드로 고칠 단언 실패가 없다. 시간 제한·묶음은 운영 세션 지시대로 바꾸지 않았다. 코드·테스트는 바꾸지 않고 기록만 더했다. 이번 실행 때도 다른 프로젝트가 동시에 돌고 있었는지는 미확인이다.
+
 ## 2026-12-18 · LM37 웹 묶음 300초 제한 초과 원인 조사 — 파일별 시간 진단 출력 추가
 
 - 배경: LM27·LM29가 AIWS 테스트에서만 `test_web_suite_passes`가 멈췄다(운영 세션 단독 실행은 175~196초). 300초는 `web/scripts/run-unit-tests.mjs`의 `DEFAULT_DEADLINE_MS`(`node --test` 전체 제한)이고, 900초는 `tests/test_web_suite.py`의 `WEB_TIMEOUT_SECONDS`다. 둘 다 그대로 두었다. `NODE_TEST_FLAGS`(동시 4개, 테스트당 120초)와 종료 코드(시간 초과 124)도 그대로다.
@@ -1524,3 +1565,5 @@ Codex관련41,동일Claude lint수정후영향12/타입/lint/빌드통과. PC/�
 - 테스트가 덮어쓴 `docs/captures` 이미지는 원래대로 되돌림.
 
 - 2026-12-18 운영 세션: LM37 수동 커밋. AIWS 테스트 3/3이 다시 웹 묶음 300초 초과로 실패(전체 343.6초), Codex 최종 판정 PASS. 운영 세션 실측(같은 작업 트리, Hub 작업 0): 웹 908개 중 907 통과·실패 0·202.8초(진단 출력: 가장 느린 파일 rendered-html.test.mjs 96.0초, 동시 실행 최대 4, CPU 61~72%), 전체 pytest 951 passed·10 skipped·226.69초. AIWS 실행 때 Hub 자원 기록은 CPU 57~65%·가용 메모리 5.9~6.3GiB로 운영 세션 측정과 큰 차이 없음 — 원인은 여전히 미확인. AIWS 실패 메모가 출력 끝부분만 보여 `[test-timing]` 보고서가 잘려 판정 자료가 남지 않았다.
+
+- 2026-12-18 운영 세션: LM30 수동 커밋. AIWS 테스트 1·2회차는 프로젝트 1 `pytest -n 4`(1832.6초) 동시 실행으로 웹 묶음 300초 초과(LM37 진단: 파일 전체 2.5~3배 지연), 수정 2회차도 300초 초과로 정지. 운영 세션 단독 실행 1차(Hub 작업 0)에서 실제 실패 1건 발견 — locale.test.mjs:95 `space.PROOF`(LM30이 숨긴 메뉴를 기대) → 대화 269에 수정 지시, 테스트를 검증 스위치 기준으로 갱신(기본 꺼짐에서 한·중 메뉴 모두 PROOF 없음 단언 추가). 2차 단독 실행: 웹 911개 중 909 통과·실패 0·273.5초(가장 느린 파일 rendered-html 126.8초). 주의: 단독 실행도 300초 제한까지 여유가 약 26초뿐이라 직렬화(AIWS R-OPS-18)만으로는 부족할 수 있음 — 미확인, 후속 확인.

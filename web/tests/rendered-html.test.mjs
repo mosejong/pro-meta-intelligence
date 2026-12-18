@@ -16,6 +16,10 @@ const CREATOR_OFF_ONLY = CREATOR_ON ? { skip: "LM23: creator feature is on in th
 // LM24: same pattern for the official schedule areas (app/schedule-launch.ts). Default (unset) = hidden.
 const SCHEDULE_ON = process.env.VITE_SCHEDULE_ENABLED?.trim().toLowerCase() === "true";
 const SCHEDULE_OFF_ONLY = SCHEDULE_ON ? { skip: "LM24: schedule areas are on in this build" } : {};
+// LM30: same pattern for the proof (검증 상태) page (app/proof-launch.ts). Default (unset) = hidden.
+const PROOF_ON = process.env.VITE_PROOF_ENABLED?.trim().toLowerCase() === "true";
+const PROOF_ON_ONLY = PROOF_ON ? {} : { skip: "LM30: proof page is off in this build (set VITE_PROOF_ENABLED=true to run)" };
+const PROOF_OFF_ONLY = PROOF_ON ? { skip: "LM30: proof page is on in this build" } : {};
 
 test("publishes the reviewed submission brief in the Worker asset output", async () => {
   const brief = await readFile(new URL("../dist/client/briefs/worlds-strategy-brief.pdf", import.meta.url));
@@ -119,14 +123,15 @@ test("server-renders the home page as the mock draft studio, not a long product 
   if (CREATOR_ON) assert.match(html, /href="\.\/creator\/"/);
   else assert.doesNotMatch(html, /href="(?:\.{1,2}\/)*creator\/"/);
   assert.match(html, /href="\.\/radar\/"/);
-  assert.match(html, /href="\.\/proof\/"/);
+  if (PROOF_ON) assert.match(html, /href="\.\/proof\/"/);
+  else assert.doesNotMatch(html, /href="(?:\.{1,2}\/)*proof\/"/);
   // Home is the draft studio: the "밴픽" entry stays on "./" and is the current page.
   const nav = bottomNavigation(html);
   assert.match(nav.html, /<a href="\.\/" aria-current="page">/);
   assert.equal(nav.html.match(/aria-current="page"/g)?.length, 2, "밴픽 tab and its full-menu entry");
   assert.deepEqual(nav.menu, [
     ["./", "모의 밴픽"], ["./team/", "팀 분석"],
-    ["./radar/", "메타 레이더"], ...(CREATOR_ON ? [["./creator/", "크리에이터"]] : []), ["./proof/", "검증 상태"],
+    ["./radar/", "메타 레이더"], ...(CREATOR_ON ? [["./creator/", "크리에이터"]] : []), ...(PROOF_ON ? [["./proof/", "검증 상태"]] : []),
   ]);
   assert.doesNotMatch(html, /chatgpt|openai|gpt login|sign in/i);
 });
@@ -228,6 +233,44 @@ test("LM24: default build shows no schedule area and never requests the schedule
   assert.match(source, /\{SCHEDULE_ENABLED && <div className=\{`next-fixture /);
   assert.match(source, /\{SCHEDULE_ENABLED && <em className=\{`schedule-state /);
   assert.match(source, /scheduleEnabled=\{SCHEDULE_ENABLED\}/);
+});
+
+test("LM30: default build hides the proof page from every menu and route; the page code stays", PROOF_OFF_ONLY, async () => {
+  // Each route is rendered once (each render re-imports the Worker); /proof and /draft are reused below.
+  const pages = new Map();
+  for (const path of ["/", "/draft", "/team", "/t1", "/radar", "/proof", "/creator"]) {
+    const response = await render(path);
+    assert.equal(response.status, 200, path);
+    const text = (await response.text()).replaceAll("<!-- -->", "");
+    pages.set(path, text);
+    // ① no header, bottom-menu or DraftLab link to the proof page.
+    assert.doesNotMatch(text, /href="(?:\.{1,2}\/)*proof\/"/, `${path}: proof link`);
+    assert.doesNotMatch(text, />검증 상태<\/a>|>예측 검증 결과<\/a>|>현재 제품 검증 상태 →<\/a>/, `${path}: proof entry label`);
+    // ② the submission page itself is never rendered.
+    // ("인쇄 / PDF" is not checked here: the team page has its own print buttons.)
+    assert.doesNotMatch(text, /class="submission-proof"|TEAM SUBMISSION · EVIDENCE BEFORE CLAIMS|3 MINUTE DEMO/, `${path}: submission page`);
+  }
+  // ③ the direct route shows only a short notice with a way back, and keeps the Riot notice.
+  const proof = pages.get("/proof");
+  assert.match(proof, /<main class="legacy-workspace proof-unavailable">/);
+  assert.match(proof, /role="status"[^>]*>[\s\S]*<h1>이 화면은 일반 메뉴에서 제공하지 않습니다<\/h1>/);
+  assert.match(proof, /검증 상태 화면은 제출·검토용 자료입니다/);
+  assert.match(proof, /href="\.\.\/draft\/"/);
+  assert.match(proof, /aria-label="Riot Games 비제휴 고지"/);
+  // The DraftLab boundary note itself stays, only its link is gone.
+  const draft = pages.get("/draft");
+  assert.match(draft, /<footer class="draft-lab-boundary"><b>검증 경계<\/b><p>[^<]*자동 승률과 최종 추천을 표시하지 않습니다\.<\/p><\/footer>/);
+  assert.match(draft, /<nav class="draft-workspace-nav" aria-label="상세 분석 이동"><button type="button">모의 밴픽으로<\/button><a href="\.\.\/team\/">선택한 두 팀 분석<\/a><\/nav>/);
+  // Source: every entry is behind the switch, and the page code and static entry are kept for review builds.
+  const dashboard = await readFile(new URL("app/radar-dashboard.tsx", templateRoot), "utf8");
+  assert.match(dashboard, /if \(initialSpace === "PROOF" && !PROOF_ENABLED\) \{/);
+  assert.ok(dashboard.indexOf('initialSpace === "PROOF" && !PROOF_ENABLED') < dashboard.indexOf("<SubmissionProof"), "notice is checked before the page");
+  const lab = await readFile(new URL("app/draft-lab.tsx", templateRoot), "utf8");
+  assert.equal([...lab.matchAll(/productSpaceHref\(currentSpace, "PROOF"\)/g)].length, 2, "two DraftLab proof links");
+  assert.equal([...lab.matchAll(/\{PROOF_ENABLED && <a href=\{productSpaceHref\(currentSpace, "PROOF"\)\}>/g)].length, 2, "both gated");
+  for (const file of ["app/submission-proof.tsx", "app/proof/page.tsx", "static-site/proof/index.html"]) {
+    await access(new URL(file, templateRoot));
+  }
 });
 
 test("LM29: the draft setup opens with custom '블루 팀' vs '레드 팀', a one-line note and '프로팀 불러오기'", async () => {
@@ -695,7 +738,8 @@ test("server-renders every focused workspace route", async () => {
   }
 });
 
-test("server-renders a truthful submission proof and demo script", async () => {
+// LM30: the submission page renders only in a review build (VITE_PROOF_ENABLED=true); its code stays.
+test("server-renders a truthful submission proof and demo script", PROOF_ON_ONLY, async () => {
   const response = await render("/proof");
   assert.equal(response.status, 200);
   const html = await response.text();
@@ -734,7 +778,8 @@ test("server-renders an actual-turn-order Draft Lab with a bounded agent", async
   assert.equal(studioTabState(html, "studio-panel-details").hidden, true);
   assert.ok(text.indexOf('id="studio-panel-details"') >= 0);
   assert.ok(text.indexOf('id="studio-panel-details"') < text.indexOf("TURN-BY-TURN EVIDENCE AGENT"));
-  for (const href of ["../team/", "../radar/", ...(CREATOR_ON ? ["../creator/"] : []), "../proof/"]) assert.match(html, new RegExp(`href="${href.replaceAll(".", "\\.")}"`));
+  for (const href of ["../team/", "../radar/", ...(CREATOR_ON ? ["../creator/"] : []), ...(PROOF_ON ? ["../proof/"] : [])]) assert.match(html, new RegExp(`href="${href.replaceAll(".", "\\.")}"`));
+  if (!PROOF_ON) assert.doesNotMatch(html, /href="(?:\.{1,2}\/)*proof\/"/);
   assert.match(html, /TURN 1 \/ 20/);
   assert.match(html, /챔피언 선택판/);
   assert.ok(html.indexOf('aria-label="실시간 가상 밴픽"') < html.indexOf('class="draft-comparison"'));
@@ -745,7 +790,7 @@ test("server-renders an actual-turn-order Draft Lab with a bounded agent", async
   assert.match(html, /aria-current="page"/);
   const draftNav = bottomNavigation(html);
   assert.match(draftNav.html, /<a href="\.\.\/draft\/" aria-current="page">/);
-  assert.deepEqual(draftNav.menu.map(([href]) => href), ["../draft/", "../team/", "../radar/", ...(CREATOR_ON ? ["../creator/"] : []), "../proof/"]);
+  assert.deepEqual(draftNav.menu.map(([href]) => href), ["../draft/", "../team/", "../radar/", ...(CREATOR_ON ? ["../creator/"] : []), ...(PROOF_ON ? ["../proof/"] : [])]);
   assert.match(html, /aria-haspopup="dialog"/);
   assert.match(html, /밴 확정/);
   assert.match(html, /BLUE TEAM/);

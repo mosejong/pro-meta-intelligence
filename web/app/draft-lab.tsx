@@ -27,6 +27,7 @@ import {
   type DraftGame,
 } from "./draft-agent";
 import { productRootHref, productSpaceHref, type ProductSpace } from "./product-space";
+import { PROOF_ENABLED } from "./proof-launch";
 import { isDraftSessionErrorCode, MAX_DRAFT_FILE_BYTES, parseDraftSession, type DraftSession, type DraftSessionErrorCode } from "./draft-session";
 import { useDraftSave } from "./use-draft-save";
 import { readLocalDraftForRestore, type DraftAutosaveRequest } from "./solo-review-autosave";
@@ -1301,7 +1302,7 @@ export function DraftLab({ currentSpace, report: feedReport, feedLabel }: DraftL
     </div>
 
     <div id={panelOf("DETAILS")} className="studio-details-panel" role="tabpanel" aria-labelledby={`${panelOf("DETAILS")}-tab`} hidden={studioTab !== "DETAILS"}>
-    <nav className="draft-workspace-nav" aria-label="상세 분석 이동"><button type="button" onClick={() => showStudioTab("DRAFT")}>모의 밴픽으로</button><a href={productSpaceHref(currentSpace, "TEAM")}>선택한 두 팀 분석</a><a href={productSpaceHref(currentSpace, "PROOF")}>예측 검증 결과</a></nav>
+    <nav className="draft-workspace-nav" aria-label="상세 분석 이동"><button type="button" onClick={() => showStudioTab("DRAFT")}>모의 밴픽으로</button><a href={productSpaceHref(currentSpace, "TEAM")}>선택한 두 팀 분석</a>{PROOF_ENABLED && <a href={productSpaceHref(currentSpace, "PROOF")}>예측 검증 결과</a>}</nav>
     <div id="studio-champion-info" className="studio-champion-info" tabIndex={-1}>
       <DraftChampionInfo seasonLoading={soloSeason.loading} seasonHistory={soloSeason.history} focus={championFocus} report={report} blueTeam={blueTeam} redTeam={redTeam} nameOf={nameOf} onCloseInspect={() => setInspected(null)} />
     </div>
@@ -1331,7 +1332,7 @@ export function DraftLab({ currentSpace, report: feedReport, feedLabel }: DraftL
     <div className="draft-preparation-library">
       <button type="button" onClick={() => showStudioTab("DRAFT", () => scrollIntoViewGently(document.getElementById("draft-workspace")))}>모의 밴픽으로 돌아가기</button>
     </div>
-    <footer className="draft-lab-boundary"><b>검증 경계</b><p>이 에이전트는 공개 대회 픽·밴 빈도와 현재 레이더만 사용합니다. 조합 시너지·카운터·패치 강도 모델은 아직 검증되지 않았으므로 승률 예측이 아닌 공개 기록 기반 검토이며, 자동 승률과 최종 추천을 표시하지 않습니다.</p><a href={productSpaceHref(currentSpace, "PROOF")}>현재 제품 검증 상태 →</a></footer>
+    <footer className="draft-lab-boundary"><b>검증 경계</b><p>이 에이전트는 공개 대회 픽·밴 빈도와 현재 레이더만 사용합니다. 조합 시너지·카운터·패치 강도 모델은 아직 검증되지 않았으므로 승률 예측이 아닌 공개 기록 기반 검토이며, 자동 승률과 최종 추천을 표시하지 않습니다.</p>{PROOF_ENABLED && <a href={productSpaceHref(currentSpace, "PROOF")}>현재 제품 검증 상태 →</a>}</footer>
     </div>
 
     <div id={panelOf("COMPARISON")} className="studio-comparison-panel" role="tabpanel" aria-labelledby={`${panelOf("COMPARISON")}-tab`} hidden={studioTab !== "COMPARISON"}>

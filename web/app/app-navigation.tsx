@@ -5,6 +5,7 @@ import "./app-navigation.css";
 import { MenuIcon } from "./menu-icon";
 import { useLocale, type MessageKey } from "./locale";
 import { CREATOR_ENABLED } from "./creator-launch";
+import { PROOF_ENABLED } from "./proof-launch";
 
 // The home page is the mock draft studio, so "밴픽" covers both "/" and "/draft/".
 const destinations = [
@@ -21,7 +22,8 @@ const spaceMenu: Array<{ space: ProductSpace; label: MessageKey }> = [
   { space: "CREATOR", label: "space.CREATOR" },
   { space: "PROOF", label: "space.PROOF" },
 ];
-const allSpaces = spaceMenu.filter((item) => CREATOR_ENABLED || item.space !== "CREATOR");
+// LM30: the proof (검증 상태) entry is listed only when the proof page is switched on at build time.
+const allSpaces = spaceMenu.filter((item) => (CREATOR_ENABLED || item.space !== "CREATOR") && (PROOF_ENABLED || item.space !== "PROOF"));
 
 const isDraftSpace = (space: ProductSpace) => space === "ONBOARDING" || space === "DRAFT";
 const isCurrent = (current: ProductSpace, target: ProductSpace) =>

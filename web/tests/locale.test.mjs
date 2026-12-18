@@ -6,6 +6,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
+// LM30: Vite exposes VITE_* from the process environment, so this mirrors app/proof-launch.ts (default off).
+const PROOF_ON = process.env.VITE_PROOF_ENABLED?.trim().toLowerCase() === "true";
 
 async function withVite(run) {
   const vite = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false,
@@ -91,8 +93,16 @@ test("navigation renders Korean by default and Chinese only when the provider is
     const zh = renderToStaticMarkup(nav({ initialLocale: "zh-CN" }));
     const zhNav = zh.match(/<nav[\s\S]*<\/nav>/)[0];
     assert.match(zhNav, /aria-label="主要菜单"/);
-    for (const key of ["nav.draft", "nav.team", "nav.radar", "nav.more", "space.DRAFT", "space.PROOF"]) {
+    for (const key of ["nav.draft", "nav.team", "nav.radar", "nav.more", "space.DRAFT", ...(PROOF_ON ? ["space.PROOF"] : [])]) {
       assert.ok(zhNav.includes(`>${MESSAGES["zh-CN"][key]}<`), key);
+    }
+    // LM30: the proof (검증 상태) entry is in the menu only when the proof page is switched on.
+    // Switched on, the loop above checks its translated label; off (default), neither language lists it.
+    if (!PROOF_ON) {
+      const koNav = ko.match(/<nav[\s\S]*<\/nav>/)[0];
+      assert.ok(!zhNav.includes(`>${MESSAGES["zh-CN"]["space.PROOF"]}<`), "zh-CN: no proof entry in the default menu");
+      assert.ok(!koNav.includes(`>${MESSAGES.ko["space.PROOF"]}<`), "ko: no proof entry in the default menu");
+      assert.doesNotMatch(zh + ko, /href="(?:\.{1,2}\/)*proof\/"/, "no proof link in either language");
     }
     assert.doesNotMatch(zhNav, HANGUL, "translated navigation must not keep Korean labels");
     assert.match(zh, /<option value="zh-CN" lang="zh-CN" selected="">/);

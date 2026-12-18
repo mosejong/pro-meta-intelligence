@@ -4,11 +4,14 @@ import type { ReactNode } from "react";
 import { useLocale, type MessageKey } from "./locale";
 import { productSpaceHref, type ProductSpace } from "./product-space";
 import { CREATOR_ENABLED } from "./creator-launch";
+import { PROOF_ENABLED } from "./proof-launch";
 import { BRAND_WORDMARK, brandMarkSrc } from "./brand";
 import "./workspace-header.css";
 
 // LM23: the creator entry is listed only when the creator feature is switched on at build time.
-const resources = (["TEAM", "RADAR", "CREATOR", "PROOF"] as const).filter((space) => CREATOR_ENABLED || space !== "CREATOR");
+// LM30: the same for the proof (검증 상태) page.
+const resources = (["TEAM", "RADAR", "CREATOR", "PROOF"] as const)
+  .filter((space) => (CREATOR_ENABLED || space !== "CREATOR") && (PROOF_ENABLED || space !== "PROOF"));
 
 /** Shared navigation; page-specific controls stay mounted in the action slot. */
 export function WorkspaceHeader({ currentSpace, children }: { currentSpace: ProductSpace; children?: ReactNode }) {
