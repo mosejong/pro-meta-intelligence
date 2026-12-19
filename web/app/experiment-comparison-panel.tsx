@@ -161,7 +161,7 @@ export function ExperimentComparisonPanel({ run, shownMinute, readyInput, blocke
   const bIsEarlier = readyInput ? !sameSimulationInput(run.snapshot, readyInput) : true;
 
   return <details className="experiment-comparison">
-    <summary>가정 비교 (기준 A ↔ 실행 B){baseline ? ` · 기준 A 실행 #${baseline.runId}` : ""}</summary>
+    <summary>고급 · 가정 비교 (기준 A ↔ 실행 B){baseline ? ` · 기준 A 실행 #${baseline.runId}` : ""}</summary>
     <div className="experiment-comparison-body">
       <p className="experiment-comparison-boundary" role="note">같은 팀·로스터·자료·재현 번호에서 가정값(밴픽을 바꿨다면 밴픽에서 나온 가정값 제안 포함)이 다른 두 실행의 <b>모델 내부 차이</b>입니다. {RESULT_KIND_NOTE} 실제 승률·선수 기여도·인과 효과가 아니며, 두 실행은 이 브라우저 화면에만 있어 페이지를 떠나면 사라지며, 비교 요약 글만 복사할 수 있습니다.</p>
 

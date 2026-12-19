@@ -32,6 +32,11 @@ test("completed result: optional simulation link is navigation only, hidden with
 
     const legacy = render({});
     assert.match(legacy, /id="draft-result"/, "fixture renders the READY result");
+    // LM32 F1: the INVALID notice is the same "결과 보기" anchor, so the button moves to the error notice.
+    const invalid = render({ redTeam: blueTeam });
+    assert.match(invalid, /^<section id="draft-result" class="draft-result" lang="ko" role="status">/, "INVALID notice carries the result anchor");
+    assert.equal((invalid.match(/id="draft-result"/g) ?? []).length, 1, "exactly one anchor");
+    assert.equal(render({ selections: selections.slice(0, 19) }), "", "INCOMPLETE renders nothing (button is never shown before 20 turns)");
     assert.equal(button(legacy), undefined, "no callback (room mode) -> no simulation button");
     assert.equal((legacy.match(/<button/g) ?? []).length, 3, "legacy three actions unchanged");
 
@@ -137,7 +142,90 @@ test("fresh SSR: only team selection is visible; the studio stays mounted but hi
     assert.match(html, /<header class="studio-workspace-header">[\s\S]*?<p[^>]*hidden=""[^>]*>[^<]+<\/p>/);
     assert.match(html, /<footer class="studio-preview-footer"[\s\S]*?isn&#x27;t endorsed by Riot Games|<footer class="studio-preview-footer"[\s\S]*?isn't endorsed by Riot Games/);
     assert.match(openTag(html, "draft-stage") ?? html.match(/<section class="draft-stage"[^>]*>/)[0], /inert=""/, "board gate closed on setup");
+    // LM32: both steppers show the three-step path; fresh visit is on step 1 and offers no result button yet.
+    const steppers = [...html.matchAll(/<ol class="draft-flow-steps" aria-label="진행 단계">([\s\S]*?)<\/ol>/g)].map((match) => match[1]);
+    assert.equal(steppers.length, 2, "one stepper per step section");
+    for (const list of steppers) {
+      assert.deepEqual([...list.matchAll(/<li[^>]*>([^<]*)<\/li>/g)].map((match) => match[1]), ["1 팀 고르기", "2 밴픽", "3 결과 보기"]);
+      assert.equal(list.match(/aria-current="step"/g)?.length, 1, "exactly one current step");
+    }
+    assert.match(steppers[0], /<li class="current" aria-current="step">1 팀 고르기<\/li>/);
+    assert.match(steppers[1], /<li class="current" aria-current="step">2 밴픽<\/li>/, "empty board: draft step, not result");
+    assert.doesNotMatch(html, /class="draft-flow-primary draft-flow-next"/, "no result button before the draft is complete");
   });
+});
+
+test("LM32 three-step stage: result only on the draft step with every turn confirmed; bad numbers never reach it", async () => {
+  await withVite(async (vite) => {
+    const F = await vite.ssrLoadModule("/app/team-selection-flow.ts");
+    assert.deepEqual(F.DRAFT_FLOW_STAGES.map((stage) => stage.label), ["1 팀 고르기", "2 밴픽", "3 결과 보기"]);
+    assert.equal(F.draftFlowStage("SETUP", 0, 20), "TEAMS");
+    assert.equal(F.draftFlowStage("SETUP", 20, 20), "TEAMS", "a finished board shown on setup stays on step 1");
+    assert.equal(F.draftFlowStage("DRAFT", 0, 20), "DRAFT");
+    assert.equal(F.draftFlowStage("DRAFT", 19, 20), "DRAFT", "one turn short");
+    assert.equal(F.draftFlowStage("DRAFT", 20, 20), "RESULT", "exactly complete");
+    assert.equal(F.draftFlowStage("DRAFT", 21, 20), "RESULT");
+    for (const bad of [null, undefined, "", "20", Number.NaN, Number.POSITIVE_INFINITY, -1, true]) {
+      assert.equal(F.draftFlowStage("DRAFT", bad, 20), "DRAFT", `confirmed ${String(bad)}`);
+      assert.equal(F.draftFlowStage("DRAFT", 20, bad), "DRAFT", `total ${String(bad)}`);
+    }
+    assert.equal(F.draftFlowStage("DRAFT", 0, 0), "DRAFT", "an empty sequence is never a result");
+    assert.equal(F.draftFlowStage(undefined, 20, 20), "TEAMS", "unknown step is treated as setup");
+    const states = (stage) => F.draftFlowStageItems(stage).map((item) => item.state);
+    assert.deepEqual(states("TEAMS"), ["current", "todo", "todo"]);
+    assert.deepEqual(states("DRAFT"), ["done", "current", "todo"]);
+    assert.deepEqual(states("RESULT"), ["done", "done", "current"]);
+    assert.deepEqual(states("NOPE"), ["todo", "todo", "todo"], "unknown stage marks nothing current");
+    assert.equal(F.SHOW_RESULT_LABEL, "결과 보기");
+    // LM32 F1/F6: the button's lookup-and-reveal step, driven with fake lookups (no browser).
+    assert.equal(F.DRAFT_RESULT_TARGET_ID, "draft-result", "same id as the READY report and the INVALID notice");
+    for (const [label, present] of [["READY report", { kind: "report" }], ["INVALID notice", { kind: "notice" }]]) {
+      const asked = [], revealed = [];
+      assert.equal(F.revealDraftResult((id) => { asked.push(id); return present; }, (el) => revealed.push(el)), true, label);
+      assert.deepEqual(asked, ["draft-result"], `${label}: looks up the shared anchor once`);
+      assert.deepEqual(revealed, [present], `${label}: reveals exactly the found anchor`);
+    }
+    for (const missing of [null, undefined]) {
+      const revealed = [];
+      assert.equal(F.revealDraftResult(() => missing, (el) => revealed.push(el)), false, `missing anchor (${String(missing)})`);
+      assert.deepEqual(revealed, [], "nothing is revealed when the anchor is missing");
+    }
+    const revealedTwice = [];
+    F.revealDraftResult(() => "a", (el) => revealedTwice.push(el));
+    F.revealDraftResult(() => "a", (el) => revealedTwice.push(el));
+    assert.deepEqual(revealedTwice, ["a", "a"], "repeated clicks just reveal again, no hidden state");
+  });
+  const lab = await source();
+  assert.match(lab, /const flowStage = draftFlowStage\("DRAFT", selections\.length, STANDARD_DRAFT_SEQUENCE\.length\);/);
+  assert.match(lab, /<DraftFlowSteps stage="TEAMS" \/>/, "setup section is always step 1");
+  assert.match(lab, /\{flowStage === "RESULT" && <button type="button" className="draft-flow-primary draft-flow-next" onClick=\{showDraftResult\}>\{SHOW_RESULT_LABEL\}<\/button>\}/);
+  // The result button is navigation only: it never changes the board, step, timer or saved work.
+  const nav = lab.match(/const showDraftResult = [^\n]*/)?.[0] ?? "";
+  assert.match(nav, /showStudioTab\("DRAFT", \(\) => \{ revealDraftResult\(\(id\) => document\.getElementById\(id\), \(el\) => scrollIntoViewGently\(el\)\); \}\)/);
+  assert.doesNotMatch(nav, /"draft-result"/, "the id comes from the shared constant, not a second literal");
+  const panel = await readFile(new URL("../app/draft-result-panel.tsx", import.meta.url), "utf8");
+  assert.equal((panel.match(/id="draft-result"/g) ?? []).length, 2, "READY report and INVALID notice both carry the anchor");
+  assert.doesNotMatch(nav, /setStep|setSelections|setTimer|setGames|setPending|restoreSession|nextGame/);
+  assert.equal((lab.match(/<DraftFlowSteps stage=/g) ?? []).length, 2);
+  // Existing step controls and names stay (e2e helpers find the draft step by this button).
+  assert.match(lab, />팀 선택으로<\/button>/);
+});
+
+test("LM32 advanced folding: assumption-only sharing, fixed run input and A/B detail stay collapsed under '고급'", async () => {
+  const read = (file) => readFile(new URL(`../app/${file}`, import.meta.url), "utf8");
+  const cases = [
+    ["experiment-input-link-panel.tsx", /<details className="experiment-input-link">\s*<summary>고급 · 가정값만 공유/],
+    ["experiment-replay-panel.tsx", /<details className="experiment-replay-fixed">\s*<summary>고급 · 실행에 고정한 입력 보기<\/summary>/],
+    ["experiment-comparison-panel.tsx", /<details className="experiment-comparison">\s*<summary>고급 · 가정 비교 \(기준 A ↔ 실행 B\)/],
+  ];
+  for (const [file, pattern] of cases) {
+    const text = await read(file);
+    assert.match(text, pattern, file);
+    // Collapsed by default: the opening tag carries no `open`.
+    assert.doesNotMatch(text, /<details className="experiment-(?:input-link|replay-fixed|comparison)"[^>]*\sopen/, `${file} not open by default`);
+  }
+  const audit = await readFile(new URL("../../docs/EASY_UX_AUDIT_2026-12-17.md", import.meta.url), "utf8");
+  assert.match(audit, /팀 고르기 → 밴픽 → 결과 보기/);
 });
 
 test("draft step order: matchup, minimal context, then the board; management follows the board in DOM order", async () => {

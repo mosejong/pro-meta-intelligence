@@ -62,7 +62,7 @@ export function DraftResultPanel({ report, blueTeam, redTeam, selections, previo
     const frame = window.requestAnimationFrame(() => root.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }));
     return () => window.cancelAnimationFrame(frame);
   }, [autoReveal, result.status]);
-  if (result.status !== "READY") return result.status === "INVALID" ? <section className="draft-result" lang="ko" role="status">이번 밴픽은 리포트가 지원하는 팀·챔피언·규칙과 일치하는지 확인하지 못했습니다. 선택은 유지하며 결과를 추정하지 않습니다.</section> : null;
+  if (result.status !== "READY") return result.status === "INVALID" ? <section id="draft-result" className="draft-result" lang="ko" role="status">이번 밴픽은 리포트가 지원하는 팀·챔피언·규칙과 일치하는지 확인하지 못했습니다. 선택은 유지하며 결과를 추정하지 않습니다.</section> : null;
   return <section ref={root} id="draft-result" className="draft-result" lang="ko" aria-label="이번 밴픽 리포트">
     <header><div><small>밴픽 완료</small><h2>이번 선택으로 무엇을 가져왔을까?</h2></div><span>패치 {report.patch_id}</span></header>
     {/* Next actions first: on phones the report below is about two screens tall. */}

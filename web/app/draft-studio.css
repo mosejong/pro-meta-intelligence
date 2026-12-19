@@ -388,6 +388,12 @@ main.draft-lab.draft-studio :is(.draft-flow-head h2, .draft-flow-matchup h2):foc
 main.draft-lab.draft-studio :is(.draft-flow-head h2, .draft-flow-matchup h2):focus-visible { outline: 2px solid #f0d6ae; outline-offset: 3px; }
 main.draft-lab.draft-studio .draft-flow-steps { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; color: var(--studio-muted); font-size: 12px; }
 main.draft-lab.draft-studio .draft-flow-steps li[aria-current="step"] { color: var(--studio-text); font-weight: 700; }
+/* LM32: the three steps read at a glance — current step boxed, finished steps marked. */
+main.draft-lab.draft-studio .draft-flow-steps { font-size: 13px; }
+main.draft-lab.draft-studio .draft-flow-steps li { padding: 2px 8px; border: 1px solid transparent; border-radius: 999px; }
+main.draft-lab.draft-studio .draft-flow-steps li[aria-current="step"] { border-color: var(--studio-action); }
+main.draft-lab.draft-studio .draft-flow-steps li.done::before { content: "✓ "; }
+main.draft-lab.draft-studio .draft-flow-matchup > .draft-flow-next { min-height: 48px; padding: 10px 20px; border-color: var(--studio-action); background: var(--studio-action); color: #201b15; font-size: 15px; font-weight: 700; }
 main.draft-lab.draft-studio .draft-flow-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 main.draft-lab.draft-studio .draft-flow-actions button { min-height: 48px; padding: 10px 20px; font-size: 15px; }
 main.draft-lab.draft-studio .draft-flow-actions .draft-flow-primary { flex: 1 1 220px; border-color: var(--studio-action); background: var(--studio-action); color: #201b15; font-weight: 700; }

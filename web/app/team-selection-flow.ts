@@ -97,6 +97,49 @@ export function practiceModeChange(choice: PracticeMode | null, current: Practic
   return { soloEnabled, manualSide, clearStaged: true, clearLastAuto: true, clearAutoNotes: toggled, stopTimer: toggled };
 }
 
+/**
+ * LM32 main path shown as three steps: pick teams -> ban/pick -> see the result. Display only: the step state
+ * (SETUP/DRAFT) is unchanged; the third step is "the draft step with every turn confirmed".
+ */
+export type DraftFlowStage = "TEAMS" | "DRAFT" | "RESULT";
+export const DRAFT_FLOW_STAGES: readonly { id: DraftFlowStage; label: string }[] = [
+  { id: "TEAMS", label: "1 팀 고르기" },
+  { id: "DRAFT", label: "2 밴픽" },
+  { id: "RESULT", label: "3 결과 보기" },
+];
+
+/**
+ * Which of the three steps is current. A count or total that is not a finite non-negative number (NaN, Infinity,
+ * negative, non-number) never reaches RESULT; a zero/invalid total also stays on DRAFT.
+ */
+export function draftFlowStage(step: DraftFlowStep, confirmed: unknown, total: unknown): DraftFlowStage {
+  if (step !== "DRAFT") return "TEAMS";
+  const valid = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+  if (!valid(confirmed) || !valid(total) || total === 0) return "DRAFT";
+  return confirmed >= total ? "RESULT" : "DRAFT";
+}
+
+export type DraftFlowStageItem = { id: DraftFlowStage; label: string; state: "done" | "current" | "todo" };
+export function draftFlowStageItems(current: DraftFlowStage): DraftFlowStageItem[] {
+  const at = DRAFT_FLOW_STAGES.findIndex((stage) => stage.id === current);
+  return DRAFT_FLOW_STAGES.map((stage, index) => ({ ...stage, state: index < at ? "done" : index === at ? "current" : "todo" }));
+}
+
+/** Big next-step button label on the draft step once every turn is confirmed. */
+export const SHOW_RESULT_LABEL = "결과 보기";
+/** Shared anchor: the READY report and the INVALID notice both carry this id, so "결과 보기" always has a target. */
+export const DRAFT_RESULT_TARGET_ID = "draft-result";
+/**
+ * Navigation only. Looks up the result anchor through the given lookup and hands it to `reveal`.
+ * Returns false (and reveals nothing) when the anchor is missing, so a click never throws or moves elsewhere.
+ */
+export function revealDraftResult<T>(find: (id: string) => T | null | undefined, reveal: (target: T) => void): boolean {
+  const target = find(DRAFT_RESULT_TARGET_ID);
+  if (target === null || target === undefined) return false;
+  reveal(target);
+  return true;
+}
+
 /** Short Korean reason for a disabled start (Korean-only like the rest of the new solo copy). */
 export const DRAFT_START_BLOCK_TEXT: Record<DraftStartBlock, string> = {
   NOT_READY: "자료와 저장된 밴픽을 확인하고 있어요.",

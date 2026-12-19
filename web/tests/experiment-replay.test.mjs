@@ -175,7 +175,7 @@ test("fixed-draft assumption experiment: adapter, mapping, frames and playback",
       assert.match(html, /가정값·재현 번호만 담은 링크를 복사할 수 있습니다/);
       assert.match(html, /실행 원본·밴픽·선수·역할·분석자료는 링크에 들어가지 않습니다/);
       assert.doesNotMatch(html, /저장·링크 공유되지 않아/, "old wording no longer matches the assumption-only link");
-      assert.match(html, /<summary>가정값만 공유<\/summary>/);
+      assert.match(html, /<summary>고급 · 가정값만 공유<\/summary>/);
       assert.match(html, /<button type="button" disabled=""[^>]*>가정값 링크 복사<\/button>/);
       assert.match(html, /<button type="button" disabled=""[^>]*>가정값 적용<\/button>/);
       assert.doesNotMatch(html, /실행은 이 화면 메모리에만 있으며 저장·공유되지 않습니다/);

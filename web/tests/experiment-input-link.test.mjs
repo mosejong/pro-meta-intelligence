@@ -248,7 +248,7 @@ test("assumption-only link: create, parse, gate and apply", async (t) => {
       const run = runOf(snapshot, "7", structuredClone(drafts));
       const props = { readyInput: snapshot, blocked: false, onApply: () => { throw new Error("never applied on render"); } };
       const none = renderToStaticMarkup(createElement(ExperimentInputLinkPanel, { ...props, run: null, shownMinute: null }));
-      assert.match(none, /<details class="experiment-input-link"><summary>가정값만 공유<\/summary>/, "collapsed by default");
+      assert.match(none, /<details class="experiment-input-link"><summary>고급 · 가정값만 공유<\/summary>/, "collapsed by default under the LM32 '고급' label");
       assert.match(none, /밴픽·선수·역할·분석자료·실험원본은 포함하지 않습니다\. 받은 쪽에서 입력 준비 후 가정값만 적용하고 직접 실행해야 합니다\./);
       assert.match(none, /원본 실험의 증명이 아니며, 전체 실험 재현·근거 공유·실전 승률도 아닙니다/);
       assert.match(none, /<button type="button" disabled=""[^>]*>가정값 링크 복사<\/button>/);

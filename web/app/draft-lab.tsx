@@ -79,7 +79,7 @@ import { loadPublishedSeasonCatalog } from "./season-catalog-loader";
 import { basisKey, buildRosterIndex, pairKey, rosterBasis, serializeRosterScenario, type RosterRole } from "./roster-scenario";
 import { DraftResultPanel } from "./draft-result-panel";
 import { DraftSeriesRecapPanel } from "./draft-series-recap-panel";
-import { boardInteractive, currentPracticeMode, draftStartBlock, isDraftDeepLink, practiceModeChange, sessionHasDraftWork, DRAFT_START_BLOCK_TEXT, type DraftFlowStep, type PracticeMode } from "./team-selection-flow";
+import { boardInteractive, currentPracticeMode, draftFlowStage, draftFlowStageItems, draftStartBlock, isDraftDeepLink, practiceModeChange, revealDraftResult, sessionHasDraftWork, DRAFT_START_BLOCK_TEXT, SHOW_RESULT_LABEL, type DraftFlowStage, type DraftFlowStep, type PracticeMode } from "./team-selection-flow";
 import { nextSoloResume, soloResumeAvailable, soloResumeKey, type SoloResumeOffer } from "./solo-resume";
 
 type DraftLabProps = {
@@ -173,6 +173,12 @@ function untranslatedReason(status: StorageStatus | ImportStatus | null) {
 function langAttrs(locale: Locale) {
   const ui = locale === DEFAULT_LOCALE ? undefined : locale;
   return { ui, name: ui ? DEFAULT_LOCALE : undefined };
+}
+
+/** LM32: the three-step path (팀 고르기 → 밴픽 → 결과 보기), display only. */
+function DraftFlowSteps({ stage }: { stage: DraftFlowStage }) {
+  return <ol className="draft-flow-steps" aria-label="진행 단계">{draftFlowStageItems(stage).map((item) =>
+    <li key={item.id} className={item.state} aria-current={item.state === "current" ? "step" : undefined}>{item.label}</li>)}</ol>;
 }
 
 function scrollIntoViewGently(element: Element | null, block: ScrollLogicalPosition = "start") {
@@ -877,6 +883,11 @@ export function DraftLab({ currentSpace, report: feedReport, feedLabel }: DraftL
   const startBlock = draftStartBlock({ dataReady: sessionReady && (Boolean(seriesReport) || feedLabel !== "FEED CONNECTING"), importing,
     roomActive: room.active, blueTeamId, redTeamId, teamIds: teams.map((team) => team.team_id) });
   const resuming = hasCurrentWork || games.length > 0;
+  // LM32 three-step display for the draft section (the setup section is always step 1): the result step is
+  // the draft step with every turn confirmed. Display only, no new state.
+  const flowStage = draftFlowStage("DRAFT", selections.length, STANDARD_DRAFT_SEQUENCE.length);
+  /** Navigation only: show the draft tab and move the view to the existing result report. */
+  const showDraftResult = () => showStudioTab("DRAFT", () => { revealDraftResult((id) => document.getElementById(id), (el) => scrollIntoViewGently(el)); });
   // Effective setup choice: the pending draft, else the board's actual mode (so back-to-setup reflects it).
   const actualPracticeMode = currentPracticeMode({ soloEnabled, manualSide });
   const setupMode = room.active ? "MANUAL" : setupChoice ?? actualPracticeMode;
@@ -1090,7 +1101,7 @@ export function DraftLab({ currentSpace, report: feedReport, feedLabel }: DraftL
         The stable #draft-workspace target always sits on the visible step (never duplicated). */}
     <section id={step === "SETUP" ? "draft-workspace" : undefined} className="draft-flow-setup" aria-labelledby="draft-flow-setup-title" hidden={step !== "SETUP"} inert={step !== "SETUP"}>
       <header className="draft-flow-head">
-        <ol className="draft-flow-steps" aria-label="진행 단계"><li aria-current="step">1 팀 선택</li><li>2 밴픽</li></ol>
+        <DraftFlowSteps stage="TEAMS" />
         <h2 id="draft-flow-setup-title" ref={setupHeading} tabIndex={-1}>{resuming ? "진행 중인 밴픽이 있어요" : "두 팀을 고르세요"}</h2>
       </header>
       {!resuming && <FirstVisitGuide />}
@@ -1145,8 +1156,10 @@ export function DraftLab({ currentSpace, report: feedReport, feedLabel }: DraftL
     {/* Step 2 · the existing studio, always mounted so board, roles, roster, A/B and effects survive a round trip. */}
     <div id={step === "DRAFT" ? "draft-workspace" : undefined} className="draft-flow-draft" hidden={step !== "DRAFT"} inert={step !== "DRAFT"}>
     <header className="draft-flow-matchup">
-      <ol className="draft-flow-steps" aria-label="진행 단계"><li>1 팀 선택</li><li aria-current="step">2 밴픽</li></ol>
+      <DraftFlowSteps stage={flowStage} />
       <h2 ref={draftHeading} tabIndex={-1}><span className="blue">{blueTeam?.team_name ?? "블루"}</span><small> vs </small><span className="red">{redTeam?.team_name ?? "레드"}</span></h2>
+      {/* LM32: big next-step button once every turn is confirmed; it only moves the view to the existing result. */}
+      {flowStage === "RESULT" && <button type="button" className="draft-flow-primary draft-flow-next" onClick={showDraftResult}>{SHOW_RESULT_LABEL}</button>}
       <button type="button" onClick={backToSetup} disabled={room.active} title={room.active ? "친구 방에서는 팀 선택으로 돌아갈 수 없습니다." : undefined}>팀 선택으로</button>
     </header>
     <div className="studio-shell" ref={studioShell}>

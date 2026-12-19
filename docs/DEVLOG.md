@@ -2,6 +2,16 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-20 · LM32 롤만 하는 사람 기준 화면 쉽게 — 3단계 표시·결과 보기 버튼·'고급' 이름표
+
+- 상태: 구현 끝, 검수 대기. 화면별 문제 목록은 새 `docs/EASY_UX_AUDIT_2026-12-17.md`에 적었다(코드 읽기 기준, 실제 화면 미확인). 상위 항목 3개를 고쳤다.
+- 고침 ①: 단계 표시를 `1 팀 고르기 · 2 밴픽 · 3 결과 보기` 3단계로 바꿨다(`team-selection-flow.ts` 새 `draftFlowStage`·`draftFlowStageItems`·`DRAFT_FLOW_STAGES`, `draft-lab.tsx` 새 `DraftFlowSteps`). 현재 단계는 테두리, 끝난 단계는 ✓로 표시한다.
+- 고침 ②: 20개를 모두 확정하면 대진 줄에 큰 '결과 보기' 버튼이 나온다. 이동만 하고 보드·저장·타이머는 바꾸지 않는다.
+- 고침 ③: 이미 접혀 있던 가정값 공유·실행 고정 입력·A/B 비교 제목 앞에 '고급 · '을 붙였다. 클래스 이름·기능·형식은 그대로다.
+- 테스트: `team-selection-flow.test.mjs` 새 2개·보강 1개, 문구 단언 갱신 2곳(`experiment-input-link`·`experiment-replay`). 실행 결과: AIWS 실측값은 완료 기록 참조.
+- 검수 반영(Codex F1–F7): 리포트를 확인하지 못한 경우의 오류 안내에도 `id="draft-result"`를 붙여 '결과 보기'가 오류 안내로 옮겨 가게 했다. 찾고 옮기는 부분은 새 `revealDraftResult`로 빼서 가짜 조회로 시험한다. 정정: `LM32 three-step stage`는 Vite를 쓴다(순수 모듈만 불러옴). Vite 없는 새 테스트는 `LM32 advanced folding` 하나다. 브라우저에서 실제로 누르는 확인, 실제 화면·모바일·키보드는 미확인이다.
+- 본문: `DEVELOPMENT_LOG.md` 끝의 'LM32' 항목.
+
 ## 2026-12-20 · LM40a hosted-oe-sync 실행 로그·워크플로 상태 확인 — 실행 못 함(미완료)
 
 - 상태: 미완료. 이번 세션에도 명령 실행 도구(`gh`·git·셸)가 없어 `gh run list`·`gh run view --log-failed`·`gh workflow list --all`을 하나도 실행하지 못했다. 결과는 적지 않았다(추정 없음).

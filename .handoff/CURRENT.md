@@ -1,7 +1,15 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-20(LM40a) · 브랜치 `dev/launch`
-- 방금 한 작업: LM40a — hosted-oe-sync 실행 로그·워크플로 상태 확인(`docs/DEVELOPMENT_LOG.md` 끝의 LM40a 항목). 상태는 **미완료**다. 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-20(LM32) · 브랜치 `dev/launch`
+- 방금 한 작업: LM32 — 롤만 하는 사람 기준 화면 쉽게(`docs/DEVELOPMENT_LOG.md` 끝의 LM32 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+  - 새 점검표 `docs/EASY_UX_AUDIT_2026-12-17.md`(코드 읽기 기준, 실제 화면 미확인). 상위 3개를 고쳤다.
+  - ① 단계 표시 3단계 `1 팀 고르기 · 2 밴픽 · 3 결과 보기`(`team-selection-flow.ts` 새 `draftFlowStage`·`draftFlowStageItems`·`DRAFT_FLOW_STAGES`·`SHOW_RESULT_LABEL`, `draft-lab.tsx` 새 `DraftFlowSteps`). 단계 상태·저장 형식은 그대로다.
+  - ② 20개를 모두 확정하면 대진 줄에 큰 '결과 보기' 버튼이 나온다. 이동만 한다(`showDraftResult` → `#draft-result`).
+  - ③ 이미 접힌 가정값 공유·실행 고정 입력·A/B 비교 제목 앞에 '고급 · '을 붙였다(클래스·기능 그대로).
+  - 테스트: `team-selection-flow.test.mjs` 새 2개·보강 1개, 문구 단언 2곳 갱신. 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 실제 화면, 타입 검사·lint, 버튼 클릭 e2e.
+  - 검수 반영(자동 수정 1/3, Codex F1–F7): 오류 안내(`INVALID`)에도 `id="draft-result"`를 붙였다(`draft-result-panel.tsx`). 찾고 옮기는 부분은 `team-selection-flow.ts` 새 `revealDraftResult`·`DRAFT_RESULT_TARGET_ID`로 뺐고, 대상이 없으면 아무것도 하지 않는다. 테스트는 오류 안내 `id`·19개일 때 빈 화면·가짜 조회 동작을 더했다. 정정: `LM32 three-step stage`는 Vite를 쓴다(순수 모듈만). 브라우저 클릭·모바일·키보드는 미확인이다.
+  - 다음 할 일: 점검표 '남김' 항목(탭 이름·영어 표기·긴 경계 문구·첫 방문 안내 위치)을 후속 작업으로 등록할지 운영 세션이 정한다.
+- 이전 작업: LM40a — hosted-oe-sync 실행 로그·워크플로 상태 확인(`docs/DEVELOPMENT_LOG.md` 끝의 LM40a 항목). 상태는 **미완료**다. 완료 표시는 AIWS가 한다.
   - 이 세션에도 `gh`·git·셸이 없어 `gh run list --workflow hosted-oe-sync.yml`·`gh run view <id> --log-failed`·`gh workflow list --all`을 실행하지 못했다. 결과는 적지 않았다.
   - LM40 판정 ①②③은 새 자료가 없어 그대로다(일치·불일치 판단 불가).
   - 재실행·워크플로 켜기·예약 변경·코드 변경 없음.

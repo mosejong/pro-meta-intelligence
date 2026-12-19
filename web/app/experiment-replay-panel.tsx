@@ -247,7 +247,7 @@ export function ExperimentReplayPanel({ readyInput, blocked, nameOf, report = nu
           : "기존 실행 · 실행 뒤 현재 밴픽 입력이 바뀌었습니다 (아래는 실행 당시 고정 입력)"}
       </div>
       <details className="experiment-replay-fixed">
-        <summary>실행에 고정한 입력 보기</summary>
+        <summary>고급 · 실행에 고정한 입력 보기</summary>
         <p>실행 당시 블루 {run.snapshot.draft.teams.BLUE.name} · 레드 {run.snapshot.draft.teams.RED.name} · {run.snapshot.draft.games.length + 1}세트 · 패치 {run.snapshot.patch} · 재현 번호 {run.seed}</p>
         <ul>{CORE_TEAM_IDS.map((core) => {
           const team = teamOf(core);

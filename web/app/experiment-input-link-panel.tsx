@@ -127,7 +127,7 @@ export function ExperimentInputLinkPanel({ run, shownMinute, readyInput, blocked
     : plan && !plan.ok ? gateText[plan.reason] : "";
 
   return <details className="experiment-input-link">
-    <summary>가정값만 공유{incoming ? " · 받은 링크 있음" : ""}</summary>
+    <summary>고급 · 가정값만 공유{incoming ? " · 받은 링크 있음" : ""}</summary>
     <p role="note">{EXPERIMENT_LINK_SCOPE} 서명이 없어 누구나 숫자를 고칠 수 있으므로 원본 실험의 증명이 아니며, 전체 실험 재현·근거 공유·실전 승률도 아닙니다.</p>
 
     <div className="experiment-result-share">

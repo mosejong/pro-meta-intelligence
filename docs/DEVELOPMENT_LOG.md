@@ -1952,3 +1952,26 @@ LM40의 세 판정은 그대로 유지된다. 고친 것은 없다.
 | LM40(작업 #2119) | 후 | 958 passed, 10 skipped | 274.35초 |
 
 - 예외 등록 뒤 AIWS 실행 2회 연속 통과, 전체 시간이 단독 실행(LM39c 241.57초)에 가까워짐. 전력 제한이 원인이었다는 판단을 강하게 지지(실행 2회, 동시 작업 조건은 같지 않음 — 추가 관측 필요).
+
+## 2026-12-20 · LM32 롤만 하는 사람 기준 화면 쉽게 — 3단계 표시·결과 보기 버튼·'고급' 이름표
+
+- 상태: 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+- 점검표: 새 `docs/EASY_UX_AUDIT_2026-12-17.md`. 밴픽(팀 고르기·밴픽 단계)·시뮬레이션·로스터 화면의 문제(눈에 안 띔·헷갈리는 말·긴 안내·자주 안 씀)를 순위와 상태(고침/남김)로 적었다. 코드 읽기 기준이며 실제 화면(라이트·다크·모바일)과 사용자 관찰은 미확인이다.
+- 고친 상위 항목:
+  - ① 단계 표시: `web/app/team-selection-flow.ts`에 새 `DRAFT_FLOW_STAGES`(`1 팀 고르기`·`2 밴픽`·`3 결과 보기`), `draftFlowStage(step, confirmed, total)`, `draftFlowStageItems(stage)`(`done`·`current`·`todo`)를 더했다. 순수 함수이고 import는 없다. `draftFlowStage`는 SETUP이면 1단계로 본다. 확정 수나 전체 수가 유한한 0 이상 숫자가 아니면 결과 단계로 가지 않는다(NaN·Infinity·음수·문자열·불리언, 전체 0). `draft-lab.tsx`에 새 `DraftFlowSteps`를 두고 두 단계의 기존 `<ol class="draft-flow-steps">` 자리에 넣었다. 팀 고르기 화면은 항상 1단계를 표시한다. 밴픽 화면은 `draftFlowStage("DRAFT", selections.length, STANDARD_DRAFT_SEQUENCE.length)`로 정한다. `aria-current="step"`은 하나뿐이다. CSS(`draft-studio.css`)는 현재 단계에 테두리, 끝난 단계에 ✓를 붙이고 글자를 12→13px로 키웠다.
+  - ② 큰 다음 버튼: 팀 고르기의 '밴픽 시작'은 이미 큰 버튼이라 그대로 두었다. 밴픽 화면에서 20개를 모두 확정하면 대진 줄에 큰 '결과 보기' 버튼(`draft-flow-primary draft-flow-next`, 48px)이 나온다. 누르면 `showStudioTab("DRAFT")` 다음 기존 `#draft-result`로 화면만 옮긴다. 보드·단계·타이머·저장·공유는 바꾸지 않는다. 결과 패널이 없으면 아무 일도 하지 않는다. (검수 반영: 오류 안내도 같은 `#draft-result`를 가진다. 아래 '검수 반영' 참조.)
+  - ③ '고급' 접기: 가정값 공유(`experiment-input-link-panel.tsx`), 입력 원본(`experiment-replay-panel.tsx` '실행에 고정한 입력 보기'), A/B 세부(`experiment-comparison-panel.tsx` '가정 비교')는 이미 `<details>`로 접혀 있었다. 이번에는 제목 앞에 '고급 · '만 붙였다. 처음 상태는 계속 접힘이다. 클래스 이름(e2e 선택자)·기능·저장·링크 형식은 그대로다.
+- 그대로: 탭 구성·순서, 버튼 이름('팀 선택으로'·'밴픽 시작'), 단계 상태(`SETUP`/`DRAFT`)와 저장 형식(새 저장 필드 없음), 계산·모델, 다른 언어 문구(단계 표시는 기존처럼 한국어만).
+- 테스트(`web/tests/team-selection-flow.test.mjs`, 이미 `package.json` 목록에 있음):
+  - 새 `LM32 three-step stage …`: 순수 함수 경계값(19/20/21, NaN·Infinity·음수·null·문자열·불리언, 전체 0, 모르는 단계)과 소스 연결(버튼 조건·이동 전용)을 확인한다.
+  - 새 `LM32 advanced folding …`: 세 접기 제목의 '고급 · ', 기본 접힘, 점검표 문서 존재를 확인한다(소스 읽기만, Vite 없음).
+  - 기존 `fresh SSR: only team selection …`에 단계 표시 단언을 더했다. 새 서버 렌더링은 늘리지 않았다(웹 묶음 시간 고려).
+  - 문구 단언 갱신: `experiment-input-link.test.mjs`·`experiment-replay.test.mjs`의 `<summary>가정값만 공유</summary>` → `고급 · 가정값만 공유`.
+  - e2e는 새로 만들지 않았다. 기존 e2e는 클래스 선택자와 exact 이름을 쓴다. 그래서 grep 기준으로는 바뀐 제목·새 '결과 보기' 버튼과 겹치는 곳을 찾지 못했다(실행 확인 아님).
+  - 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 실제 화면, 타입 검사·lint, 결과 보기 버튼 클릭 동작(e2e 없음).
+- 남김(점검표 '남김' 항목): 탭 이름·순서, 'TURN n / 20'·'TURN-BY-TURN EVIDENCE AGENT' 같은 영어 표기, 긴 경계 문구, 첫 방문 안내 위치, 친구 방·공유 접기.
+- 검수 반영(자동 수정 1/3, Codex F1–F7):
+  - F1/F5 고침: 리포트를 확인하지 못한 경우(`INVALID`) 오류 안내(`draft-result-panel.tsx`)에는 `id="draft-result"`가 없었다. 그래서 '결과 보기'를 눌러도 옮겨 갈 곳이 없었다. 이제 오류 안내도 같은 `id`를 가지므로 버튼이 오류 안내로 옮겨 간다. 찾고 옮기는 부분은 `team-selection-flow.ts`의 새 `DRAFT_RESULT_TARGET_ID`·`revealDraftResult(find, reveal)`로 뺐다. 찾을 대상이 없으면 아무것도 하지 않고 `false`를 돌려준다. `draft-lab.tsx`의 `showDraftResult`는 이 함수를 부른다.
+  - F3/F6 보강: 기존 결과 패널 테스트에 오류 안내의 `id`·`role="status"`, `id` 하나뿐, 19개 확정(`INCOMPLETE`)일 때 아무것도 안 그림을 더했다. `LM32 three-step stage`에는 `revealDraftResult`를 가짜 조회로 부르는 동작 확인을 더했다(정상 리포트·오류 안내·대상 없음 null/undefined·두 번 누르기). 브라우저에서 실제로 누르는 확인(탭 전환·스크롤)은 여전히 하지 않았다(e2e 없음, 미검증).
+  - F2/F7 정정: 위 '테스트'의 설명을 바로잡는다. `LM32 three-step stage`는 `withVite`로 순수 모듈 `team-selection-flow.ts`를 불러온다(Vite 사용). 새 DraftLab 서버 렌더링은 아니다. Vite 없이 소스만 읽는 새 테스트는 `LM32 advanced folding` 하나다.
+  - F4 그대로: 실제 화면에서 잘 보이는지, 모바일, 키보드 사용은 확인할 도구가 없어 미확인으로 남긴다.
