@@ -8,6 +8,59 @@
 - 원인 조사(2026-12-17 23시경, 운영 세션, 대표 지시 "원인파악해봐"): 공개 폴더 목록을 1회 조회해 보니 manifest의 파일 ID 13개(2014~2026)가 모두 현재 목록과 일치한다(실제 확인) → 파일 이동·삭제는 원인이 아님. 남은 후보는 Drive 내려받기 단계의 ① 내려받기 횟수 제한 페이지 ② 큰 파일 바이러스 검사 확인 페이지(`confirm=t`만으로 부족하고 양식 값 요구) 중 하나이며 미확인(실패 응답 본문을 저장하지 않음). 다음 재시도(12-18, 같은 1회 요청)에서 HTML이면 제목·양식 항목 이름만 기록해 판정한다. 별건: 공개 사이트 자동 수집(hosted-oe-sync)이 12-05~12-07 예약 실행 연속 실패 후 실행 기록 없음(`COLLECTOR_JOB_FAILED`, 미조사).
 - ROADMAP: LM27 완료(1105168, 운영 세션 수동 커밋 — 체인 테스트 3~5회차 web 제한 초과, 직접 실행 860 pass·pytest 951 passed). LM36 다크모드 색 통일 추가, LM31에 자료 없는 연도 목록 제외 추가, LM10 의존에 LM36 추가.
 
+## 2026-12-19 · LM39c LM39b 진단 도구 마무리(LM39b 분할 1/2) — 부분 작업 이식, 취소+종료 실패 종료 코드 1
+
+상태: 구현 끝, 검수 대기. 원인 판정과 수정은 LM39d 몫이다. 이 세션은 테스트를 실행하지 않았다(AIWS가 실행). 시간 제한(300초·900초)·`NODE_TEST_FLAGS`·테스트 기준·보안 검사 설정·제품 코드는 그대로다.
+
+### 한 일
+
+- 이식: LM39b 부분 작업(`build/ref/lm39b-p1/`, git 없이 파일 읽기)의 `web/scripts/run-unit-tests.mjs`·`web/scripts/test-timing.mjs`·`web/tests/test-timing.test.mjs` 변경을 `lm39b-partial.diff`와 대조해 제자리에 옮겼다. 참고 폴더는 고치지 않았다. 옮긴 내용(LM39b 교차 검수 1차 F1~F11, 2차 F12~F22 반영 상태)은 아래 'LM39b 진단 내용'에 적었다.
+- 남은 수정(종료 코드): 기준 파일 단독 실행이 SIGINT/SIGTERM으로 취소됐는데 그 뒤 종료 시도도 실패하면, 이전에는 `resolveExitCode`가 신호를 먼저 보아 **130(128+SIGINT)**으로 끝났다. 지금은 새 `referenceStopExitCode(ref)`가 종료 실패를 먼저 보아 **1**을 돌려준다. 신호만 있으면 128+신호 번호(그대로), 둘 다 없으면 `null`(묶음 시작)이다.
+  - 이때 출력: `reference run of <파일> (pid N) did not exit after the kill attempt that followed SIGINT (<종료 결과>); it may still be running. The test suite was not started. This is a failure.`, 마지막 줄 `[test-timing] summary end=reference-kill-failed interrupted=SIGINT suite=not-started`.
+  - 신호 없이 종료만 실패한 경우의 문구·마지막 줄(`end=reference-kill-failed suite=not-started`)은 LM39b 부분 작업 그대로다.
+  - 묶음 자체(기준 실행이 아닌 본 실행)가 신호 뒤 종료 실패로 끝나는 경우의 종료 코드(`resolveExitCode`, 128+신호)는 이번 범위 밖이라 바꾸지 않았다.
+- 벤치 CPU는 원인 확정이 아니라 보조 지표라는 설명(LM39b 검수 지적 반영 상태)을 코드 주석·문서에서 그대로 유지했다.
+
+### LM39b 진단 내용(이식한 상태)
+
+- `test-timing.mjs`:
+  - `cpuBenchmark(options)`: 정해진 정수 계산(1억 회 × 3라운드)을 러너 프로세스에서 하고, CPU 시간이 가장 적은 라운드를 돌려준다. options가 일반 객체가 아니거나, 반복 1..10억·라운드 1..10 정수가 아니거나, 측정 함수가 함수가 아니거나 예외를 던지거나 값이 유한하지 않거나 음수면 계산 없이(또는 그 라운드를 빼고) `null`이다.
+  - `benchText`(`off`/`n/a`/`cpu:Nms,wall:Nms`, 999999 상한), `referenceText`(`off`/`not-in-list`/`cpu:X.Xs,wall:X.Xs,<끝난 방식>`), `fingerprint`(SHA-256 앞 8자리), `shortPath`(30자)·`pathTag`, `nodeEnvNames`, `runDetailLine`(요약 앞 `run-detail` 한 줄, 2000자 상한).
+  - `runtimeDetailText`: `bench`·`ref`·`exec-argv`(개수#지문)·`node-env`(이름 개수#지문)·`v8cov`·`as-node`·`uv-pool`·`ccache`(있음/없음)·`npm-config-vars`·`npm`·`npm-node`·`npm-node-same`·`npm-node-path`(지문)·`tmp-in-cwd`·`exec`·`cwd-path`·`tmp`·`npm-cli`. 변수 값은 찍지 않는다(버전 토큰과 줄인 경로만 예외).
+  - `summaryLines` 첫 줄 `slowest`가 `<파일> 40.0s(cpu 8.0s)` 형식이다.
+- `run-unit-tests.mjs` `main`: 진단이 켜졌을 때만, 묶음을 띄우기 **전에**(300초 제한 밖, pytest 900초 안) 벤치 1회와 기준 파일(`REFERENCE_FILE = tests/roster-search.test.mjs`)이 목록에 있을 때만 그 파일 단독 실행(60초 상한 + 종료 유예 10초, 최악 약 70초, 출력 버림)을 한다.
+  - 종료 코드 정리(LM39c 기준):
+    - 기준 실행 정상·실패·60초 초과(종료 성공): 종료 코드에 영향 없음, 묶음을 그대로 돈다.
+    - 기준 실행 중 신호만: 프로세스 트리를 끝내고 묶음을 시작하지 않으며 128+신호 번호(SIGINT 130).
+    - 기준 프로세스 종료 실패(신호가 있었든 없었든): PID·종료 결과를 출력하고 묶음을 시작하지 않으며 **1**. (LM39b 부분 작업은 신호와 함께일 때 130이었다. 이번에 정정했다.)
+  - 인자 검사: `benchmark`·`referenceRun`이 함수가 아니면 사용법 오류(2).
+- 판정 규칙(LM39d에서 사용): `bench`는 원인 후보를 좁히는 보조 지표이며 혼자서 원인을 확정하지 않는다. 먼저 `exec`·`npm-node`·`exec-argv`·`node-env` 지문과 핵심 변수 4개를 비교한다(다르면 갈래 B 후보). `node-env` 지문은 변수 **이름**만 대상이라 같아도 값(예: `NODE_OPTIONS`)이 같다는 뜻이 아니므로 값 차이는 따로 배제한다. 그 칸이 모두 같고 `bench`·`ref` CPU가 함께 AIWS 쪽에서 크면 실효 클럭 저하(갈래 A)가 유력 후보다(확정은 저장소 밖 확인 필요). `bench`는 비슷한데 `ref`만 다르면 갈래 B 후보(`cwd-path`·`tmp`·`tmp-in-cwd`), `ref`가 비슷하면 묶음 경합이나 완료 파일 수 차이에 의한 비교 착오일 수 있다.
+
+### 테스트(`web/tests/test-timing.test.mjs`)
+
+- LM39b에서 옮긴 것: 새 9개(`LM39b cpu benchmark …`, `LM39b runtime detail …`, `LM39b reference text …`, `LM39b run-detail line …`, `LM39b (F6/F10) summary-env …`, `LM39b reference file …`, `LM39b reference run …`, `LM39b review 2 (F13/F14) …`, `LM39b review 2 (F13): SIGINT during a real reference run …`)와 기존 3개 보강(`LM39 summary lines …`, `LM39 real runner normal exit …`, `runner test-only options are validated …`).
+- LM39c 새 2개:
+  - `LM39c reference stop exit code: a kill failure is 1 even after a signal, a signal alone is 128+signal`(`referenceStopExitCode` 단위, 잘못된 입력은 `null`)
+  - `LM39c: a signal during the reference run whose kill then fails exits 1, prints the kill failure and never starts the suite`(`main` 경로, SIGINT·SIGTERM 각각: 종료 코드 1, 종료 실패 문구, `end=reference-kill-failed interrupted=<신호>`, 묶음 파일이 남기는 표지 파일 없음)
+- LM39c 보강 1개: `LM39b reference run …`에 신호+종료 실패 결과가 `kill-failed`·`interruptedBy` 둘 다 남는지 확인을 더했다. F13/F14 테스트는 공용 도우미 `mainWithStoppedReference`로 옮겼다(단언 그대로).
+- 실행 결과: AIWS 실측값은 완료 기록 참조(직접 실행 안 함). 미확인: 타입 검사·lint, 벤치·기준 실행이 늘린 전체 시간, 기준 실행이 캐시를 데우는 영향. 실제 프로세스로 '신호 뒤 종료 실패'를 만드는 테스트는 없다(가짜 결과 주입으로만 확인).
+
+### AIWS 테스트 1회차(교차 검수 1회 PASS 뒤)
+
+- 결과: `tests/test_web_suite.py::test_web_suite_passes`만 실패했다. 웹 묶음이 300초 제한으로 끝났다(`end=deadline`). 나머지 수치는 AIWS 완료 기록을 참조한다.
+- LM39c 변경 때문이 아니라고 본 근거(출력 끝 요약 줄로 확인한 범위):
+  - 벤치와 기준 실행은 묶음 시작 **전**에 돈다. 그래서 300초 제한 시간에 들어가지 않는다(`main`의 순서). 요약의 `elapsed`는 묶음만 잰 값이다.
+  - 같은 증상이 LM39c 전에도 있었다. LM39 AIWS 실행(작업 2071)도 300.6초 제한 종료였고, 117개 중 102개가 끝났다. 이번에는 101/117이다.
+  - 끝나지 못한 파일(`solo-draft-explanation-review`·`solo-draft-explanation`·`solo-draft-history-text`, 모두 `unknown`)은 LM39c가 건드리지 않은 기존 파일이다. `test-timing.test.mjs`는 그 목록에 없다.
+  - 받은 출력은 끝부분뿐이라 앞부분 단언 실패 여부는 **미확인**이다. 따라서 `test-timing.test.mjs`가 통과했는지도 미확인이다(끝난 것만 확인).
+- 처음 얻은 LM39b 진단 값(LM39d 판정 자료. 판정은 아직 하지 않음):
+  - `bench=cpu:218ms,wall:228ms`
+  - `ref=cpu:10.6s,wall:8.6s,exit-0`(`roster-search` 단독)
+  - 실행 조건: `exec-argv=0`, `node-env=3#43f09bde`, 핵심 변수 4개 모두 `unset`, `node-options=unset`, `npm=11.12.1`, `npm-node=v24.15.0`, `npm-node-same=yes`, `priority=10`
+  - `slowest`: `draft-room-persistence-v2` 21.9s(cpu 22.5s), `roster-observation-practice` 20.4s(cpu 20.4s), `practice-rename` 20.2s(cpu 16.5s)
+  - 운영 세션 단독 실행의 같은 칸이 아직 없어 비교·판정은 하지 않았다(LM39d).
+- 코드는 바꾸지 않았다. 300초 제한 초과의 원인 판정과 수정은 ROADMAP상 LM39d 범위다. 시간 제한·테스트 기준은 바꾸지 않는다.
+
 ## 2026-12-19 · LM39 AIWS 자동 테스트에서만 웹 묶음이 느려지는 원인 확인 — 진단 요약을 출력 맨 끝에, EACCES 오해 정리
 
 상태: **진행 중(완료 아님).** ①·②는 처리했다. ③(AIWS 실행과 단독 실행의 차이)과 실제 지연 원인은 다음 AIWS 실행 로그로 판정한다. 시간 제한(300초·900초), `NODE_TEST_FLAGS`, 테스트 기준, 제품 코드는 그대로다.
@@ -1731,3 +1784,11 @@ Codex관련41,동일Claude lint수정후영향12/타입/lint/빌드통과. PC/�
 - 마지막 지적(Codex, 코드 대조만, 발생 실측은 미확인): 기준 실행이 SIGINT로 취소됐는데 자식 종료도 실패하면 `resolveExitCode`가 신호를 먼저 처리해 종료 코드 130이 나옴(문서 약속은 1). 두 상태를 함께 넣는 테스트도 없음.
 - 조치: 반복 재개 대신 분할. 부분 작업 6개 파일은 git stash "LM39b 검수 FAIL 3회 부분 작업(대화 284 …)"로 보존하고, 개발 AI가 git 없이 읽을 수 있게 코드·테스트 3개와 전체 diff를 Git이 무시하는 `build/ref/lm39b-p1/`에 복사. ROADMAP: LM39b 분할 표시, LM39c(진단 도구 마무리·종료 코드 수정), LM39d(진단 결과로 원인 판정·수정) 등록. 시간 제한·테스트 기준·보안 설정 변경 없음.
 - 위험(미해결): LM39c도 AIWS 전체 테스트 단계에서 웹 묶음 300초 제한에 걸릴 수 있음(LM39가 같은 이유로 예외 커밋됨). 걸리면 예외 커밋 여부는 대표 승인 대상.
+
+## 2026-12-19 · LM39c 운영 세션 예외 커밋, OE 2025 재시도 결과, LM40 등록(운영 세션)
+
+- LM39c: Codex 교차 검수 PASS(대화 285). AIWS 테스트 1/3(실제 실행) 웹 묶음 300초 제한 초과로 `1 failed, 957 passed, 10 skipped in 356.76s`. 같은 변경을 운영 세션에서 단독 실행(실제 실행, `.venv/Scripts/python.exe -m pytest -q`) `958 passed, 10 skipped in 241.57s`. 대표 "알아서 ㄱㄱ"로 LM39와 같은 방식의 예외 커밋. 시간 제한·테스트 기준 변경 없음.
+- 진단 출력 비교(실측, 원인 판정은 LM39d — 미확인): 기준 파일 단독 실행 AIWS `cpu:10.6s,wall:8.6s` 대 단독 `cpu:5.1s,wall:3.9s`. node 관련 환경 변수 수 `node-env` AIWS 3개 대 단독 1개, 전체 변수 수 85 대 102(이름·값은 기록 안 함). node v24.15.0·`NODE_OPTIONS` 없음은 양쪽 같음(단독 출력 기준, AIWS 쪽 버전은 미확인).
+- 나중 결정(개발 AI, 결정 목록): 묶음 본 실행이 신호 뒤 자식 종료에 실패할 때 종료 코드를 128+신호로 둘지 1로 바꿀지. 이번 커밋은 기준 실행만 1로 처리.
+- OE 2025 과거 연도 CSV 재시도(12-17 대표 승인 수집, 실제 실행): 12-19 16:21은 도구 자체 대기(`RATE_LIMITED`, `network_collection_performed: false`) — 요청 없음이라 실패일로 세지 않음. 20:17 실제 요청 → `SOURCE_UNAVAILABLE`, Google Drive 'Quota exceeded' HTML(2040바이트, 진단 파일 갱신 확인). 12-18에 이어 2일째. 12-20 20:23 마지막 1회 예약, 또 실패하면 대체 경로를 대표에게 보고.
+- LM40 등록: hosted-oe-sync 실패(12-05~12-07, 이후 실행 없음) 원인 읽기 조사. 워크플로 재실행·예약 복구는 하지 않음.

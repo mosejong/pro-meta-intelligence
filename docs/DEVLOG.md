@@ -2,6 +2,19 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-19 · LM39c LM39b 진단 도구 마무리(LM39b 분할 1/2)
+
+- 상태: 구현 끝, 검수 대기. 원인 판정·수정은 LM39d 몫이다.
+- 이식: `build/ref/lm39b-p1/`의 LM39b 부분 작업(벤치 `bench=`, 기준 파일 단독 실행 `ref=`, 실행 조건 지문, `run-detail` 줄, `slowest` 파일 CPU)을 `web/scripts/run-unit-tests.mjs`·`web/scripts/test-timing.mjs`·`web/tests/test-timing.test.mjs`에 옮겼다. 참고 폴더는 고치지 않았다.
+- 정정: 기준 실행이 신호로 취소된 뒤 자식 종료도 실패하면 종료 코드가 130이 아니라 **1**이다(새 `referenceStopExitCode`). 마지막 줄은 `end=reference-kill-failed interrupted=<신호> suite=not-started`. 신호만이면 128+신호, 종료 실패만이면 1(그대로).
+- 벤치는 원인 확정이 아니라 보조 지표로 둔다(그대로).
+- 그대로: 시간 제한 300초·900초, `NODE_TEST_FLAGS`, 테스트 기준, 보안 검사 설정, 제품 코드.
+- 테스트: LM39b에서 옮긴 새 9개·기존 3개 보강, LM39c 새 2개·보강 1개. 실행 결과: AIWS 실측값은 완료 기록 참조.
+- AIWS 테스트 1회차: 웹 묶음이 300초 제한으로 실패했다. LM39 때와 같은 증상이다. 벤치·기준 실행은 제한 밖, 묶음 전에 돈다. 끝나지 못한 파일은 LM39c 밖의 기존 파일이다. 앞부분 단언 실패 여부는 미확인이다.
+  - 새 진단 값(`bench=cpu:218ms`, `ref=cpu:10.6s,wall:8.6s,exit-0`, 실행 조건 칸)은 본문에 남겼다. 단독 실행 값과의 비교·판정은 LM39d에서 한다.
+  - 코드는 바꾸지 않았다.
+- 본문: `DEVELOPMENT_LOG.md`의 'LM39c' 항목.
+
 ## 2026-12-19 · LM39 진단 변경 예외 커밋(운영 세션)·LM39b 등록
 
 - 상태: Codex 교차 검수 3/3 통과(진단 변경만 해당). AIWS 테스트 3/3은 웹 묶음 300초 제한으로 실패했다(pytest 전체 1 failed·957 passed·10 skipped in 358.41s, 작업 2071).

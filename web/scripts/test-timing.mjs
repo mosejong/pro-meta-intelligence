@@ -22,9 +22,11 @@
 //   that the deadline report still has them, by the runner process too.
 //
 // Importing this module has no side effects.
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { performance } from "node:perf_hooks";
 import process from "node:process";
 import { Transform } from "node:stream";
 
@@ -898,6 +900,210 @@ export function runEnvironmentText({
   );
 }
 
+// LM39b: fixed CPU-only workload, measured with process.cpuUsage() of the
+// runner process. It is an auxiliary indicator that narrows down candidates; it
+// does not establish a cause on its own. The workload is JavaScript, so its CPU
+// time also depends on the node/V8 build and its flags, and cpuUsage() counts
+// the whole runner process. A difference between two runs points at a slower
+// effective clock (power throttling, efficiency mode, CPU limits) only when the
+// node executable, version, exec-argv and node variable fingerprints printed
+// next to it are the same in both runs; even then it stays a candidate until
+// the same-file reference run (`ref=`) agrees. The node-env fingerprint covers
+// variable names only, so equal fingerprints do not rule out different values
+// (for example of NODE_OPTIONS); those must be ruled out separately.
+export const BENCH_ITERATIONS = 100_000_000;
+export const BENCH_MAX_ITERATIONS = 1_000_000_000;
+export const BENCH_ROUNDS = 3;
+export const BENCH_MAX_ROUNDS = 10;
+
+/**
+ * Runs the workload `rounds` times and returns the round with the least CPU
+ * time as { cpuMs, wallMs, rounds, check }. Returns null (never throws) when:
+ * the options are not a plain object (null, array, number, ...); `iterations`
+ * is not an integer in 1..BENCH_MAX_ITERATIONS or `rounds` not in
+ * 1..BENCH_MAX_ROUNDS (booleans, strings, NaN, infinity rejected); a probe is
+ * not a function or throws; or no round gave finite non-negative values.
+ */
+export function cpuBenchmark(options = {}) {
+  if (!options || typeof options !== "object" || Array.isArray(options)) return null;
+  const {
+    iterations = BENCH_ITERATIONS,
+    rounds = BENCH_ROUNDS,
+    cpuUsage = () => process.cpuUsage(),
+    clock = () => performance.now(),
+  } = options;
+  if (!Number.isInteger(iterations) || iterations <= 0 || iterations > BENCH_MAX_ITERATIONS) return null;
+  if (!Number.isInteger(rounds) || rounds <= 0 || rounds > BENCH_MAX_ROUNDS) return null;
+  if (typeof cpuUsage !== "function" || typeof clock !== "function") return null;
+  let best = null;
+  let check = 0;
+  let measured = 0;
+  try {
+    for (let round = 0; round < rounds; round += 1) {
+      const c0 = cpuUsage();
+      const w0 = clock();
+      let x = 0x9e3779b9 | 0;
+      for (let i = 0; i < iterations; i += 1) x = (Math.imul(x ^ (x >>> 15), 0x2c1b3c6d) + i) | 0;
+      const w1 = clock();
+      const c1 = cpuUsage();
+      // The result is kept so the loop cannot be dropped as dead code.
+      check ^= x;
+      const cpuMs = (c1?.user - c0?.user + (c1?.system - c0?.system)) / 1000;
+      const wallMs = w1 - w0;
+      if (!Number.isFinite(cpuMs) || !Number.isFinite(wallMs) || cpuMs < 0 || wallMs < 0) continue;
+      measured += 1;
+      if (best === null || cpuMs < best.cpuMs) best = { cpuMs, wallMs };
+    }
+  } catch {
+    return null;
+  }
+  return best === null ? null : { cpuMs: best.cpuMs, wallMs: best.wallMs, rounds: measured, check };
+}
+
+/** "off" (not run), "n/a" (failed) or "cpu:<ms>ms,wall:<ms>ms". */
+export function benchText(bench) {
+  if (bench === undefined) return "off";
+  if (!bench || typeof bench !== "object") return "n/a";
+  const { cpuMs, wallMs } = bench;
+  if (![cpuMs, wallMs].every((value) => typeof value === "number" && Number.isFinite(value) && value >= 0)) return "n/a";
+  return `cpu:${Math.round(Math.min(cpuMs, 999_999))}ms,wall:${Math.round(Math.min(wallMs, 999_999))}ms`;
+}
+
+/** "off" (not run), "not-in-list" or "cpu:<s>,wall:<s>,<status>" for the reference run. */
+export function referenceText(ref) {
+  if (ref === undefined) return "off";
+  if (!ref || typeof ref !== "object") return "n/a";
+  const status = typeof ref.status === "string" && ref.status.length > 0 ? cleanText(ref.status, 16).replace(/\s/g, "_") : "?";
+  if (status === "not-in-list") return status;
+  const value = (ms) => (typeof ms === "number" && Number.isFinite(ms) && ms >= 0 ? `${(Math.min(ms, 9_999_900) / 1000).toFixed(1)}s` : "n/a");
+  return `cpu:${value(ref.cpuMs)},wall:${value(ref.wallMs)},${status}`;
+}
+
+/** First 8 hex digits of SHA-256 of the full text: tells apart values that print the same when shortened. */
+export function fingerprint(value) {
+  if (typeof value !== "string" || value.length === 0) return "?";
+  return createHash("sha256").update(value, "utf8").digest("hex").slice(0, 8);
+}
+
+export const PATH_SHOWN = 30;
+
+/** Keeps the start and the end of a long path (the end names the file). */
+export function shortPath(value, limit = PATH_SHOWN) {
+  if (typeof value !== "string" || value.length === 0) return "?";
+  const flat = cleanText(value, Number.MAX_SAFE_INTEGER).replace(/\s/g, "_");
+  if (flat.length <= limit) return flat;
+  const head = Math.floor((limit - 1) * 0.4);
+  return `${flat.slice(0, head)}…${flat.slice(flat.length - (limit - 1 - head))}`;
+}
+
+/** Shortened path plus the fingerprint of the full path, e.g. `C:\Pro…\node.exe#1a2b3c4d`. */
+export function pathTag(value) {
+  if (typeof value !== "string" || value.length === 0) return "?";
+  return `${shortPath(value)}#${fingerprint(value)}`;
+}
+
+// Names (never values) of variables that can change what node does.
+const NODE_ENV_NAME = /^(NODE_|UV_|V8_|ELECTRON_)/i;
+const NODE_ENV_EXTRA = new Set(["FORCE_COLOR", "NO_COLOR"]);
+// Always printed as set/unset, so they never depend on a shortened list.
+export const KEY_NODE_VARS = Object.freeze([
+  ["v8cov", "NODE_V8_COVERAGE"],
+  ["as-node", "ELECTRON_RUN_AS_NODE"],
+  ["uv-pool", "UV_THREADPOOL_SIZE"],
+  ["ccache", "NODE_COMPILE_CACHE"],
+]);
+export const RUN_DETAIL_PREFIX = `${LOG_PREFIX} run-detail`;
+const RUN_DETAIL_LIMIT = 2000;
+
+/** Sorted, de-duplicated names of node-related variables (never values). */
+export function nodeEnvNames(env) {
+  const source = env && typeof env === "object" ? env : {};
+  const names = Object.keys(source)
+    .filter((name) => NODE_ENV_NAME.test(name) || NODE_ENV_EXTRA.has(name.toUpperCase()))
+    .map((name) => cleanText(name, 40).replace(/\s/g, "_"));
+  return [...new Set(names)].sort();
+}
+
+/** Full list of node variable names, printed before the summary (the summary has only count + fingerprint). */
+export function runDetailLine(env = process.env) {
+  const names = nodeEnvNames(env);
+  return cleanText(`${RUN_DETAIL_PREFIX} node-env-names=${names.join(",") || "none"}`, RUN_DETAIL_LIMIT);
+}
+
+/**
+ * LM39b: which node and npm ran, where, and which node-related variables are
+ * set (names only). Environment variable values are never printed, except the
+ * npm and node version tokens of `npm_config_user_agent` and the shortened
+ * `npm_execpath` path; every path also carries a fingerprint of its full text.
+ * Every field fits in the 800-character pytest cut even at its longest (see
+ * the LM39b test); fields are still ordered so that a cut would lose paths first.
+ */
+export function runtimeDetailText(options = {}) {
+  const {
+    env = process.env,
+    execPath = process.execPath,
+    execArgv = process.execArgv,
+    cwd = process.cwd(),
+    tmpdir = () => os.tmpdir(),
+    bench,
+    ref,
+    pathApi = path,
+  } = options && typeof options === "object" && !Array.isArray(options) ? options : {};
+  const source = env && typeof env === "object" ? env : {};
+  const read = (name) => (typeof source[name] === "string" ? source[name] : null);
+  const agent = read("npm_config_user_agent") ?? "";
+  const token = (pattern) => {
+    const found = pattern.exec(agent);
+    return found ? cleanText(found[1], 20).replace(/\s/g, "_") : "?";
+  };
+  const names = nodeEnvNames(source);
+  const upperKeys = new Set(Object.keys(source).map((name) => name.toUpperCase()));
+  const keyFlags = KEY_NODE_VARS.map(([label, name]) => `${label}=${upperKeys.has(name) ? "set" : "unset"}`).join(" ");
+  const npmConfigCount = Object.keys(source).filter((name) => /^npm_config_/i.test(name)).length;
+  let tmp = null;
+  try {
+    const value = tmpdir();
+    tmp = typeof value === "string" && value.length > 0 ? value : null;
+  } catch {
+    tmp = null;
+  }
+  const cwdText = typeof cwd === "string" && cwd.length > 0 ? cwd : null;
+  let tmpInCwd = "?";
+  if (tmp !== null && cwdText !== null) {
+    try {
+      const rel = pathApi.relative(cwdText, tmp);
+      tmpInCwd = rel === "" || (!rel.startsWith("..") && !pathApi.isAbsolute(rel)) ? "yes" : "no";
+    } catch {
+      tmpInCwd = "?";
+    }
+  }
+  const npmNode = read("npm_node_execpath");
+  const sameNode =
+    npmNode === null || typeof execPath !== "string" || execPath.length === 0
+      ? "?"
+      : (() => {
+          try {
+            return pathApi.relative(npmNode, execPath) === "" ? "yes" : "no";
+          } catch {
+            return "?";
+          }
+        })();
+  const argvList = Array.isArray(execArgv) && execArgv.every((arg) => typeof arg === "string") ? execArgv : null;
+  // Count plus a fingerprint of the whole list: option values may hold paths.
+  const argvText = argvList === null ? "?" : `${Math.min(argvList.length, 999)}#${fingerprint(JSON.stringify(argvList))}`;
+  // LM39b review 2 (F15): this fingerprint covers variable NAMES only. Equal
+  // fingerprints do not mean equal values (e.g. two different NODE_OPTIONS
+  // values give the same fingerprint); values are never printed on purpose.
+  const namesText = `${Math.min(names.length, 999)}#${names.length === 0 ? "none" : fingerprint(names.join(","))}`;
+  const execText = typeof execPath === "string" ? execPath : "";
+  return (
+    `bench=${benchText(bench)} ref=${referenceText(ref)} exec-argv=${argvText} node-env=${namesText} ${keyFlags} ` +
+    `npm-config-vars=${Math.min(npmConfigCount, 9999)} npm=${token(/(?:^|\s)npm\/(\S+)/)} npm-node=${token(/(?:^|\s)node\/(\S+)/)} ` +
+    `npm-node-same=${sameNode} npm-node-path=#${fingerprint(npmNode ?? "")} tmp-in-cwd=${tmpInCwd} exec=${pathTag(execText)} ` +
+    `cwd-path=${pathTag(cwdText ?? "")} tmp=${pathTag(tmp ?? "")} npm-cli=${pathTag(read("npm_execpath") ?? "")}`
+  );
+}
+
 /**
  * LM39: short summary printed as the very last lines of the runner output.
  * AIWS keeps only the end of a long log, where the full report may be cut, so
@@ -939,9 +1145,11 @@ export function summaryLines(tracker, { end = "?", envText = "", at, expectedFil
   const fileShare =
     snap.markerCount === 0 ? "n/a" : !coverage.complete ? "n/a(partial)" : capacityMs > 0 ? percentText(Math.min(100, (100 * snap.fileCpuMs) / capacityMs)) : "n/a";
   const cpuCoverageText = coverage.text;
+  // LM39b: the file's own CPU time next to its wall time, so the same file can
+  // be compared between an AIWS run and a standalone run from the log tail.
   const top = snap.exited
     .slice(0, 3)
-    .map((entry) => `${entry.display} ${seconds(entry.processMs)}`)
+    .map((entry) => `${entry.display} ${seconds(entry.processMs)}(cpu ${seconds(entry.cpuMs)})`)
     .join(", ");
   const pending = snap.noExit
     .slice(0, 3)

@@ -1,7 +1,20 @@
 # 현재 인계 상태
 
 - 갱신: 2026-12-19 · 브랜치 `dev/launch`
-- 방금 한 작업: LM39 — AIWS에서만 웹 묶음이 느려지는 원인 확인(`docs/DEVELOPMENT_LOG.md` LM39 항목). **진행 중(완료 아님)**: 지연 원인 판정은 다음 AIWS 로그로 한다. 완료 표시는 AIWS가 한다.
+- 방금 한 작업: LM39c — LM39b 진단 도구 마무리(LM39b 분할 1/2, `docs/DEVELOPMENT_LOG.md` LM39c 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+  - `build/ref/lm39b-p1/` 부분 작업을 제자리로 옮겼다(참고 폴더는 그대로). `test-timing.mjs`: `cpuBenchmark`·`benchText`·`referenceText`·`fingerprint`·`shortPath`·`pathTag`·`nodeEnvNames`·`runDetailLine`·`runtimeDetailText`, `slowest`에 파일 CPU. `run-unit-tests.mjs`: `REFERENCE_FILE`(`tests/roster-search.test.mjs`)·`pickReferenceFile`·`runReferenceFile`, `main`이 진단 켜짐일 때 묶음 전에 벤치 1회·기준 파일 단독 실행(60초 + 종료 유예 10초), 요약 앞 `run-detail` 줄.
+  - 종료 코드: 기준 실행 정상·실패·시간 초과(종료 성공)는 영향 없음. 신호만이면 128+신호, 기준 프로세스 종료 실패면 신호 여부와 관계없이 **1**(새 `referenceStopExitCode`, LM39b 부분 작업의 130을 정정). 두 경우 모두 묶음을 시작하지 않고 마지막 줄 `[test-timing] summary end=reference-<signal-이름|kill-failed[ interrupted=신호]> suite=not-started`.
+  - `bench`는 보조 지표이고 원인 확정이 아니다(그대로). 변수 지문은 이름만 대상이다.
+  - 그대로: 300초·900초 제한, `NODE_TEST_FLAGS`, 테스트 기준, 보안 검사 설정, 제품 코드. 묶음 본 실행의 '신호 뒤 종료 실패' 종료 코드(128+신호)는 범위 밖이라 그대로.
+  - 테스트: `test-timing.test.mjs` LM39b 새 9개·기존 3개 보강 이식, LM39c 새 2개·보강 1개. 실행 결과: AIWS 실측값은 완료 기록 참조.
+  - AIWS 테스트 1회차: 웹 묶음 300초 제한 실패. LM39(작업 2071)와 같은 증상이다.
+    - 벤치·기준 실행은 묶음 전, 제한 밖에서 돈다.
+    - 끝나지 못한 파일은 `solo-draft-explanation-review`·`solo-draft-explanation`·`solo-draft-history-text`로, 모두 기존 파일이다.
+    - 앞부분 단언 실패 여부는 미확인이다.
+    - 코드는 바꾸지 않았다. 첫 진단 값 `bench=cpu:218ms,wall:228ms`·`ref=cpu:10.6s,wall:8.6s,exit-0`은 DEVELOPMENT_LOG LM39c 항목에 있다.
+    - 이 작업을 끝내려면 커밋 방식 결정이 필요하다(제한 초과는 LM39d 범위).
+  - 다음 할 일(LM39d): AIWS 로그와 운영 세션 단독 로그(`web`에서 `npm test`)의 `summary-env`(`bench`·`ref`·지문 칸)를 맞대 원인을 판정하고 고친다. 규칙은 DEVELOPMENT_LOG LM39c 항목.
+- 이전 작업: LM39 — AIWS에서만 웹 묶음이 느려지는 원인 확인(`docs/DEVELOPMENT_LOG.md` LM39 항목). **진행 중(완료 아님)**: 지연 원인 판정은 다음 AIWS 로그로 한다. 완료 표시는 AIWS가 한다.
   - ① `run-unit-tests.mjs` `main`이 테스트 프로세스 실행 뒤 맨 마지막에 요약을 찍는다. 진단이 켜져 있으면 3줄(`[test-timing] summary` / `summary-env` / `summary-hints`, 줄당 900자)이다. 진단이 꺼졌거나 임시 폴더를 못 만들었으면 2줄, 요약 생성이 실패하면 1줄이다. 인자 오류(종료 코드 2)일 때는 찍지 않는다.
     - 새 `endLabel`, `test-timing.mjs` 새 `summaryLines`·`runEnvironmentText`, 새 관측값 `cpuAvg`·`file-cpu`·`file-cpu-share`·`file-cpu-coverage`를 더했다. 비율은 다음을 모두 만족할 때만 찍는다(교차 검수 2회차 `cpuCoverage`). 아니면 `n/a(partial)`로 찍는다.
       - CPU 값이 모두 확정이다.

@@ -12,11 +12,16 @@ import { pathToFileURL } from "node:url";
 
 import {
   DEFAULT_HEARTBEAT_MS,
+  FileTimingTracker,
   LOG_PREFIX,
+  SUMMARY_PREFIX,
   TIMING_DIR_ENV,
   buildTimingArgs,
+  cpuBenchmark,
   deadlineReportLines,
+  runDetailLine,
   runEnvironmentText,
+  runtimeDetailText,
   startRunnerSampler,
   summaryLines,
   timingEnabled,
@@ -294,14 +299,121 @@ export function removeTimingDir(dir, remove = rmSync) {
   }
 }
 
-// `options` exists for tests only (short deadline / sample interval); the CLI
-// always uses DEFAULT_DEADLINE_MS and the default sample interval.
-export async function main(files, { deadlineMs = DEFAULT_DEADLINE_MS, loadSampleMs = DEFAULT_HEARTBEAT_MS } = {}) {
+// LM39b: one fixed file of the suite, run alone before the suite, so the same
+// file's CPU and wall time can be compared between an AIWS run and a
+// standalone run without contention from other test files. Diagnostic only:
+// its result never changes the exit code (the file runs again in the suite),
+// except when the run is cancelled or its process does not exit (see main).
+export const REFERENCE_FILE = "tests/roster-search.test.mjs";
+export const REFERENCE_TIMEOUT_MS = 60_000;
+
+/** The spelling of `reference` used in `files`, or null when it is not one of them. */
+export function pickReferenceFile(files, reference = REFERENCE_FILE) {
+  if (!Array.isArray(files) || typeof reference !== "string" || reference.length === 0) return null;
+  const wanted = path.normalize(reference);
+  return files.find((file) => typeof file === "string" && file.length > 0 && path.normalize(file) === wanted) ?? null;
+}
+
+function referenceResult(status, fields = {}) {
+  return { status, cpuMs: null, wallMs: null, pid: null, killDetail: null, interruptedBy: null, killFailed: false, ...fields };
+}
+
+/**
+ * Runs `file` alone with the same node, flags and probe as the suite, output
+ * discarded, bounded by `timeoutMs` (outside the suite deadline) plus the
+ * kill grace of runCommandWithDeadline when it has to be killed. SIGINT/SIGTERM
+ * during this run kill its process tree exactly like the suite's own handling.
+ * Resolves (never rejects) with
+ * { status, cpuMs, wallMs, pid, killDetail, interruptedBy, killFailed }:
+ * status is "not-in-list", "failed(<code>)" (temp dir), "spawn-error",
+ * "kill-failed", "signal-<name>", "timeout", "no-marker", "exit-<code>" or
+ * "error(<code>)". CPU and wall time come from the probe's exit marker.
+ * `interruptedBy` or `killFailed` means the suite must not start (see main);
+ * both can be set at once (a signal, then a kill attempt that failed).
+ */
+export async function runReferenceFile(
+  file,
+  { env = process.env, timeoutMs = REFERENCE_TIMEOUT_MS, run = runCommandWithDeadline, makeTempDir = mkdtempSync, tmpRoot = os.tmpdir() } = {},
+) {
+  if (typeof file !== "string" || file.length === 0) return referenceResult("not-in-list");
+  let dir;
+  try {
+    dir = makeTempDir(path.join(tmpRoot, "pmi-test-timing-ref-"));
+  } catch (error) {
+    const code = typeof error?.code === "string" ? error.code.slice(0, 20) : "error";
+    return referenceResult(`failed(${code})`);
+  }
+  try {
+    const probe = buildTimingArgs().filter((arg) => arg.startsWith("--import="));
+    const result = await run(process.execPath, [...probe, ...buildNodeTestArgs([file])], {
+      timeoutMs,
+      env: { ...env, [TIMING_DIR_ENV]: dir },
+      stdio: "ignore",
+      // LM39b review 2: same signal handling as the suite (kill the tree, then report).
+      handleSignals: true,
+    });
+    const tracker = new FileTimingTracker({ cpus: () => null });
+    tracker.scanDir(dir);
+    const entry = tracker.snapshot(tracker.now()).exited[0] ?? null;
+    const interruptedBy = typeof result?.interruptedBy === "string" ? result.interruptedBy : null;
+    const killFailed = result?.killFailed === true;
+    let status;
+    if (result?.error) status = "spawn-error";
+    else if (killFailed) status = "kill-failed";
+    else if (interruptedBy) status = `signal-${interruptedBy}`;
+    else if (result?.timedOut) status = "timeout";
+    else if (!entry) status = "no-marker";
+    else status = endLabel(result);
+    return referenceResult(status, {
+      cpuMs: entry?.cpuMs ?? null,
+      wallMs: entry?.processMs ?? null,
+      pid: Number.isInteger(result?.pid) ? result.pid : null,
+      killDetail: typeof result?.killDetail === "string" ? result.killDetail.slice(0, 120) : null,
+      interruptedBy,
+      killFailed,
+    });
+  } catch (error) {
+    return referenceResult(`error(${String(error?.code ?? "x").slice(0, 8)})`);
+  } finally {
+    removeTimingDir(dir);
+  }
+}
+
+/**
+ * LM39c: exit code when the reference run stopped the runner. A process that
+ * did not exit after the kill attempt is a failure (1) even when the run was
+ * cancelled by a signal: the 128+signal code would read as a clean
+ * cancellation while a process may still be running. A signal alone gives
+ * 128+signal number, like the suite. Returns null when the suite may start.
+ */
+export function referenceStopExitCode(ref) {
+  if (!ref || typeof ref !== "object") return null;
+  if (ref.killFailed === true) return 1;
+  if (typeof ref.interruptedBy === "string" && ref.interruptedBy.length > 0) {
+    return resolveExitCode({ timedOut: false, interruptedBy: ref.interruptedBy, killFailed: false });
+  }
+  return null;
+}
+
+// `options` exists for tests only (short deadline / sample interval /
+// reference file / injected benchmark and reference run); the CLI always uses
+// the defaults.
+export async function main(
+  files,
+  {
+    deadlineMs = DEFAULT_DEADLINE_MS,
+    loadSampleMs = DEFAULT_HEARTBEAT_MS,
+    referenceFile = REFERENCE_FILE,
+    benchmark = cpuBenchmark,
+    referenceRun = runReferenceFile,
+  } = {},
+) {
   let nodeArgs;
   try {
     nodeArgs = buildNodeTestArgs(files);
     if (!Number.isInteger(deadlineMs) || deadlineMs <= 0) throw new TypeError("deadlineMs must be a positive integer");
     if (!Number.isInteger(loadSampleMs) || loadSampleMs <= 0) throw new TypeError("loadSampleMs must be a positive integer");
+    if (typeof benchmark !== "function" || typeof referenceRun !== "function") throw new TypeError("benchmark and referenceRun must be functions");
   } catch (error) {
     report(`usage: node scripts/run-unit-tests.mjs <test files...> (${error.message})`);
     return USAGE_EXIT_CODE;
@@ -310,6 +422,47 @@ export async function main(files, { deadlineMs = DEFAULT_DEADLINE_MS, loadSample
   // LM37: per-file timing diagnostics (observation only; flags, deadline and
   // exit codes are unchanged). PMI_TEST_TIMING=0 turns them off.
   const timing = prepareTiming(process.env);
+  // LM39b: fixed CPU workload in this process, before any test process starts
+  // (outside the deadline). Off with the rest of the diagnostics.
+  let bench;
+  if (timing.dir) {
+    try {
+      bench = benchmark();
+    } catch {
+      bench = null;
+    }
+  }
+  // LM39b: the same file alone, only when it is one of this run's files.
+  let ref;
+  if (timing.dir) {
+    try {
+      ref = await referenceRun(pickReferenceFile(files, referenceFile), { env: process.env });
+    } catch {
+      ref = referenceResult("error");
+    }
+  }
+  // LM39b review 2: a signal during the reference run, or a reference process
+  // that did not exit after the kill attempt, stops here: the suite is not
+  // started (it would run next to a live process or after the user asked to stop).
+  // LM39c: when both happen the kill failure wins: exit code 1, not 128+signal.
+  const stopCode = referenceStopExitCode(ref);
+  if (stopCode !== null) {
+    removeTimingDir(timing.dir);
+    const killFailed = ref.killFailed === true;
+    const signal = typeof ref.interruptedBy === "string" && ref.interruptedBy.length > 0 ? ref.interruptedBy : null;
+    if (killFailed) {
+      report(
+        `reference run of ${referenceFile} (pid ${ref.pid ?? "?"}) did not exit after the kill attempt ` +
+          `${signal ? `that followed ${signal} ` : ""}(${ref.killDetail ?? "no detail"}); it may still be running. ` +
+          "The test suite was not started. This is a failure.",
+      );
+    } else {
+      report(`received ${signal} during the reference run; terminated its process tree (pid ${ref.pid ?? "?"}). The test suite was not started.`);
+    }
+    const endText = killFailed ? `reference-kill-failed${signal ? ` interrupted=${signal}` : ""}` : `reference-signal-${signal}`;
+    process.stderr.write(`${SUMMARY_PREFIX} end=${endText} suite=not-started\n`);
+    return stopCode;
+  }
   const startedAt = Date.now();
   // The runner keeps its own load samples: the reporter is killed with the
   // process tree at the deadline, the runner is not.
@@ -334,7 +487,7 @@ export async function main(files, { deadlineMs = DEFAULT_DEADLINE_MS, loadSample
       if (sampler) sampler.tracker.scanDir(timing.dir);
       summary = summaryLines(sampler?.tracker ?? null, {
         end: endLabel(result),
-        envText: runEnvironmentText({ tempStatus: timing.status }),
+        envText: `${runEnvironmentText({ tempStatus: timing.status })} ${runtimeDetailText({ bench, ref })}`,
         // LM39 review 2: file CPU share is "complete" only when every test
         // file given to the runner left markers. Distinct spellings only; an
         // over-count can only make the result more conservative (partial).
@@ -362,6 +515,15 @@ export async function main(files, { deadlineMs = DEFAULT_DEADLINE_MS, loadSample
   }
   if (result.killFailed) {
     report(`child process tree (pid ${result.pid}) did not exit after the kill attempt; it may still be running.`);
+  }
+  // LM39b: full node variable name list (names only) for complete logs; the
+  // summary carries only their count and fingerprint.
+  if (timing.dir) {
+    try {
+      process.stderr.write(`${runDetailLine(process.env)}\n`);
+    } catch {
+      // Diagnostics never change the exit code.
+    }
   }
   // LM39: AIWS keeps only the end of the log, so the summary goes last.
   for (const line of summary) process.stderr.write(`${line}\n`);
