@@ -2023,3 +2023,19 @@ LM40의 세 판정은 그대로 유지된다. 고친 것은 없다.
   - 아이콘 겹침: 아이콘 반지름을 0.032에서 0.026으로, 같은 팀 배치 원 반지름(`MINIMAP_SPREAD`)을 0.03에서 0.06으로 바꿨다. 5명일 때 중심 간격 ≈0.0705, 아이콘 지름 0.052. 테스트는 좌표 중복 대신 '같은 팀 모든 쌍의 중심 거리 ≥ 아이콘 지름'을 매 분 확인한다. 교전 중 두 팀 아이콘은 닿을 수 있다(같은 팀만 보장). 구역·정글 근처 허용 거리는 0.1에서 0.12로 넓혔다(이동 0.0495 + 원 0.06).
   - 클릭 동작 통일: 새 순수 함수 `minimapChoice(record, index)` → `{ index, minute }` 또는 null. 목록 버튼과 지도 표시 클릭이 모두 `choose()`를 거쳐 선택하고 `onSeek`(= `jumpTo`, 일시정지 후 이동)를 부른다.
   - 테스트: 클릭 판정은 `hit === marker.index`로 확인한다. 새 하위 테스트 `LM34 minimap: list and map clicks share one choice …`를 추가했다. `minimapChoice` 경계값, 두 클릭 경로가 `choose()`를 쓰는지, `setSelected`가 `choose` 안에만 있는지, `key={run.runId}`와 `onSeek={jumpTo}`, `jumpTo`가 PAUSE 다음 SEEK인지를 소스 정적 검사로 본다(이 묶음에는 DOM이 없어 실제 클릭 실행은 미검증). LM34 하위 테스트는 모두 7개다.
+
+## 2026-12-20 · LM34 미니맵 지도 그림(map11.png) 정책·파일 확인(운영 세션, 읽기 조사)
+
+- 상태: LM34 코드(06f4715)는 `MINIMAP_MAP_PICTURE_APPROVED = false`로 지도 그림을 불러오지 않고 대체 지도만 그린다. 켜기는 대표 결정.
+- 파일 확인(실측, HEAD 요청만): `https://ddragon.leagueoflegends.com/cdn/16.16.1/img/map/map11.png` → `200 OK`, `image/png`, 70985바이트. 내려받기·저장소 보관 안 함.
+- 정책 원문 확인(2026-12-20 열람, 법률 자문 아님):
+  - developer.riotgames.com/docs/lol — Data Dragon 자료는 "can be used by third-party developers". 패치별 압축 파일 내려받기 안내는 있으나 직접 링크 금지·허용 문구는 없음(미확인).
+  - developer.riotgames.com/policies/general(2025-05-29 갱신) — 개발·홍보에 Data Dragon 자료 사용 가능, 눈에 띄는 위치에 비보증 고지 필요, 모든 제품은 개발자 포털 등록·감사 대상, 새 기능도 포털에서 감사.
+  - riotgames.com/en/legal(Legal Jibber Jabber, 2018-08) — 비상업 팬 프로젝트 허용, 다만 게임·앱에서 지도·아이콘 사용은 서면 라이선스나 유효 API 키가 있어야 한다는 문구가 있음 → 두 문서가 앱 사용에 대해 엇갈림(해소 못 함).
+- 판단: 지도 그림은 이미 쓰는 챔피언 아이콘과 같은 Data Dragon 자료라 위험 수준이 같다(추정). 기존 근거(`docs/SOURCE_POLICY_EVIDENCE_2026-12-07.md` §3-4 개발자 포털 등록 여부 = 대표 결정)가 해소되기 전에는 켜지 않는 것을 추천. 대체 지도로 기능은 동작.
+- 대표 나중 결정: 지도 그림 켜기(플래그 + 테스트 변경) — 개발자 포털 등록 결정과 함께.
+
+## 2026-12-20 · LM36 검수 FAIL 3회 → LM36a·LM36b 분할(운영 세션)
+
+- LM36(대화 294) 3회 모두 대비 검사 도구 쪽 지적으로 FAIL(색 수정 자체는 반영 확인). 부분 작업은 stash "LM36 검수 FAIL 3회 부분 작업(대화 294 …)"과 `build/ref/lm36-p1/`에 보존.
+- 분할: LM36a 색 수정 + CSS 색 쌍 단위 대비 검사 / LM36b 브라우저 계산 색 기반 PC·모바일 E2E, 계산 불가 영역은 통과로 세지 않고 '측정 불가'로 대표 확인. 대비 기준 4.5:1 유지.
