@@ -2,6 +2,15 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-19 · LM39e LM39d 부분 작업 마무리 — node 관련 변수 이름을 summary-hints 맨 앞에
+
+- 상태: 구현 끝, 검수 대기. CPU 증가 원인 판정·수정은 범위 밖이다(운영 세션 전력 제한 측정은 본문 바로 위 항목).
+- 이식: `build/ref/lm39d-p1/`의 코드·테스트를 파일 읽기로 옮겼다(참고 폴더는 고치지 않음). `test-timing.mjs` 새 `NODE_NAMES_SHOWN`(240자)·`nodeEnvNamesText`, `summaryLines` 새 인자 `namesText`(문자열일 때만 hints 줄 맨 앞), `run-unit-tests.mjs` `main`이 넘긴다. 이름만 찍고 값은 찍지 않는다. 줄 수·종료 코드는 그대로다.
+- 정정: LM39d 판의 '완료 파일 100/117'은 '관측된 프로세스 100/117'이며 종료 마커 수(`exited=`, 미기록)와 다르다. `bench`는 후보를 좁히는 보조 자료이고 원인 확정은 별도 확인이 필요하다. 변수 3개의 영향은 미검증이라 배제하지 않는다.
+- 그대로: 300초·900초 제한, `NODE_TEST_FLAGS`, 테스트 기준, 보안 검사 설정, 제품 코드.
+- 테스트: `test-timing.test.mjs` 새 1개·보강 1개. 실행 결과: AIWS 실측값은 완료 기록 참조.
+- 본문: `DEVELOPMENT_LOG.md` 끝의 'LM39e' 항목.
+
 ## 2026-12-19 · LM39c LM39b 진단 도구 마무리(LM39b 분할 1/2)
 
 - 상태: 구현 끝, 검수 대기. 원인 판정·수정은 LM39d 몫이다.

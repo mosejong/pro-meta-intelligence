@@ -27,6 +27,7 @@ import {
   FileTimingTracker,
   KEY_NODE_VARS,
   LOG_PREFIX,
+  NODE_NAMES_SHOWN,
   PATH_SHOWN,
   SUMMARY_LINE_LIMIT,
   SUMMARY_PREFIX,
@@ -43,6 +44,7 @@ import {
   fingerprint,
   installProbe,
   nodeEnvNames,
+  nodeEnvNamesText,
   pathTag,
   processLiveness,
   referenceText,
@@ -851,6 +853,69 @@ test("LM39b run-detail line lists node variable names only, bounded", () => {
   assert.ok(runDetailLine(many).length <= 2000);
 });
 
+test("LM39d summary-hints starts with node variable names only, bounded, and survives the 800-character pytest cut", () => {
+  // Names only: values never appear.
+  assert.equal(nodeEnvNamesText({}), "node-env-names=none");
+  assert.equal(nodeEnvNamesText(null), "node-env-names=none");
+  assert.equal(nodeEnvNamesText("x"), "node-env-names=none");
+  const hidden = "--require very-private";
+  const text = nodeEnvNamesText({ NODE_OPTIONS: hidden, NODE_EXE: "C:\\private\\node.exe", OTHER: "x", "NODE_ODD\nNAME": "1" });
+  assert.equal(text, "node-env-names=NODE_EXE,NODE_ODD_NAME,NODE_OPTIONS");
+  assert.doesNotMatch(text, /private/);
+  // LM39d review 1 (F1/F7): each name is first cut to 40 characters by
+  // nodeEnvNames, so one long name never reaches the 240-character bound.
+  const prefixLength = "node-env-names=".length;
+  const longName = `NODE_${"L".repeat(55)}`;
+  const oneLong = nodeEnvNamesText({ [longName]: "1" });
+  assert.equal(oneLong, `node-env-names=${longName.slice(0, 39)}…`);
+  assert.equal(oneLong.length, prefixLength + 40);
+  // Exactly at the limit stays whole; one more character is cut with "…".
+  // Five distinct 40-character names plus one short name, joined by commas.
+  const forty = ["A", "B", "C", "D", "E"].map((letter) => `NODE_${letter.repeat(35)}`);
+  for (const name of forty) assert.equal(name.length, 40);
+  const fullLength = (last) => prefixLength + forty.reduce((sum, name) => sum + name.length + 1, 0) + last.length;
+  const exactLast = `NODE_${"Z".repeat(15)}`;
+  assert.equal(fullLength(exactLast), NODE_NAMES_SHOWN);
+  const withLast = (last) => Object.fromEntries([...forty, last].map((name) => [name, "1"]));
+  const exact = nodeEnvNamesText(withLast(exactLast));
+  assert.equal(exact, `node-env-names=${[...forty, exactLast].join(",")}`);
+  assert.equal(exact.length, NODE_NAMES_SHOWN);
+  assert.ok(!exact.endsWith("…"));
+  const overLast = `NODE_${"Z".repeat(16)}`;
+  assert.equal(fullLength(overLast), NODE_NAMES_SHOWN + 1);
+  const over = nodeEnvNamesText(withLast(overLast));
+  assert.equal(over.length, NODE_NAMES_SHOWN);
+  assert.ok(over.endsWith("…"));
+  assert.equal(over, `node-env-names=${[...forty, overLast].join(",")}`.slice(0, NODE_NAMES_SHOWN - 1) + "…");
+  // Many names stay within the bound and on one token.
+  const many = nodeEnvNamesText(Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`NODE_X${i}`, "1"])));
+  assert.ok(many.length <= NODE_NAMES_SHOWN);
+  assert.doesNotMatch(many, /\s/);
+
+  // In the summary: first token of the hints line, before the hints, even
+  // when the hints themselves are longer than the line limit.
+  const longHints = tracker();
+  longHints.hints = () => ["H".repeat(2_000)];
+  const lines = summaryLines(longHints, { end: "deadline", envText: "e", namesText: many });
+  assert.equal(lines.length, 3);
+  assert.ok(lines[2].startsWith(`${SUMMARY_PREFIX}-hints ${many} `), lines[2]);
+  assert.ok(lines[2].length <= SUMMARY_LINE_LIMIT);
+  assert.ok(lines[2].slice(0, 800).includes(many), "names survive the 800-character pytest cut");
+  // No names given (or not a string): the hints line is as before.
+  const quiet = tracker();
+  const plain = summaryLines(quiet, { end: "exit-0", envText: "e" })[2];
+  assert.match(plain, /^\[test-timing\] summary-hints (?!node-env-names=)/);
+  for (const odd of [null, 5, "", ["NODE_A"]]) {
+    assert.equal(summaryLines(quiet, { end: "exit-0", envText: "e", namesText: odd })[2], plain);
+  }
+  // A name text longer than the bound is cut to the bound inside the summary too.
+  const cut = summaryLines(quiet, { end: "exit-0", envText: "e", namesText: `node-env-names=${"N".repeat(1_000)}` })[2];
+  assert.ok(cut.startsWith(`${SUMMARY_PREFIX}-hints node-env-names=`));
+  assert.equal(cut.slice(`${SUMMARY_PREFIX}-hints `.length).split(" ")[0].length, NODE_NAMES_SHOWN);
+  // Diagnostics off: still two lines, no hints line.
+  assert.equal(summaryLines(null, { end: "exit-0", envText: "e", namesText: many }).length, 2);
+});
+
 test("LM39b (F6/F10) summary-env keeps every field after the 800-character pytest cut, even at its longest", () => {
   const PYTEST_CUT = 800;
   const deepCwd = path.join(path.resolve("lm39b-worst"), "p q".repeat(40), "w".repeat(60));
@@ -1149,7 +1214,12 @@ test("LM39 real runner normal exit: summary is last, 3 lines with diagnostics on
     );
     assert.match(env ?? "", / exec=\S+#[0-9a-f]{8} cwd-path=\S+#[0-9a-f]{8} tmp=\S+ npm-cli=\S+$/, on.stderr);
     assert.ok((env ?? "").length <= 800, `summary-env is ${env?.length} characters`);
-    assert.match(hints ?? "", /^\[test-timing\] summary-hints /, on.stderr);
+    assert.match(hints ?? "", /^\[test-timing\] summary-hints node-env-names=\S+ /, on.stderr);
+    // LM39d: the hints line repeats the same name list as the run-detail line
+    // (bounded), so the AIWS tail keeps it.
+    const detailNames = (detail ?? "").replace("[test-timing] run-detail ", "");
+    const hintNames = (hints ?? "").replace("[test-timing] summary-hints ", "").split(" ")[0];
+    assert.equal(hintNames, cleanText(detailNames, NODE_NAMES_SHOWN).replace(/\s/g, "_"), on.stderr);
 
     // LM39b (F2/F9): a file that is in the list runs alone first, and its own
     // CPU and wall time from the probe are printed as ref=.

@@ -19,6 +19,7 @@ import {
   buildTimingArgs,
   cpuBenchmark,
   deadlineReportLines,
+  nodeEnvNamesText,
   runDetailLine,
   runEnvironmentText,
   runtimeDetailText,
@@ -488,6 +489,8 @@ export async function main(
       summary = summaryLines(sampler?.tracker ?? null, {
         end: endLabel(result),
         envText: `${runEnvironmentText({ tempStatus: timing.status })} ${runtimeDetailText({ bench, ref })}`,
+        // LM39d: names only (never values), so the AIWS tail keeps them.
+        namesText: nodeEnvNamesText(process.env),
         // LM39 review 2: file CPU share is "complete" only when every test
         // file given to the runner left markers. Distinct spellings only; an
         // over-count can only make the result more conservative (partial).

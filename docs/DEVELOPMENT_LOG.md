@@ -1815,3 +1815,34 @@ Codex관련41,동일Claude lint수정후영향12/타입/lint/빌드통과. PC/�
 - 대표 승인("ㅇㅇ") 뒤 운영 세션의 `powercfg /powerthrottling disable /path "C:\Program Files\nodejs\node.exe"`가 관리자 권한 필요로 실패 → 대표가 관리자 터미널에서 같은 명령 실행, 오류 출력 없음. 등록 목록 확인(`/powerthrottling list`)도 관리자 권한이 필요해 운영 세션에서는 미확인.
 - 되돌리기: 관리자 터미널에서 `powercfg /powerthrottling reset /path "C:\Program Files\nodejs\node.exe"`.
 - 효과 확인 방법: LM39e AIWS 테스트의 웹 묶음 시간·기준 실행 CPU(summary-env)를 LM39c·LM39d AIWS 실행(356.76초·411.85초, 기준 CPU 10.6초)과 비교. 결과는 체인 종료 뒤 이 파일에 추가.
+
+## 2026-12-19 · LM39e LM39d 부분 작업 마무리 — node 관련 변수 이름을 summary-hints 맨 앞에(LM39d 분할)
+
+상태: 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다. 이 세션은 테스트를 실행하지 않았다(AIWS가 실행). CPU 증가 원인 판정·수정은 이 작업 범위가 아니다(운영 세션 측정은 바로 위 두 항목). 시간 제한(300초·900초)·`NODE_TEST_FLAGS`·테스트 기준·보안 검사 설정·제품 코드는 그대로다.
+
+### 옮긴 것(`build/ref/lm39d-p1/`에서 파일 읽기로, 참고 폴더는 고치지 않음)
+
+- `web/scripts/test-timing.mjs`: 새 `NODE_NAMES_SHOWN`(240자)·`nodeEnvNamesText(env)`. 결과는 `node-env-names=<이름,…|none>`이며 이름만 찍고 값은 찍지 않는다. 이름 목록은 기존 `nodeEnvNames`를 그대로 쓴다(이름마다 40자로 먼저 자르고 공백은 `_`, 정렬·중복 제거). 전체가 240자를 넘으면 `…`로 끝을 자른다. env가 객체가 아니면(`null`·문자열) `none`이다.
+- 같은 파일 `summaryLines`: 선택 인자 `namesText`를 더했다. 비어 있지 않은 문자열이면 `summary-hints` 줄 **맨 앞**에 240자로 다시 자른 뒤 넣는다. 줄 상한(900자)에 걸리면 뒤의 단서가 잘리고 이름 목록은 남는다. 문자열이 아니거나(`null`·숫자·배열) 빈 문자열이면 예전 줄 그대로다. 진단 끔(2줄)에는 hints 줄이 없으므로 넣지 않는다.
+- `web/scripts/run-unit-tests.mjs` `main`: 요약을 만들 때 `namesText: nodeEnvNamesText(process.env)`를 넘긴다. 줄 수(3/2/1줄)·종료 코드·`run-detail` 줄은 그대로다.
+- 이유: 이름 목록은 `run-detail` 줄에만 있었다. 이 줄은 요약 3줄 앞이라 AIWS가 받는 출력 끝 3000자에서 빠졌다. LM39d AIWS 실행 출력 끝에 `summary-hints node-env-names=NODE_EXE,NO_COLOR,UV_RUN_RECURSION_DEPTH`가 남아, 보완이 실제 출력에서 동작한 것은 확인됐다(바로 위 'LM39d 검수 FAIL 3회' 항목).
+
+### 테스트(`web/tests/test-timing.test.mjs`, 참고 폴더 판 그대로)
+
+- 새 1개: `LM39d summary-hints starts with node variable names only, bounded, and survives the 800-character pytest cut`. 빈 객체·`null`·문자열 env, 값 비노출, 이름 하나는 40자에서 먼저 잘림, 40자 이름 5개+짧은 이름 1개로 정확히 240자(자르지 않음)·241자(`…`), 이름 500개, 단서가 2000자여도 이름이 앞 800자 안, `namesText`가 `null`·숫자·빈 문자열·배열이면 예전 줄, 240자를 넘는 `namesText`는 요약 안에서도 240자, 진단 끔 2줄.
+- 보강 1개: `LM39 real runner normal exit: summary is last, 3 lines with diagnostics on, 2 lines with them off`에서 `summary-hints`가 `node-env-names=`로 시작하고 `run-detail` 줄의 목록(240자로 자른 것)과 같은지 확인한다.
+- 실행 결과: AIWS 실측값은 완료 기록 참조.
+
+### LM39d 기록 정정(참고 폴더의 LM39d 판 DEVELOPMENT_LOG 문구에 대한 정정. LM39d 판 본문은 이 파일에 옮기지 않았다)
+
+- '완료 파일 100/117' → **관측된 프로세스 100/117**로 고친다. 이 값은 마커를 남겨 관측된 파일 수 대 러너가 받은 파일 수(`file-cpu-coverage`의 `files=` 칸, 코드 `cpuCoverage`의 `markedFiles`)이며, 끝까지 마친 파일 수가 아니다. 그 회차 원문 칸 이름은 이 문서에 없어 위 대응은 코드 대조 기준이다. 종료 마커를 남긴 프로세스 수(요약의 `exited=`)는 다른 칸이고, 그 회차 값은 이 문서에 기록되지 않았다(미기록).
+- `bench`는 원인 후보를 좁히는 **보조 자료**다. `bench` 값만으로 원인(갈래 A 실효 클럭 저하 등)을 확정하지 않으며, 확정에는 별도 확인이 필요하다. 바로 위 운영 세션의 전력 제한 켬/끔 측정도 후보를 강하게 지지하는 자료이지, AIWS 아래 node에 실제로 제한이 걸렸다는 확인은 아니다(그 항목의 판정 '미확인' 그대로).
+- 변수 영향: `NODE_EXE`·`NO_COLOR`·`UV_RUN_RECURSION_DEPTH`가 계산량에 영향을 주는지는 **미검증**이다. LM39d 판의 '근거를 찾지 못했다'는 일반 지식 기반 설명일 뿐이라 후보에서 **배제하지 않는다**. 단독 실행 쪽 이름 목록·변수 값도 미확인이다.
+
+### 완료 기준 대조
+
+| 완료 기준 | 상태 |
+| --- | --- |
+| 이름 출력 코드가 제자리에 있음 | 충족(코드 대조 기준): `test-timing.mjs`·`run-unit-tests.mjs` 반영 |
+| 테스트가 제자리에 있음 | 충족(코드 대조 기준): 새 1개·보강 1개 |
+| 검수 통과 | 미확인: AIWS 검수·테스트 결과는 완료 기록 참조 |

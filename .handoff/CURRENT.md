@@ -1,7 +1,13 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-19 · 브랜치 `dev/launch`
-- 방금 한 작업: LM39c — LM39b 진단 도구 마무리(LM39b 분할 1/2, `docs/DEVELOPMENT_LOG.md` LM39c 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-19(LM39e) · 브랜치 `dev/launch`
+- 방금 한 작업: LM39e — LM39d 부분 작업 마무리, node 관련 변수 이름을 `summary-hints` 맨 앞에(LM39d 분할, `docs/DEVELOPMENT_LOG.md` 끝의 LM39e 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+  - `build/ref/lm39d-p1/`의 코드·테스트를 파일 읽기로 옮겼다(참고 폴더는 그대로). `test-timing.mjs` 새 `NODE_NAMES_SHOWN`(240자)·`nodeEnvNamesText`(이름만, 값 없음), `summaryLines` 새 인자 `namesText`(비어 있지 않은 문자열일 때만 hints 줄 맨 앞, 아니면 예전 줄), `run-unit-tests.mjs` `main`이 `nodeEnvNamesText(process.env)`를 넘긴다. 줄 수·종료 코드·`run-detail` 줄은 그대로.
+  - 정정 기록(LM39d 판 문구): '완료 파일 100/117' → '관측된 프로세스 100/117'(종료 마커 수 `exited=`와 다른 칸, 그 회차 값 미기록). `bench`는 후보를 좁히는 보조 자료이고 원인 확정은 별도 확인 필요. `NODE_EXE`·`NO_COLOR`·`UV_RUN_RECURSION_DEPTH` 영향은 미검증이라 배제하지 않음. LM39d 판 DEVELOPMENT_LOG 본문은 옮기지 않았다.
+  - 범위 밖: CPU 증가 원인 판정·수정(운영 세션 전력 제한 측정·node.exe 예외 등록은 DEVELOPMENT_LOG 바로 위 두 항목). 그대로: 300초·900초 제한, `NODE_TEST_FLAGS`, 테스트 기준, 보안 검사 설정, 제품 코드.
+  - 테스트: `test-timing.test.mjs` 새 1개(`LM39d summary-hints starts with node variable names …`)·보강 1개(`LM39 real runner normal exit …`). 실행 결과: AIWS 실측값은 완료 기록 참조.
+  - 다음 할 일: 이번 AIWS 실행의 웹 묶음 시간·`ref` CPU를 LM39c·LM39d AIWS 실행과 비교해 전력 제한 예외 등록 효과를 운영 세션이 기록한다.
+- 이전 작업: LM39c — LM39b 진단 도구 마무리(LM39b 분할 1/2, `docs/DEVELOPMENT_LOG.md` LM39c 항목). 운영 세션 예외 커밋됨(ROADMAP).
   - `build/ref/lm39b-p1/` 부분 작업을 제자리로 옮겼다(참고 폴더는 그대로). `test-timing.mjs`: `cpuBenchmark`·`benchText`·`referenceText`·`fingerprint`·`shortPath`·`pathTag`·`nodeEnvNames`·`runDetailLine`·`runtimeDetailText`, `slowest`에 파일 CPU. `run-unit-tests.mjs`: `REFERENCE_FILE`(`tests/roster-search.test.mjs`)·`pickReferenceFile`·`runReferenceFile`, `main`이 진단 켜짐일 때 묶음 전에 벤치 1회·기준 파일 단독 실행(60초 + 종료 유예 10초), 요약 앞 `run-detail` 줄.
   - 종료 코드: 기준 실행 정상·실패·시간 초과(종료 성공)는 영향 없음. 신호만이면 128+신호, 기준 프로세스 종료 실패면 신호 여부와 관계없이 **1**(새 `referenceStopExitCode`, LM39b 부분 작업의 130을 정정). 두 경우 모두 묶음을 시작하지 않고 마지막 줄 `[test-timing] summary end=reference-<signal-이름|kill-failed[ interrupted=신호]> suite=not-started`.
   - `bench`는 보조 지표이고 원인 확정이 아니다(그대로). 변수 지문은 이름만 대상이다.

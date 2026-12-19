@@ -1030,6 +1030,18 @@ export function runDetailLine(env = process.env) {
   return cleanText(`${RUN_DETAIL_PREFIX} node-env-names=${names.join(",") || "none"}`, RUN_DETAIL_LIMIT);
 }
 
+// LM39d: the node variable names are the field that tells the AIWS run and a
+// standalone run apart (3 against 1 names), but the run-detail line above is
+// printed before the summary and is lost from the 3000-character AIWS tail.
+// The summary-hints line therefore starts with the same list, bounded.
+export const NODE_NAMES_SHOWN = 240;
+
+/** `node-env-names=<A,B,...|none>` (names only, never values), at most NODE_NAMES_SHOWN characters. */
+export function nodeEnvNamesText(env) {
+  const names = nodeEnvNames(env);
+  return cleanText(`node-env-names=${names.join(",") || "none"}`, NODE_NAMES_SHOWN).replace(/\s/g, "_");
+}
+
 /**
  * LM39b: which node and npm ran, where, and which node-related variables are
  * set (names only). Environment variable values are never printed, except the
@@ -1131,7 +1143,7 @@ export function cpuCoverage(snap, expectedFiles) {
   return { complete: false, text: `partial(${parts.join(",")})` };
 }
 
-export function summaryLines(tracker, { end = "?", envText = "", at, expectedFiles } = {}) {
+export function summaryLines(tracker, { end = "?", envText = "", at, expectedFiles, namesText = "" } = {}) {
   const prefix = SUMMARY_PREFIX;
   const bound = (line) => cleanText(line, SUMMARY_LINE_LIMIT);
   if (!tracker) {
@@ -1164,7 +1176,8 @@ export function summaryLines(tracker, { end = "?", envText = "", at, expectedFil
         (pending ? ` | no-exit: ${pending}` : ""),
     ),
     bound(`${prefix}-env ${envText}`),
-    bound(`${prefix}-hints ${tracker.hints(snap).join(" ")}`),
+    // LM39d: node variable names first, so a cut at the line limit drops hints, not names.
+    bound(`${prefix}-hints ${typeof namesText === "string" && namesText.length > 0 ? `${cleanText(namesText, NODE_NAMES_SHOWN)} ` : ""}${tracker.hints(snap).join(" ")}`),
   ];
 }
 
