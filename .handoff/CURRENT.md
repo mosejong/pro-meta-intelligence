@@ -1,7 +1,15 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-19(LM39e) · 브랜치 `dev/launch`
-- 방금 한 작업: LM39e — LM39d 부분 작업 마무리, node 관련 변수 이름을 `summary-hints` 맨 앞에(LM39d 분할, `docs/DEVELOPMENT_LOG.md` 끝의 LM39e 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-20(LM40) · 브랜치 `dev/launch`
+- 방금 한 작업: LM40 — hosted-oe-sync 워크플로 실패 원인 읽기 조사(`docs/DEVELOPMENT_LOG.md` 끝의 LM40 항목). 상태는 **부분 조사, 로그 확인 대기**다(완료 조건 ① 미충족). 완료 표시는 AIWS가 한다.
+  - 이 세션은 `gh`·git·셸이 없어 실행 로그와 main 파일을 보지 못했다. 판정은 저장소 파일 기준이다.
+  - ① 실패 단계·오류 원문: 미확인. 기록상 실패 시작은 12-04다. 12-04 실행은 네트워크 요청이 없었고, 12-05~07은 미확인이다.
+  - ② quota와 같은 원인인지: 미확인. 12-03 정책 검토 만료 가설은 현재 코드와 부합한다(`fetch_year` 정책 검사 → `SourcePolicyError` 전파 → `job.py` `FAILED` → `COLLECTOR_JOB_FAILED`). 다만 작업이 `FAILED`면 quota여도 같은 사유 코드가 나올 수 있다. 그래서 사유 코드만으로 배제하지 않는다(교차 검수 1회차 정정).
+  - ③ 예약 정지는 주석 처리 때문이 아니다. 주석 처리(12-10)는 마지막 실행(12-07)보다 늦은 dev/launch 변경이다. ROADMAP LM24에 12-10 `disabled_manually` 확인 기록이 있다. 최초 정지 시점·현재 상태·main 반영 여부는 미확인이다.
+  - 정정: 아래 LM24 항목의 "`hosted-oe-sync.yml` cron 줄 주석 처리"는 12-10 당시 상태다. LM6(12-12)에서 되살아나 지금 dev/launch 파일의 `schedule:`/`cron` 줄은 활성이다. ROADMAP LM40 본문의 같은 전제도 지금 파일과 다르다.
+  - 주의: main의 원천 등록 파일이 아직 12-03 만료 상태라면 워크플로만 다시 켰을 때 실패할 수 있다(main 파일 미확인). 수집 재개는 대표 승인 사항이다.
+  - 등록: ROADMAP LM40a(운영 세션이 `gh`로 로그·워크플로 상태 읽기만, 재실행 없음). 등록만으로 ①이 충족되지는 않는다. 코드·워크플로·테스트 변경 없음.
+- 이전 작업: LM39e — LM39d 부분 작업 마무리, node 관련 변수 이름을 `summary-hints` 맨 앞에(LM39d 분할, `docs/DEVELOPMENT_LOG.md` 끝의 LM39e 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
   - `build/ref/lm39d-p1/`의 코드·테스트를 파일 읽기로 옮겼다(참고 폴더는 그대로). `test-timing.mjs` 새 `NODE_NAMES_SHOWN`(240자)·`nodeEnvNamesText`(이름만, 값 없음), `summaryLines` 새 인자 `namesText`(비어 있지 않은 문자열일 때만 hints 줄 맨 앞, 아니면 예전 줄), `run-unit-tests.mjs` `main`이 `nodeEnvNamesText(process.env)`를 넘긴다. 줄 수·종료 코드·`run-detail` 줄은 그대로.
   - 정정 기록(LM39d 판 문구): '완료 파일 100/117' → '관측된 프로세스 100/117'(종료 마커 수 `exited=`와 다른 칸, 그 회차 값 미기록). `bench`는 후보를 좁히는 보조 자료이고 원인 확정은 별도 확인 필요. `NODE_EXE`·`NO_COLOR`·`UV_RUN_RECURSION_DEPTH` 영향은 미검증이라 배제하지 않음. LM39d 판 DEVELOPMENT_LOG 본문은 옮기지 않았다.
   - 범위 밖: CPU 증가 원인 판정·수정(운영 세션 전력 제한 측정·node.exe 예외 등록은 DEVELOPMENT_LOG 바로 위 두 항목). 그대로: 300초·900초 제한, `NODE_TEST_FLAGS`, 테스트 기준, 보안 검사 설정, 제품 코드.

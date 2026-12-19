@@ -1846,3 +1846,66 @@ Codex관련41,동일Claude lint수정후영향12/타입/lint/빌드통과. PC/�
 | 이름 출력 코드가 제자리에 있음 | 충족(코드 대조 기준): `test-timing.mjs`·`run-unit-tests.mjs` 반영 |
 | 테스트가 제자리에 있음 | 충족(코드 대조 기준): 새 1개·보강 1개 |
 | 검수 통과 | 미확인: AIWS 검수·테스트 결과는 완료 기록 참조 |
+
+## 2026-12-20 · LM40 hosted-oe-sync 워크플로 실패 원인 조사(읽기 조사)
+
+상태: **부분 조사, 로그 확인 대기(LM40 완료 조건 ① 미충족)**. 완료 표시는 AIWS가 한다. 이 세션에는 명령 실행 도구(`gh`·git·셸)가 없어 GitHub 실행 로그와 main 브랜치 파일을 직접 보지 못했다. 아래 판정은 저장소 안 파일(워크플로·코드·개발일지·ROADMAP·인계 문서)을 읽은 결과다. 워크플로 재실행·예약 복구·코드 변경은 하지 않았다.
+
+### 읽은 것
+
+- `.github/workflows/hosted-oe-sync.yml`(dev/launch 판), `src/pro_meta_intelligence/sources/registry.py`(`PolicyGate`), `src/pro_meta_intelligence/publishing/collection_status.py`(`_state`·`_reason_code`), `publishing/health.py`(허용 사유 코드 목록), 교차 검수 1회차 뒤 추가로 `ingestion/oe_download.py`(`fetch_year`·`_validate_csv`)·`cli.py`(`_sync_oe_feed`의 `fetch_year` 호출부)·`publishing/job.py`(`run`).
+- 이 파일의 2026-12-02(3시간 예약)·2026-12-04(운영 장애 확인)·2026-12-10 LM24(주석 처리)·2026-12-17(별건 메모)·2026-12-19(OE 2025 재시도) 항목, `docs/SOURCE_POLICY_REVIEW_2026-12-07.md` 0장, ROADMAP LM6·LM40 줄, `.handoff/CURRENT.md`.
+
+### ① 12-05~12-07 실행 로그의 실패 단계·오류 원문 — 미확인
+
+- 실행 로그를 보지 못했다(도구 없음). 실패 단계 이름·오류 원문은 이 문서에 적지 않는다(추정으로 채우지 않음).
+- 저장소에 남은 관련 기록은 두 가지다. 2026-12-04 항목 "OE 수집 12-04 실패(네트워크 요청 없음) … 상세 분석은 운영 저장소(비공개)", 2026-12-17 항목 "12-05~12-07 예약 실행 연속 실패 후 실행 기록 없음(`COLLECTOR_JOB_FAILED`)". 즉 실패는 12-05가 아니라 **12-04부터** 기록돼 있다.
+- 확인 방법(후속 작업 LM40a): 운영 세션이 `gh run list --workflow hosted-oe-sync.yml`·`gh run view <id> --log-failed`로 12-04~12-07 실행의 실패 단계와 오류 줄을 읽고, 인증정보·토큰 값은 가린 뒤 기록한다(읽기만, 재실행 없음).
+
+### ② Google Drive 'Quota exceeded'와 같은 원인인가 — 미확인(정책 만료 가설은 현재 코드와 부합)
+
+- 정리: 정책 검토 만료 가설은 **현재 dev/launch 코드와 부합**한다. 다만 날짜별 원인과 quota 동일 여부는 **미확인**이다. 실행 로그와 당시 main 코드를 보지 못했다.
+- 시점: OE 등 ENABLED 원천 3개의 `policy_reviewed_at` 검토가 2026-12-03T14:05Z에 만료됐다(SOURCE_POLICY_REVIEW 0장 1번). 기록상 실패 시작(12-04)이 만료 직후다.
+- 현재 코드의 정책 거절 경로(코드 읽기, 교차 검수 1회차 F5 반영):
+  - `ingestion/oe_download.py` `fetch_year` 147행이 요청 전에 `gate.require(...)`를 부른다.
+  - 만료면 `registry.py`가 `SourcePolicyError`(`PermissionError` 하위)를 던진다.
+  - `cli.py` `_sync_oe_feed`의 `fetch_year` 호출부(1010행~)는 `OracleElixirDownloadIntervalError`·`OracleElixirDownloadError`만 잡는다. 그래서 이 예외는 밖으로 전파된다.
+  - `publishing/job.py` `run`(68행)이 예외를 `status: FAILED`로 기록한다.
+  - `collection_status.py` `_state`가 `RUN_FAILED`로, `_reason_code`가 `COLLECTOR_JOB_FAILED`로 바꾼다.
+- 현재 코드의 HTML 응답 경로:
+  - `oe_download.py` `_validate_csv`가 HTML이면 `OracleElixirDownloadError`("HTML instead of CSV …quota-limited")를 던진다.
+  - `cli.py`가 이를 잡아 `REUSED_CACHE_AFTER_SOURCE_ERROR`·`SOURCE_ERROR_NO_CACHE`로 처리한다. 이 경로의 사유 코드는 보통 `PROVIDER_QUOTA_OR_HTML_RESPONSE`다.
+- 정정(교차 검수 1회차 F1): 앞 판에는 "기록된 코드가 다르므로 quota 경로가 아니다"라고 적었다. 이는 근거보다 강한 단정이었다.
+  - `_state`는 작업이 `FAILED`이면 quota 문자열을 보기 전에 먼저 `RUN_FAILED`로 분류한다. quota 응답 뒤 다른 단계에서 예외가 나도 `COLLECTOR_JOB_FAILED`가 될 수 있다.
+  - 그래서 사유 코드만으로 quota를 배제하지 않는다.
+- 정정(F2): "네트워크 요청 없음"은 2026-12-04 실행에 대한 기록뿐이다. 12-05~12-07 실행이 요청을 보냈는지, 같은 원인인지는 미확인이다.
+- 별개 사실: 12-18·19 로컬 `fetch-oe --year 2025`의 'Quota exceeded'는 12-12 정책 갱신 뒤(dev/launch 레지스트리 기준)의 실제 요청 결과다. 12-04~07 워크플로 실패와는 시기·명령이 다르다. 같은 원인인지는 위와 같이 미확인이다.
+
+### ③ 예약 실행이 멈춘 것이 의도된 주석 처리 때문인가 — 주석 처리 때문은 아님, GitHub 쪽 수동 비활성화 기록 있음
+
+- 기존 확인 기록(F3 반영): ROADMAP LM24 줄에 "OE 수집 워크플로는 이미 수동 정지 상태다(2026-12-10 `gh workflow list --all` 확인: disabled_manually)"가 있다. 앞 판에서는 이 기록을 놓치고 상태 값을 미확인이라고 적었다. 이를 정정한다.
+- 구분해 적는다(F9):
+  - 12-10 시점 상태: `disabled_manually`(ROADMAP LM24 기록, 당시 운영 세션 확인).
+  - 최초 정지 시점·정지한 사람: 미확인. 12-07 이후 실행이 없다는 기록(12-17)만 있다.
+  - 현재(12-20) 워크플로 상태: 미확인.
+  - main 반영 여부:
+    - LM24 주석 처리(12-10)와 LM6 복구(12-12)는 `dev/launch` 변경이다.
+    - `dev/launch`의 Push·main 반영은 LM10 승인 대상이다(ROADMAP LM10). 반영된 기록은 찾지 못했고, main 파일은 보지 못했다(미확인).
+- 시기: 주석 처리(12-10)는 마지막 실행 기록(12-07)보다 늦다. 그래서 12-07 이후 정지의 원인일 수 없다. 12-10 확인 때 이미 `disabled_manually`였다.
+- 현재 dev/launch 파일: `schedule:`/`cron: "13 */3 * * *"` 줄은 LM6에서 이미 되살아나 있다(주석 아님). ROADMAP LM40 본문과 인계 문서의 "주석 처리해 수동 실행만 남김"은 12-10~12-11 사이의 dev/launch 상태다. 지금은 다르다(인계 문서에 정정 기록).
+
+### 판정
+
+| 확인 항목 | 판정 | 근거 수준 |
+| --- | --- | --- |
+| ① 실패 단계·오류 원문 | 미확인 | 로그 미열람. 기록상 실패 시작은 12-04 |
+| ② quota와 같은 원인 | 미확인. 정책 검토 만료 가설은 현재 코드와 부합 | 현재 코드 경로·12-04 "요청 없음" 기록. 날짜별 원인·당시 main 코드 미확인 |
+| ③ 예약 정지 원인 | 주석 처리 때문은 아님. 12-10 시점 GitHub 쪽 수동 비활성화(`disabled_manually`) 기록 있음 | ROADMAP LM24 기록·시기. 최초 정지 시점·현재 상태는 미확인 |
+
+### 고칠 것·후속
+
+- 등록: ROADMAP LM40a(운영 세션, 읽기만). 12-04~12-07 실행 로그와 현재 워크플로 상태를 `gh`로 읽어 ①을 채우고 ②·③의 미확인을 확정한다. 재실행·워크플로 켜기·예약 변경은 하지 않는다. LM40a를 등록했다고 LM40 ①이 충족되지는 않는다. LM40은 ① 미충족 상태로 둔다(F6·F11).
+- 코드 결함은 찾지 못했다.
+- 재개 위험(F4·F10 정정): 앞 판의 "main에서 워크플로만 다시 켜면 같은 실패가 반복된다"는 main 파일을 보지 않은 단정이었다. 이렇게 고친다. main의 원천 등록 파일이 아직 12-03 만료 상태로 남아 있다면, 워크플로만 다시 켰을 때 같은 정책 거절로 실패할 수 있다. main 파일 상태는 미확인이다. 수집 재개는 대표 승인 사항이다(LM10 또는 별도 승인).
+- 바꾸지 않은 것: 워크플로·코드·레지스트리·테스트.
+- 문서 변경 방식(F7 정정): 이 항목은 개발일지 끝에 붙였다. `docs/DEVLOG.md`에는 맨 앞(안내 문단 바로 아래)에 새 항목을 넣었다. `.handoff/CURRENT.md`는 머리 두 줄('갱신'·'방금 한 작업')을 바꾸고, 예전 '방금 한 작업'(LM39e)은 '이전 작업'으로 내렸다. ROADMAP에는 LM40 다음 줄에 LM40a를 넣었다. 이 밖의 기존 줄은 바꾸지 않았다.
