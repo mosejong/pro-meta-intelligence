@@ -2079,3 +2079,37 @@ LM40의 세 판정은 그대로 유지된다. 고친 것은 없다.
 - LM36c(대화 297) FAIL 3회. 1px 허용 오차 제거·1px 이하 회귀는 검수에서 확인됨. 남은 지적은 모두 의사 요소 범위 입증의 새 반례(명시·최소 크기 넘침 → 반올림·조상 scale → 의사 요소 zoom·float 왼쪽 넘침).
 - 근본 원인: 기하 계산으로 그려지는 범위를 입증하는 방식은 CSS 경우의 수가 끝이 없음. 앱 CSS의 의사 요소 33곳에는 그림·그라데이션 배경이 없음(운영 세션 grep 확인).
 - LM36d: 글자만 숨긴 화면 캡처로 배경 균일성을 직접 확인하고, 다르면 측정 불가로 분류하는 방식으로 변경. 4.5:1과 '측정 불가는 통과 아님'은 유지. 부분 작업은 stash와 `build/ref/lm36c-p1/`에 보존.
+
+## 2026-12-20 · LM36d 다크모드 대비 E2E 마무리 — 배경 균일성 화면 검사(LM36c 분할, AIWS #298)
+
+- 상태: 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+- 출처: `build/ref/lm36c-p1/`(E2E 파일 3개, `color-contrast.mjs`·`dark-contrast.test.mjs`, `lm36c-partial.diff`)를 파일 읽기로 열어 제자리로 옮겨 썼다. git은 쓰지 않았다. 참고 폴더는 고치지 않았다(편집 도구 기록으로만 확인, 해시 비교 안 함). LM36b·LM36c 부분 작업의 DEVELOPMENT_LOG·DEVLOG·CURRENT 본문은 옮기지 않고 지금 코드에 맞춰 이 항목에 새로 적었다. LM36b·LM36c 코드가 저장소에 들어가는 것은 이번이 처음이다.
+- 판정 방식(LM36b·LM36c에서 그대로 온 것):
+  - 색은 브라우저 계산값(getComputedStyle). 4개 영역(첫 로딩, 홈 소개 아래, 상세 분석 상단 막대, '검증 경계'와 옆 버튼)의 보이는 글자마다 글자색과 불투명도 사슬(요소 → `<html>`)을 모으고, `paintTextOnChain`이 opacity를 묶음 전체에 적용해 대비를 계산한다. 기준 4.5:1(`AA_BODY_TEXT`), 글자 크기와 관계없이 같다.
+  - 측정 불가(통과로 세지 않음): 글자 아래 그림·그라데이션, 요소 자신이나 비치는 조상의 ::before/::after가 색·그림을 칠함, 필터·혼합 효과, 페이지 바탕 반투명, 조상이 아닌 다른 요소(그림·배경)가 어느 글자 줄과 조금이라도 겹침(너비·높이 > 0, 허용 오차 없음 — LM36c), 줄마다 세 점(왼쪽·가운데·오른쪽) 검사에서 화면 밖·다른 요소가 위·아래에 칠함.
+  - PC(1440×1000)·모바일(390×844) 판정이 영역·항목마다 같아야 한다. 측정 불가 목록은 `lm36b-unmeasurable-list.{json,md}`로 첨부하고, 캡처 전에 목록에 넣는다.
+- LM36d 바꾼 것:
+  - ① 배경 균일성 화면 검사(`dark-contrast-sampler.mjs` `captureUniformity`): 대비를 계산한 글자마다 그 요소의 글자만 숨긴다(인라인 `!important`로 color·-webkit-text-fill-color·stroke·decoration·emphasis·caret 색 transparent, text-shadow none, transition none; placeholder는 도우미 스타일 시트). 자식 요소와 그 요소의 ::before/::after는 계산된 글자색으로 고정해 그대로 둔다. 숨김이 실제로 적용됐는지 다시 읽어 확인한다. 글자 줄 사각형(폼 칸은 테두리·안쪽 여백을 뺀 내용 상자)마다 닿는 모든 화면 픽셀(왼쪽·위 내림, 오른쪽·아래 올림, 늘리거나 줄이지 않음)을 `page.screenshot({ clip, scale: "device", animations: "disabled", caret: "hide" })`로 찍고 Node에서 PNG를 풀어(`png-pixels.mjs` `decodePng`) 모든 픽셀을 계산한 배경색과 비교한다(`backgroundUniformity`). 한 픽셀이라도 채널당 1 넘게 다르면 `background-not-uniform`, 캡처·해독 실패·줄 상자 화면 밖·숨김 실패는 `background-capture-failed`. 둘 다 측정 불가다(`applyBackgroundCheck`). 끝나면 손댄 요소의 `style` 속성을 원래 문자열 그대로(없던 것은 제거) 되돌리고 도우미 속성·시트를 지운다. 되돌리기 자체가 실패하면 `capture-restore-failed`를 목록에 넣고 다시 던진다(이후 항목이 바뀐 화면에서 재지 않게).
+  - ② 삭제: LM36c의 의사 요소 범위 기하 입증 코드(`pseudoExtent`·`absoluteBox`·`containingBlock`·`unscaledChain`·`clipBox`·`grow`·inset·크기·반올림·zoom·float 분기)와 이유 `pseudo-element-extent-unknown`. 의사 요소는 겹침 후보(`overlapBlock`)에서도 뺐다(상자를 읽을 수 없고, 글자 줄에 닿으면 ①이 잡는다). 그림·배경을 칠하는 요소의 겹침 검사, 세 점 검사, 요소 자신·비치는 조상의 칠하는 의사 요소 차단은 그대로다. 불투명 배경 뒤 조상의 의사 요소는 더 이상 따로 막지 않는다(글자 줄에 닿으면 ①이 잡는다).
+  - 허용 오차 1의 근거: 계산 배경은 실수(예: #111214 위 흰색 opacity 0.6 → 159.8, 160.2, 161)라 8비트 화면 픽셀과 정확히 같을 수 없다. 브라우저는 알파를 8비트로 저장하고(반투명 층 하나에 채널 오차 ≤ 0.5) 결과를 반올림한다(≤ 0.5). 이것은 오차 상한 설명이고 전수 계산은 아니다. 단위 테스트는 표본 계산(채널 쌍 6개 × 알파 0~1의 0.001 간격)으로 최대 오차가 1 이하이고 0.5보다 큼(0으로는 안 됨)을 확인하고, 브라우저 회귀가 반투명 패널(0.07 흰색, opacity 0.6) 줄의 실제 화면이 1 이내임과 1 차이 조각은 통과·2 차이 조각은 `background-not-uniform`임을 확인한다. 반투명 층이 여럿이라 1을 넘으면 측정 불가가 된다(통과로 새지 않음).
+  - ③ 회귀 테스트(대화 297 반례, `dark-mode-contrast-sampler.spec.mjs`): 명시 height·min-height 넘침(0.5px), 소수 크기 호스트(20.6px)·fixed, 조상 scale(2), width·min-width 넘침(0.3px), 의사 요소 자체 zoom(2), 오른쪽 float 왼쪽 넘침(0.5px). 모두 세 검사점에 걸리지 않고 호스트 상자와도 안 닿게 놓았고, 각 경우 가드(호스트 상자 비접촉, 글자 줄 끝 0.25px 띠에서 elementsFromPoint가 호스트를 찾음, 세 점에서는 못 찾음)를 먼저 확인한 뒤 `background-not-uniform`을 단언한다. 들어맞는 크기 대조군은 통과다.
+  - 정정(LM36c 부분 작업과 달라진 기대값): transform·음수 inset·relative로 글자 위로 옮긴 ::after(moved·inset·offset)는 `pseudo-element-extent-unknown` → 왼쪽 검사점이 잡는 `pseudo-element-background`. 멀리 옮긴 ::after(far)는 글자 아래에 없으므로 측정 불가 → 통과. size·bound 경우는 `pseudo-element-background`/`pseudo-element-extent-unknown` → `background-not-uniform`. LM36c 1차 경계(+1px)·소수점 판정 가드는 지웠다(그 코드가 없어졌으므로).
+- 파일: `web/tests/color-contrast.mjs`(LM36b·LM36c 판정 도우미 + LM36d `CHANNEL_TOLERANCE`·`backgroundUniformity`·`applyBackgroundCheck`), 새 `web/tests/png-pixels.mjs`(의존성 없는 PNG 해독: 8비트 RGB·RGBA, 비인터레이스, 필터 0~4, CRC 확인, 4096×4096 초과·깨진 입력은 `decodePng: …` 오류), `web/tests/dark-contrast.test.mjs`(LM36a 11개 + LM36b 4개 + LM36c 1개 + LM36d 4개 = 20개), 새 `web/tests/e2e/dark-contrast-sampler.mjs`·`dark-mode-contrast-sampler.spec.mjs`(15개, desktop 프로젝트만, mobile-width에서는 테스트마다 건너뜀으로 셈)·`dark-mode-contrast.spec.mjs`(1개, desktop에서 PC·모바일 둘 다). `web/package.json`은 바꾸지 않았다(`dark-contrast.test.mjs`는 LM36a에서 이미 목록에 있음).
+- 한계(측정 못 하거나 보수적으로 측정 불가가 되는 것):
+  - 배경색과 채널당 1 이내로 다른 칠, 글자 위에 정확히 배경색으로 칠한 덮개는 화면으로 구분하지 못한다.
+  - 숨기는 것은 그 요소 자신의 글자뿐이다. 자식 요소 글자나 장식의 잉크가 그 요소의 글자 줄 사각형에 들어오면 측정 불가가 된다(통과로 새지는 않음). 조상에서 전파된 밑줄 등 장식, `::first-letter`/`::first-line`에 따로 준 글자색도 숨겨지지 않아 측정 불가가 된다.
+  - 앱 4개 영역에서 위 이유로 측정 불가가 몇 개 생기는지는 미측정이다(대표 확인 목록에 남는다).
+  - 세 점·겹침 검사와 화면 검사는 같은 순간의 화면이 아니다. 검사 사이 애니메이션·지연 로딩으로 바뀐 화면은 다르게 판정될 수 있다(미검증).
+- 판단 근거: 기하 계산으로 범위를 입증하는 방식은 CSS 경우의 수가 끝이 없어(LM36b·LM36c 3회씩 새 반례) 실제로 그려진 결과를 보는 쪽으로 바꿨다. 대비 수치는 계속 계산 색으로 내고, 화면은 '계산이 맞는 바탕 위인가'를 거르는 데만 쓴다. 캡처 영역을 1px 늘리면 바탕 상자에 꼭 맞는 글자(F6 흰 패널)가 늘 측정 불가가 되어 늘리지 않고, 대신 회귀 테스트의 칠 경계를 정수 px·글자 줄 경계를 소수 px에 두어 0.3~0.5px 겹침이 반드시 찍힌 픽셀 하나를 덮게 했다.
+- 실행 결과: AIWS 실측값은 완료 기록 참조. 이 세션에서는 테스트를 실행하지 않았다(지시). 미확인: E2E 통과 여부, Chromium이 의사 요소 zoom과 넓은 오른쪽 float를 위처럼 배치하는지(가드가 실패하면 테스트가 실패로 드러남), 반투명 패널 실제 화면 오차, 앱 영역의 측정 불가 수, lint.
+
+### LM36d 교차 검수 1차 FAIL 반영(자동 수정 1/3, F1~F9)
+
+- F1·F7 `currentColor` 비글자 칠: 글자색을 transparent로 바꾸면 `border-left: 20px solid currentColor`처럼 색을 따라가는 테두리도 사라져, 글자 줄에 들어온 테두리를 못 보고 통과할 수 있었다. `hideItemText`가 숨기기 전에 요소 자신의 `background-color`·`background-image`·네 테두리 색·`border-image-source`·`outline-color`·`box-shadow`·`column-rule-color`·`accent-color` 계산값을 읽어 인라인 `!important`로 고정하고, 숨긴 뒤 같은 값인지 다시 확인한다(다르면 "a non-text paint of the element changed" → `background-capture-failed`). 계산값에 currentColor가 남으면(예: 그라데이션 안) 고정할 수 없어 캡처하지 않는다(측정 불가). 회귀: 테두리 위로 `text-indent: -10px`로 들어간 글자 → `background-not-uniform`, 찍는 동안 테두리 색이 원래 글자색이었는지 확인, 들여쓰기 없는 대조군 → 통과.
+- F2·F8 변형된 입력란: 내용 상자를 화면 상자에서 CSS 테두리·여백(변형 전 값)을 빼 구했기 때문에 scale(0.5)에서 내용 상자 앞부분이 빠졌다. 입력란 자신이나 조상에 이동이 아닌 transform·rotate·scale·zoom이 있거나 화면 상자와 offsetWidth/Height가 1px 넘게 다르면 "form field is scaled, rotated, skewed or zoomed" → `background-capture-failed`. 회귀: 안쪽 그림자가 내용 상자 앞 2px에 칠해진 입력란 — 변형 없음·이동만 → `background-not-uniform`, 자신 scale(0.5)·조상 scale(0.5) → `background-capture-failed`, 그림자 없는 대조군 → 통과.
+- F4·F9 되돌리기 실패: `restoreText`가 노드마다 따로 시도하고(하나가 실패해도 나머지는 되돌림) 실패가 있으면 "restore failed for N of M nodes"를 던진다. `checkRegion`이 `capture-restore-failed`를 목록에 넣고 영역 보고에 `samplingError`를 쓰고 다시 던져 그 영역의 다음 항목을 재지 않는다. 회귀: 저장 목록에 깨진 항목을 넣어 실패를 주입 → 거부, 화면 캡처 1번만, 목록 항목 1개, 실제 노드의 `style`·도우미 속성·시트는 원래대로.
+- F5 정정: 허용 오차 근거는 "전수 계산"이 아니라 "오차 상한 설명(알파 양자화 ≤ 0.5 + 반올림 ≤ 0.5)과 표본 계산(채널 쌍 6개 × 알파 0.001 간격)"이다. `color-contrast.mjs` 계약 주석과 단위 테스트 주석도 고쳤다.
+- F6: E2E 통과는 이번에도 미확인(테스트는 AIWS가 실행).
+- 테스트 수: `dark-mode-contrast-sampler.spec.mjs` 15 → 18개. 단위 테스트 20개 그대로.
+- 한계 추가: 고정하는 비글자 칠은 위 11개 속성뿐이다(목록 밖의 다른 칠이 글자색을 따라가면 숨김과 함께 사라질 수 있음, 미검증). 글자 요소(입력란 아님)는 변형돼도 줄 상자의 바깥 사각형을 찍어 더 넓게 보므로 통과로 새지 않는다. 회전된 입력란은 세 점 검사 결과가 배치에 따라 달라 회귀에 넣지 않았다(규칙상 `background-capture-failed`, 미검증).
+- 판단 근거: 변형된 입력란의 내용 상자를 변형 행렬로 계산하는 대신 측정 불가로 둔 것은, 앱 4개 영역에 변형된 입력란이 없을 가능성이 높고(미확인) 기하 계산을 다시 늘리면 LM36c와 같은 반례가 생기기 때문이다.

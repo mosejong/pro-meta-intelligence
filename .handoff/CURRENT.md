@@ -1,7 +1,17 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-20(LM36a) · 브랜치 `dev/launch`
-- 방금 한 작업: LM36a — 다크모드 색 수정 + 색 대비 단위 검사(LM36 분할 1/2, AIWS #295, `docs/DEVELOPMENT_LOG.md` 끝의 LM36a 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-20(LM36d) · 브랜치 `dev/launch`
+- 방금 한 작업: LM36d — 다크모드 대비 E2E 마무리, 배경 균일성 화면 검사(LM36c 분할, AIWS #298, `docs/DEVELOPMENT_LOG.md` 끝의 LM36d 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+  - `build/ref/lm36c-p1/`을 파일 읽기로 열어 제자리로 옮겼다(git 안 씀, 참고 폴더 그대로). LM36b·LM36c 코드는 이번에 처음 저장소에 들어간다.
+  - 새 `web/tests/e2e/dark-contrast-sampler.mjs`: 계산 색 판정(LM36b·LM36c 그대로) 뒤, 대비를 계산한 글자마다 그 요소의 글자만 숨기고(인라인 `!important` transparent·text-shadow none, 자식·의사 요소 글자색 고정) 글자 줄 사각형을 `page.screenshot`(clip, device 배율)으로 찍어 모든 픽셀이 계산 배경과 채널당 1 이내일 때만 판정을 쓴다(`captureUniformity`). 다르면 `background-not-uniform`, 실패는 `background-capture-failed`(둘 다 측정 불가). 끝나면 `style` 속성을 원래 문자열로 되돌리고, 되돌리기 실패는 `capture-restore-failed`로 기록 후 다시 던진다. LM36c 의사 요소 범위 기하 코드와 `pseudo-element-extent-unknown`은 지웠다.
+  - `web/tests/color-contrast.mjs`: LM36b·LM36c 판정 도우미 + `CHANNEL_TOLERANCE`(1)·`backgroundUniformity`·`applyBackgroundCheck`. 새 `web/tests/png-pixels.mjs`(`decodePng`, 의존성 없음).
+  - 테스트: `dark-contrast.test.mjs` 20개(LM36d 4개), 새 `e2e/dark-mode-contrast-sampler.spec.mjs` 18개(검수 1차 회귀 3개 포함, 대화 297 반례 모두 `background-not-uniform` 단언, 허용 오차 1 브라우저 근거), 새 `e2e/dark-mode-contrast.spec.mjs` 1개. package.json 그대로. 실행 결과: AIWS 실측값은 완료 기록 참조.
+  - 정정: LM36c 부분 작업에서 측정 불가였던 '멀리 옮긴 ::after(far)'는 이제 통과, 글자 위로 옮긴 ::after는 `pseudo-element-background`.
+  - 교차 검수 1차 FAIL 반영(자동 수정 1/3): F1 요소 자신의 비글자 칠(테두리·외곽선·그림자·배경·열 구분선·accent 색)을 숨기기 전 계산값으로 고정하고 그대로인지 확인, 값에 currentColor가 남으면 캡처 안 함. F2 입력란 자신이나 조상이 scale·rotate·skew·zoom이면 내용 상자를 믿을 수 없어 `background-capture-failed`(이동만 하는 transform은 그대로 측정). F4 되돌리기는 노드마다 시도하고 하나라도 실패하면 "restore failed for N of M nodes"를 던져 `capture-restore-failed`로 기록·중단. F5 허용 오차 근거는 "오차 상한 설명과 표본 계산(채널 쌍 6개 × 알파 0.001 간격)"으로 정정. 회귀 3개 추가(sampler spec 18개).
+  - 한계(검수 1차): 고정하는 비글자 칠은 위 11개 속성만. 그라데이션 안 currentColor처럼 계산값에 currentColor가 남는 경우는 측정 불가(캡처 안 함). 글자 요소는 회전돼도 줄 상자의 바깥 사각형을 찍어 더 넓게 본다(통과로 새지 않음).
+  - 미확인: E2E 통과, Chromium의 의사 요소 zoom·넓은 오른쪽 float 배치(가드가 실패로 드러냄), 앱 4개 영역의 측정 불가 수, lint.
+  - 다음 할 일: AIWS 검수. 측정 불가 목록(`lm36b-unmeasurable-list.md`)은 대표가 캡처를 눈으로 확인.
+- 이전 작업: LM36a — 다크모드 색 수정 + 색 대비 단위 검사(LM36 분할 1/2, AIWS #295, `docs/DEVELOPMENT_LOG.md` 끝의 LM36a 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
   - `build/ref/lm36-p1/`에서 CSS·도우미·단위 테스트·package.json 줄만 옮겼다(참고 폴더 그대로).
   - CSS: `draft-studio.css` 'Cascade repairs' 끝 LM36 규칙(상세 분석 상단 막대·'검증 경계' 옆 버튼·팀 선택 창), `globals.css` `html`·`body` #111214/#ececea, `.draft-lab-loading`, 인쇄 흰 바탕. `:root` 그대로. 전역 변경의 다른 화면 영향은 미확인.
   - 새 `web/tests/color-contrast.mjs`: 입력 계약을 머리 주석에 적고 단언과 같게 했다(`parseColor` 문자열만, `toColor` 일반 객체만, 파생 함수는 정확히 null, `effectiveBackground` 층 없음=페이지 색, `requiredRatio`는 null 대신 4.5·문자열 숫자 변환 없음).
@@ -9,6 +19,7 @@
   - 교차 검수 1차 반영: `compositeOver`가 아래 색 알파도 센다(source-over). `effectiveBackground`는 반투명 페이지 색을 먼저 #111214 위에서 불투명하게 만든다. 예전에는 투명한 페이지 색이 결과를 물들였다. 회귀 단언과 새 테스트 `compositeOver counts the bottom colour's alpha (source-over)`를 더했다(10개 → 11개).
   - 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 실제 화면·인쇄·타입 검사·lint.
   - 다음 할 일(LM36b): 캡처 분석 도우미(`analyseCapturePixels`·`regionColor`·`colorDistance`, 참고 폴더에 있음)와 PC·모바일 E2E. 계산 불가 영역은 '측정 불가'로 보고.
+    - 정정(LM36d): LM36b·LM36c는 캡처 픽셀 분석 도우미를 쓰지 않고 계산 색으로 판정하는 E2E로 바뀌었고, LM36d에서 글자 숨김 캡처로 배경 균일성만 확인한다. 위 세 도우미는 옮기지 않았다.
 - 이전 작업: LM34 — 미니맵 시뮬레이션 V1 [2/2: 화면](`docs/DEVELOPMENT_LOG.md` 끝의 LM34 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
   - 새 `web/app/minimap-view.ts`(순수): `minimapRecordOfRun`(믿을 수 있는 실행만, 실행 결과와 다르면 null), 화면 좌표 규칙(`ZONE_ANCHORS`·`JUNGLE_ANCHORS`·`eventAnchor`·`minimapLayout`), `minimapEventsUpTo`·`visibleSelection`(미래 숨김), `eventAtPoint`(클릭), 문구·상세, `drawMinimap`(Canvas 2D, 그림 없으면 단순 지도).
   - 새 `minimap-panel.tsx`·`.css`: `experiment-replay-panel.tsx`의 시간 막대 아래(실행 뒤에만, `key={run.runId}`). 목록 버튼과 지도 표시 클릭은 모두 `choose()`(`minimapChoice`)를 거쳐 선택하고, 기존 `jumpTo`(일시정지 후 이동)로 시간 막대를 옮긴다. 계산·저장 형식 그대로.
