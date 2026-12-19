@@ -1809,3 +1809,9 @@ Codex관련41,동일Claude lint수정후영향12/타입/lint/빌드통과. PC/�
   전력 제한만으로 CPU 시간 약 1.8배·실제 시간 약 1.9배. AIWS 대 단독 차이(LM39b CPU 합계 약 1.4배 — 1193.0초 대 836.7초, LM39c 기준 실행 CPU 약 2.1배 — 10.6초 대 5.1초)와 같은 방향·비슷한 크기.
 - 추가 확인(실측): 부모 프로세스에 전력 제한을 켜도 나중에 뜬 자식 node에는 이어지지 않음(실제 시간 6.94초 대 7.13초). 따라서 AIWS 아래 node에 걸린다면 Windows가 백그라운드 프로세스로 보고 자동으로 거는 경우로 추정.
 - 판정: 원인 후보로 강하게 지지되지만 AIWS Hub 아래 node에 실제로 전력 제한이 걸려 있는지는 미확인. 확인 방법 후보: node.exe를 전력 제한 예외로 등록(`powercfg /powerthrottling disable /path <node.exe>`, 되돌리기 `powercfg /powerthrottling reset /path <node.exe>`)한 뒤 AIWS 테스트에서 웹 묶음 시간 비교. 시스템 설정 변경이라 대표 승인 대상.
+
+## 2026-12-19 · node.exe 전력 제한 예외 등록(대표 실행) → LM39e로 체인 재시작(운영 세션)
+
+- 대표 승인("ㅇㅇ") 뒤 운영 세션의 `powercfg /powerthrottling disable /path "C:\Program Files\nodejs\node.exe"`가 관리자 권한 필요로 실패 → 대표가 관리자 터미널에서 같은 명령 실행, 오류 출력 없음. 등록 목록 확인(`/powerthrottling list`)도 관리자 권한이 필요해 운영 세션에서는 미확인.
+- 되돌리기: 관리자 터미널에서 `powercfg /powerthrottling reset /path "C:\Program Files\nodejs\node.exe"`.
+- 효과 확인 방법: LM39e AIWS 테스트의 웹 묶음 시간·기준 실행 CPU(summary-env)를 LM39c·LM39d AIWS 실행(356.76초·411.85초, 기준 CPU 10.6초)과 비교. 결과는 체인 종료 뒤 이 파일에 추가.
