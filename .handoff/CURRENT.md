@@ -1,7 +1,12 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-20(LM40) · 브랜치 `dev/launch`
-- 방금 한 작업: LM40 — hosted-oe-sync 워크플로 실패 원인 읽기 조사(`docs/DEVELOPMENT_LOG.md` 끝의 LM40 항목). 상태는 **부분 조사, 로그 확인 대기**다(완료 조건 ① 미충족). 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-20(LM40a) · 브랜치 `dev/launch`
+- 방금 한 작업: LM40a — hosted-oe-sync 실행 로그·워크플로 상태 확인(`docs/DEVELOPMENT_LOG.md` 끝의 LM40a 항목). 상태는 **미완료**다. 완료 표시는 AIWS가 한다.
+  - 이 세션에도 `gh`·git·셸이 없어 `gh run list --workflow hosted-oe-sync.yml`·`gh run view <id> --log-failed`·`gh workflow list --all`을 실행하지 못했다. 결과는 적지 않았다.
+  - LM40 판정 ①②③은 새 자료가 없어 그대로다(일치·불일치 판단 불가).
+  - 재실행·워크플로 켜기·예약 변경·코드 변경 없음.
+  - 다음 할 일: `gh`를 실행할 수 있는 세션이 세 명령을 읽기 전용으로 실행하고, 결과(인증정보·토큰 값은 가림)를 LM40a 항목에 이어 적는다.
+- 이전 작업: LM40 — hosted-oe-sync 워크플로 실패 원인 읽기 조사(`docs/DEVELOPMENT_LOG.md` 끝의 LM40 항목). 상태는 **부분 조사, 로그 확인 대기**다(완료 조건 ① 미충족). 완료 표시는 AIWS가 한다.
   - 이 세션은 `gh`·git·셸이 없어 실행 로그와 main 파일을 보지 못했다. 판정은 저장소 파일 기준이다.
   - ① 실패 단계·오류 원문: 미확인. 기록상 실패 시작은 12-04다. 12-04 실행은 네트워크 요청이 없었고, 12-05~07은 미확인이다.
   - ② quota와 같은 원인인지: 미확인. 12-03 정책 검토 만료 가설은 현재 코드와 부합한다(`fetch_year` 정책 검사 → `SourcePolicyError` 전파 → `job.py` `FAILED` → `COLLECTOR_JOB_FAILED`). 다만 작업이 `FAILED`면 quota여도 같은 사유 코드가 나올 수 있다. 그래서 사유 코드만으로 배제하지 않는다(교차 검수 1회차 정정).
