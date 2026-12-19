@@ -291,6 +291,7 @@ export class FileTimingTracker {
   #children = new Map();
   #seenMarkers = new Set();
   #cpuPrev = null;
+  #cpuFirst = null;
 
   constructor({
     now = Date.now,
@@ -317,9 +318,14 @@ export class FileTimingTracker {
     this.unattributedEvents = 0;
     this.unreadableMarkers = 0;
     this.scanErrors = 0;
+    // LM39 review 2: start/exit markers that could not be parsed or were
+    // malformed. They are read only once, so their data is lost for good and
+    // the CPU sum may miss a process.
+    this.finalMarkerErrors = 0;
     this.maxDriftMs = 0;
     this.lastCpuPercent = null;
     this.maxCpuPercent = null;
+    this.avgCpuPercent = null;
     this.cores = null;
     this.loadSamples = 0;
   }
@@ -391,14 +397,15 @@ export class FileTimingTracker {
   applyMarker(name, text) {
     const match = MARKER_NAME.exec(name);
     if (!match) return false;
+    const [, kind, pidText] = match;
     let marker;
     try {
       marker = JSON.parse(text);
     } catch {
       this.unreadableMarkers += 1;
+      if (kind !== "progress") this.finalMarkerErrors += 1;
       return false;
     }
-    const [, kind, pidText] = match;
     const pid = Number(pidText);
     const valid =
       marker &&
@@ -412,6 +419,7 @@ export class FileTimingTracker {
     const progress = valid ? sanitizeProgress(marker.progress) : { ok: false };
     if (!valid || !progress.ok) {
       this.unreadableMarkers += 1;
+      if (kind !== "progress") this.finalMarkerErrors += 1;
       return false;
     }
     const child =
@@ -479,6 +487,9 @@ export class FileTimingTracker {
         text = fsApi.readFileSync(path.join(dir, name), "utf8");
       } catch {
         // A progress marker can be mid-replace on Windows; the next scan retries.
+        // Not counted in finalMarkerErrors: a failed read is retried on the
+        // next scan, and a process whose markers never get read shows up in
+        // the file-count check of summaryLines (files=K/N).
         this.scanErrors += 1;
         continue;
       }
@@ -509,6 +520,15 @@ export class FileTimingTracker {
           this.lastCpuPercent = busy;
           this.maxCpuPercent = this.maxCpuPercent === null ? busy : Math.max(this.maxCpuPercent, busy);
         }
+      }
+      // LM39: average system busy share since the first sample (whole run).
+      const first = this.#cpuFirst;
+      if (first && first.cores === current.cores) {
+        const total = current.total - first.total;
+        const idle = current.idle - first.idle;
+        if (total > 0 && idle >= 0) this.avgCpuPercent = Math.min(100, Math.max(0, 100 * (1 - idle / total)));
+      } else if (!first) {
+        this.#cpuFirst = current;
       }
       this.#cpuPrev = current;
     }
@@ -568,7 +588,24 @@ export class FileTimingTracker {
       if (running > peak) peak = running;
     }
     const markedKeys = new Set(children.map((child) => child.key));
+    // CPU time the test file processes themselves reported (their own
+    // process.cpuUsage only: build, runner, reporter and helper child
+    // processes such as esbuild are not included).
+    // LM39 review: the sum is only complete when every process reported a
+    // final CPU value. `fileCpuMissing` = no CPU value at all (start marker
+    // only); `fileCpuStale` = value from a progress marker of a process with
+    // no exit marker (it may have used more CPU after that marker, e.g. a
+    // test that blocks synchronously until it is killed).
+    const fileCpuMs = children.reduce((sum, child) => sum + (child.cpuMs ?? 0), 0);
+    const fileCpuMissing = children.filter((child) => child.cpuMs === null).length;
+    const fileCpuStale = children.filter((child) => child.cpuMs !== null && child.exitAt === null).length;
     return {
+      fileCpuMs,
+      fileCpuMissing,
+      fileCpuStale,
+      markedFiles: markedKeys.size,
+      finalMarkerErrors: this.finalMarkerErrors,
+      avgCpuPercent: this.avgCpuPercent,
       elapsedMs: Math.max(0, at - this.startedAt),
       filesWithEvents: files.length,
       exited,
@@ -805,6 +842,122 @@ export function startRunnerSampler({
       tracker.sampleLoad(null, null);
     },
   };
+}
+
+export const SUMMARY_PREFIX = `${LOG_PREFIX} summary`;
+export const SUMMARY_LINE_LIMIT = 900;
+const ENV_FLAGS = Object.freeze([
+  ["pytest", "PYTEST_CURRENT_TEST"],
+  ["xdist", "PYTEST_XDIST_WORKER"],
+  ["ci", "CI"],
+  ["node-options", "NODE_OPTIONS"],
+  ["timing-dir-preset", TIMING_DIR_ENV],
+]);
+
+function percentText(value) {
+  return typeof value === "number" && Number.isFinite(value) ? `${Math.round(value)}%` : "n/a";
+}
+
+/**
+ * LM39: one line describing where this run happened, so an AIWS run and a
+ * standalone run can be compared from their logs. Only presence flags of a few
+ * environment variables are printed, never their values (they may hold paths
+ * or secrets). Every probe is guarded: a failure prints "?".
+ */
+export function runEnvironmentText({
+  env = process.env,
+  cwd = process.cwd(),
+  version = process.version,
+  platform = process.platform,
+  getPriority = () => os.getPriority(),
+  freemem = os.freemem,
+  totalmem = os.totalmem,
+  tempStatus = "?",
+} = {}) {
+  const safe = (fn) => {
+    try {
+      return fn();
+    } catch {
+      return null;
+    }
+  };
+  const source = env && typeof env === "object" ? env : {};
+  const priority = safe(getPriority);
+  const free = safe(freemem);
+  const total = safe(totalmem);
+  const memFree =
+    typeof free === "number" && typeof total === "number" && Number.isFinite(free) && Number.isFinite(total) && total > 0 && free >= 0
+      ? percentText(Math.min(100, (100 * free) / total))
+      : "n/a";
+  const flags = ENV_FLAGS.map(([label, name]) => `${label}=${Object.hasOwn(source, name) ? "set" : "unset"}`).join(" ");
+  const cwdName = typeof cwd === "string" && cwd.length > 0 ? cleanText(path.basename(cwd), 40) : "?";
+  return (
+    `node=${cleanText(String(version), 20)} platform=${cleanText(String(platform), 20)} cwd=${cwdName} ` +
+    `priority=${Number.isInteger(priority) ? priority : "?"} mem-free=${memFree} temp=${cleanText(String(tempStatus), 30)} ` +
+    `${flags} env-vars=${Object.keys(source).length}`
+  );
+}
+
+/**
+ * LM39: short summary printed as the very last lines of the runner output.
+ * AIWS keeps only the end of a long log, where the full report may be cut, so
+ * these lines repeat the key facts in at most three bounded lines.
+ */
+/**
+ * LM39 review 2: whether the file CPU sum covers every test file process.
+ * `expectedFiles` is the number of distinct test files the runner started
+ * (unknown when not a non-negative integer). "complete" needs all of:
+ * every observed process gave a final CPU value, no start/exit marker was
+ * lost to a parse/format error, no file had reporter events but no marker,
+ * and at least `expectedFiles` files had markers. Otherwise "partial(...)".
+ */
+export function cpuCoverage(snap, expectedFiles) {
+  if (!snap || snap.markerCount === 0) return { complete: false, text: "none" };
+  const expected = Number.isInteger(expectedFiles) && expectedFiles >= 0 ? expectedFiles : null;
+  const missingFiles = expected === null || snap.markedFiles < expected;
+  const complete =
+    snap.fileCpuMissing === 0 && snap.fileCpuStale === 0 && snap.finalMarkerErrors === 0 && snap.unmarkedFiles === 0 && !missingFiles;
+  if (complete) return { complete: true, text: "complete" };
+  const parts = [`missing=${snap.fileCpuMissing}`, `not-final=${snap.fileCpuStale}`];
+  if (snap.finalMarkerErrors > 0) parts.push(`bad-markers=${snap.finalMarkerErrors}`);
+  if (snap.unmarkedFiles > 0) parts.push(`unmarked=${snap.unmarkedFiles}`);
+  if (missingFiles) parts.push(`files=${snap.markedFiles}/${expected ?? "?"}`);
+  return { complete: false, text: `partial(${parts.join(",")})` };
+}
+
+export function summaryLines(tracker, { end = "?", envText = "", at, expectedFiles } = {}) {
+  const prefix = SUMMARY_PREFIX;
+  const bound = (line) => cleanText(line, SUMMARY_LINE_LIMIT);
+  if (!tracker) {
+    return [bound(`${prefix} end=${end} diagnostics=off`), bound(`${prefix}-env ${envText}`)];
+  }
+  const snap = tracker.snapshot(at ?? tracker.now());
+  const capacityMs = snap.cores ? snap.elapsedMs * snap.cores : 0;
+  // A share is printed only for a complete sum; a partial sum would look like
+  // a normal, too-low number and could be misread as outside load.
+  const coverage = cpuCoverage(snap, expectedFiles);
+  const fileShare =
+    snap.markerCount === 0 ? "n/a" : !coverage.complete ? "n/a(partial)" : capacityMs > 0 ? percentText(Math.min(100, (100 * snap.fileCpuMs) / capacityMs)) : "n/a";
+  const cpuCoverageText = coverage.text;
+  const top = snap.exited
+    .slice(0, 3)
+    .map((entry) => `${entry.display} ${seconds(entry.processMs)}`)
+    .join(", ");
+  const pending = snap.noExit
+    .slice(0, 3)
+    .map((entry) => `${entry.display} ${entry.state}`)
+    .join(", ");
+  return [
+    bound(
+      `${prefix} end=${end} elapsed=${seconds(snap.elapsedMs)} processes=${snap.markerCount} exited=${snap.exited.length} ` +
+        `no-exit-marker=${snap.noExit.length} peak-concurrency=${snap.peakConcurrency} cores=${snap.cores ?? "?"} ` +
+        `cpuAvg=${percentText(snap.avgCpuPercent)} cpuMax=${percentText(snap.maxCpuPercent)} maxDrift=${seconds(snap.maxDriftMs)} ` +
+        `file-cpu=${seconds(snap.fileCpuMs)} file-cpu-share=${fileShare} file-cpu-coverage=${cpuCoverageText} slowest: ${top || "none"}` +
+        (pending ? ` | no-exit: ${pending}` : ""),
+    ),
+    bound(`${prefix}-env ${envText}`),
+    bound(`${prefix}-hints ${tracker.hints(snap).join(" ")}`),
+  ];
 }
 
 /** Report the runner prints after it ended the run at the deadline. */

@@ -13,6 +13,7 @@ import {
   NODE_TEST_FLAGS,
   TIMEOUT_EXIT_CODE,
   USAGE_EXIT_CODE,
+  endLabel,
   main,
   prepareTiming,
   removeTimingDir,
@@ -20,16 +21,21 @@ import {
 import {
   FileTimingTracker,
   LOG_PREFIX,
+  SUMMARY_LINE_LIMIT,
+  SUMMARY_PREFIX,
   TIMING_DIR_ENV,
   TIMING_SWITCH_ENV,
   buildTimingArgs,
   cleanText,
+  cpuCoverage,
   createProgressState,
   createTimingReporter,
   deadlineReportLines,
   installProbe,
   processLiveness,
+  runEnvironmentText,
   startRunnerSampler,
+  summaryLines,
   timingEnabled,
   writeMarker,
 } from "../scripts/test-timing.mjs";
@@ -555,14 +561,228 @@ test("prepareTiming makes a unique dir per run; removeTimingDir removes only tha
     removeTimingDir(null);
     assert.equal(existsSync(keep), true);
 
-    assert.deepEqual(prepareTiming({ [TIMING_SWITCH_ENV]: "0" }, { tmpRoot: root }), { dir: null, args: [], env: undefined });
-    const failed = prepareTiming({}, {
-      tmpRoot: root,
-      makeTempDir: () => {
-        throw Object.assign(new Error("denied"), { code: "EACCES" });
-      },
-    });
-    assert.deepEqual(failed, { dir: null, args: [], env: undefined });
+    assert.equal(first.status, "ok");
+    assert.deepEqual(prepareTiming({ [TIMING_SWITCH_ENV]: "0" }, { tmpRoot: root }), { dir: null, args: [], env: undefined, status: "off" });
+    // LM39: this simulated failure used to print its warning straight into the
+    // suite log, where it was read as the real runner losing its diagnostics.
+    // The warning is captured here and checked instead.
+    const writes = [];
+    const original = process.stderr.write;
+    process.stderr.write = (chunk) => {
+      writes.push(String(chunk));
+      return true;
+    };
+    let failed;
+    try {
+      failed = prepareTiming({}, {
+        tmpRoot: root,
+        makeTempDir: () => {
+          throw Object.assign(new Error("denied"), { code: "EACCES" });
+        },
+      });
+    } finally {
+      process.stderr.write = original;
+    }
+    assert.deepEqual(failed, { dir: null, args: [], env: undefined, status: "failed(EACCES)" });
+    assert.equal(writes.length, 1);
+    assert.match(writes[0], /could not create a temp directory \(EACCES\)/);
+  });
+});
+
+test("LM39 endLabel names how the run ended", () => {
+  assert.equal(endLabel({ timedOut: true, exitCode: null }), "deadline");
+  assert.equal(endLabel({ timedOut: false, interruptedBy: "SIGINT" }), "signal-SIGINT");
+  assert.equal(endLabel({ error: new Error("x") }), "spawn-error");
+  assert.equal(endLabel({ killFailed: true }), "kill-failed");
+  assert.equal(endLabel({ exitCode: 0 }), "exit-0");
+  assert.equal(endLabel({ exitCode: 1 }), "exit-1");
+  assert.equal(endLabel({ exitCode: null, signal: "SIGTERM" }), "signal-SIGTERM");
+  assert.equal(endLabel({}), "unknown");
+  assert.equal(endLabel(null), "internal-error");
+  assert.equal(endLabel(undefined), "internal-error");
+});
+
+test("LM39 run environment line prints presence flags only, never values", () => {
+  const hidden = "C:/very/private/value-should-not-appear";
+  const text = runEnvironmentText({
+    env: { PYTEST_CURRENT_TEST: hidden, NODE_OPTIONS: hidden, OTHER: hidden },
+    cwd: path.join("some", "where", "web"),
+    version: "v22.0.0",
+    platform: "win32",
+    getPriority: () => 10,
+    freemem: () => 25,
+    totalmem: () => 100,
+    tempStatus: "ok",
+  });
+  assert.doesNotMatch(text, /private/);
+  assert.match(text, /^node=v22\.0\.0 platform=win32 cwd=web priority=10 mem-free=25% temp=ok /);
+  assert.match(text, /pytest=set xdist=unset ci=unset node-options=set timing-dir-preset=unset env-vars=3$/);
+  // Broken probes and odd inputs print "?" / "n/a" instead of throwing.
+  const broken = runEnvironmentText({
+    env: null,
+    cwd: "",
+    getPriority: () => {
+      throw new Error("no");
+    },
+    freemem: () => Number.NaN,
+    totalmem: () => 0,
+  });
+  assert.match(broken, /cwd=\? priority=\? mem-free=n\/a temp=\? .*env-vars=0$/);
+  assert.match(runEnvironmentText({ freemem: () => -1, totalmem: () => 100 }), /mem-free=n\/a/);
+});
+
+test("LM39 summary lines are short, bounded, and name the end, slowest files and hints", () => {
+  const now = clock();
+  const cpuTimes = [
+    [{ times: { user: 0, sys: 0, idle: 0 } }],
+    [{ times: { user: 500, sys: 0, idle: 500 } }],
+    [{ times: { user: 1000, sys: 0, idle: 1000 } }],
+  ];
+  let call = 0;
+  const t = tracker(now, { cpus: () => cpuTimes[Math.min(call++, cpuTimes.length - 1)] });
+  t.sampleLoad(1000, 1000);
+  t.applyMarker(...marker("start", 11, fileA, now(), now()));
+  now.advance(40_000);
+  t.sampleLoad(1000, 1000);
+  t.applyMarker(...marker("exit", 11, fileA, now() - 40_000, now(), { code: 0, cpuMs: 8_000, progress: progress({ started: 1, finished: 1, lastFinishedAt: now() }) }));
+  t.applyMarker(...marker("start", 12, fileB, now() - 1_000, now() - 1_000));
+  now.advance(1_000);
+  t.sampleLoad(1000, 1000);
+  const lines = summaryLines(t, { end: "deadline", envText: "node=v0", expectedFiles: 2 });
+  assert.equal(lines.length, 3);
+  assert.ok(lines.every((line) => line.startsWith(SUMMARY_PREFIX)));
+  assert.ok(lines.every((line) => line.length <= SUMMARY_LINE_LIMIT));
+  assert.match(lines[0], /end=deadline elapsed=41\.0s processes=2 exited=1 no-exit-marker=1 peak-concurrency=2 cores=1 cpuAvg=50% cpuMax=50% /);
+  // b.test.mjs has a start marker only (no CPU value): the sum is partial, so
+  // no share is printed (LM39 review F1).
+  assert.match(
+    lines[0],
+    /file-cpu=8\.0s file-cpu-share=n\/a\(partial\) file-cpu-coverage=partial\(missing=1,not-final=0\) slowest: tests\/a\.test\.mjs 40\.0s \| no-exit: tests\/b\.test\.mjs unknown/,
+  );
+  assert.equal(lines[1], `${SUMMARY_PREFIX}-env node=v0`);
+  assert.match(lines[2], /-hints .*SLOW_FILE\(tests\/a\.test\.mjs 40\.0s\)/);
+  // Diagnostics off: the end and environment are still reported.
+  assert.deepEqual(summaryLines(null, { end: "exit-0", envText: "x" }), [`${SUMMARY_PREFIX} end=exit-0 diagnostics=off`, `${SUMMARY_PREFIX}-env x`]);
+  // A huge environment text is cut to the line limit.
+  const long = summaryLines(null, { envText: "y".repeat(5_000) });
+  assert.equal(long[1].length, SUMMARY_LINE_LIMIT);
+});
+
+test("LM39 file CPU share is printed only when every process gave a final CPU value", () => {
+  const cpus = () => [{ times: { user: 0, sys: 0, idle: 0 } }];
+  // Complete: both processes exited with a CPU value.
+  const now = clock();
+  const done = tracker(now, { cpus });
+  done.sampleLoad(1000, 1000);
+  done.applyMarker(...marker("start", 21, fileA, now(), now()));
+  done.applyMarker(...marker("start", 22, fileB, now(), now()));
+  now.advance(10_000);
+  done.applyMarker(...marker("exit", 21, fileA, now() - 10_000, now(), { code: 0, cpuMs: 2_000, progress: progress() }));
+  done.applyMarker(...marker("exit", 22, fileB, now() - 10_000, now(), { code: 0, cpuMs: 3_000, progress: progress() }));
+  done.sampleLoad(1000, 1000);
+  assert.match(summaryLines(done, { end: "exit-0", expectedFiles: 2 })[0], /file-cpu=5\.0s file-cpu-share=50% file-cpu-coverage=complete /);
+  // LM39 review 2: without the expected file count the coverage is not proven.
+  assert.match(summaryLines(done, { end: "exit-0" })[0], /file-cpu-share=n\/a\(partial\) file-cpu-coverage=partial\(missing=0,not-final=0,files=2\/\?\) /);
+
+  // Not final: b.test.mjs is still running (blocked) and only its progress
+  // marker has a CPU value, so the sum may be too low.
+  const now2 = clock();
+  const stale = tracker(now2, { cpus });
+  stale.sampleLoad(1000, 1000);
+  stale.applyMarker(...marker("start", 31, fileA, now2(), now2()));
+  stale.applyMarker(...marker("start", 32, fileB, now2(), now2()));
+  stale.applyMarker(
+    ...marker("progress", 32, fileB, now2(), now2() + 1_000, {
+      cpuMs: 500,
+      progress: progress({ started: 1, active: 1, current: "blocks", currentSince: now2() + 1_000 }),
+    }),
+  );
+  now2.advance(10_000);
+  stale.applyMarker(...marker("exit", 31, fileA, now2() - 10_000, now2(), { code: 0, cpuMs: 2_000, progress: progress() }));
+  stale.sampleLoad(1000, 1000);
+  const staleSnap = stale.snapshot();
+  assert.equal(staleSnap.fileCpuMissing, 0);
+  assert.equal(staleSnap.fileCpuStale, 1);
+  assert.match(summaryLines(stale, { end: "deadline", expectedFiles: 2 })[0], /file-cpu=2\.5s file-cpu-share=n\/a\(partial\) file-cpu-coverage=partial\(missing=0,not-final=1\) /);
+
+  // No markers at all: nothing measured.
+  const empty = tracker(clock(), { cpus });
+  assert.match(summaryLines(empty, { end: "exit-0", expectedFiles: 2 })[0], /file-cpu=0\.0s file-cpu-share=n\/a file-cpu-coverage=none /);
+});
+
+test("LM39 review 2: a normal exit mixed with lost or missing markers never prints a share", () => {
+  const cpus = () => [{ times: { user: 0, sys: 0, idle: 0 } }];
+  const fileC = path.join(cwd, "tests", "c.test.mjs");
+  const base = () => {
+    const now = clock();
+    const t = tracker(now, { cpus });
+    t.sampleLoad(1000, 1000);
+    t.applyMarker(...marker("start", 41, fileA, now(), now()));
+    now.advance(10_000);
+    t.applyMarker(...marker("exit", 41, fileA, now() - 10_000, now(), { code: 0, cpuMs: 2_000, progress: progress() }));
+    t.sampleLoad(1000, 1000);
+    return { now, t };
+  };
+  const share = (t, expectedFiles) => summaryLines(t, { end: "exit-0", expectedFiles })[0];
+
+  // A alone with the right file count: complete (control case).
+  assert.match(share(base().t, 1), /file-cpu-share=20% file-cpu-coverage=complete /);
+
+  // B's markers never arrived: 1 of 2 files observed.
+  assert.match(share(base().t, 2), /file-cpu-share=n\/a\(partial\) file-cpu-coverage=partial\(missing=0,not-final=0,files=1\/2\) /);
+
+  // B's start and exit markers are broken (bad JSON / wrong shape): lost for good.
+  const broken = base().t;
+  assert.equal(broken.applyMarker("start-42.json", "{not json"), false);
+  assert.equal(broken.applyMarker("exit-42.json", JSON.stringify({ kind: "exit", pid: 99, file: fileB })), false);
+  // A broken progress marker is retried by the scanner, so it is not counted.
+  assert.equal(broken.applyMarker("progress-43.json", "{"), false);
+  assert.equal(broken.snapshot().finalMarkerErrors, 2);
+  assert.match(share(broken, 1), /file-cpu-share=n\/a\(partial\) file-cpu-coverage=partial\(missing=0,not-final=0,bad-markers=2\) /);
+
+  // C sent reporter events but left no marker at all.
+  const unmarked = base().t;
+  unmarked.record({ type: "test:pass", data: { file: fileC, name: "c", nesting: 0, details: { duration_ms: 5 } } });
+  assert.match(share(unmarked, 1), /file-cpu-share=n\/a\(partial\) file-cpu-coverage=partial\(missing=0,not-final=0,unmarked=1\) /);
+
+  // Odd expected counts are treated as unknown, never as proof.
+  for (const odd of [undefined, null, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, "1"]) {
+    assert.match(share(base().t, odd), /file-cpu-coverage=partial\(missing=0,not-final=0,files=1\/\?\) /, String(odd));
+  }
+  assert.deepEqual(cpuCoverage(null, 1), { complete: false, text: "none" });
+});
+
+test("LM39 real runner normal exit: summary is last, 3 lines with diagnostics on, 2 lines with them off", () => {
+  withTempDir((dir) => {
+    const quick = path.join(dir, "fixture-ok.test.mjs");
+    writeFileSync(quick, "import test from 'node:test';\ntest('ok', () => {});\n");
+    const script =
+      `const m = await import(${JSON.stringify(pathToFileURL(runnerPath).href)});` +
+      `process.exitCode = await m.main(${JSON.stringify([quick])}, { loadSampleMs: 1000 });`;
+    const runWith = (extra) =>
+      spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+        cwd: dir,
+        env: innerEnv(extra),
+        encoding: "utf8",
+        timeout: 60_000,
+      });
+    const lastLines = (text, n) => text.split(/\r?\n/).filter((line) => line.length > 0).slice(-n);
+
+    const on = runWith({ [TIMING_SWITCH_ENV]: "1" });
+    assert.equal(on.error, undefined);
+    assert.equal(on.status, 0, `${on.stdout}\n${on.stderr}`);
+    const [first, env, hints] = lastLines(on.stderr, 3);
+    assert.match(first ?? "", /^\[test-timing\] summary end=exit-0 .*processes=1 exited=1 no-exit-marker=0 .*file-cpu-coverage=complete /, on.stderr);
+    assert.match(env ?? "", /^\[test-timing\] summary-env .* temp=ok /, on.stderr);
+    assert.match(hints ?? "", /^\[test-timing\] summary-hints /, on.stderr);
+
+    const off = runWith({ [TIMING_SWITCH_ENV]: "0" });
+    assert.equal(off.error, undefined);
+    assert.equal(off.status, 0, `${off.stdout}\n${off.stderr}`);
+    const offLines = lastLines(off.stderr, 2);
+    assert.deepEqual(offLines[0], "[test-timing] summary end=exit-0 diagnostics=off", off.stderr);
+    assert.match(offLines[1] ?? "", /^\[test-timing\] summary-env .* temp=off /, off.stderr);
+    assert.doesNotMatch(off.stderr, /summary-hints/);
   });
 });
 
@@ -694,5 +914,11 @@ test("real runner deadline: report tells a hanging test from an idle process tha
     assert.ok(run.stderr.lastIndexOf("report (at-deadline, runner)") < run.stderr.lastIndexOf("whole-process deadline of 6000ms exceeded"));
     // The run's own temp directory was removed without error.
     assert.doesNotMatch(run.stderr, /could not remove timing directory/);
+    // LM39: the short summary comes after everything else the runner prints.
+    const tailLines = run.stderr.split(/\r?\n/).filter((line) => line.length > 0).slice(-3);
+    assert.match(tailLines[0] ?? "", /^\[test-timing\] summary end=deadline .*processes=3 .*no-exit-marker=3 /, run.stderr);
+    assert.match(tailLines[1] ?? "", /^\[test-timing\] summary-env node=v\d+.* temp=ok /, run.stderr);
+    assert.match(tailLines[2] ?? "", /^\[test-timing\] summary-hints .*NO_EXIT_TEST_RUNNING/, run.stderr);
+    assert.ok(run.stderr.lastIndexOf("whole-process deadline of 6000ms exceeded") < run.stderr.lastIndexOf("summary end=deadline"));
   });
 });

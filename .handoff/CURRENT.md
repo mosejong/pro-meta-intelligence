@@ -1,7 +1,20 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-18 · 브랜치 `dev/launch`
-- 방금 한 작업: LM35 — 선수·로스터 탭 팀·선수 이름 검색(`docs/DEVELOPMENT_LOG.md` LM35 항목). 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-19 · 브랜치 `dev/launch`
+- 방금 한 작업: LM39 — AIWS에서만 웹 묶음이 느려지는 원인 확인(`docs/DEVELOPMENT_LOG.md` LM39 항목). **진행 중(완료 아님)**: 지연 원인 판정은 다음 AIWS 로그로 한다. 완료 표시는 AIWS가 한다.
+  - ① `run-unit-tests.mjs` `main`이 테스트 프로세스 실행 뒤 맨 마지막에 요약을 찍는다. 진단이 켜져 있으면 3줄(`[test-timing] summary` / `summary-env` / `summary-hints`, 줄당 900자)이다. 진단이 꺼졌거나 임시 폴더를 못 만들었으면 2줄, 요약 생성이 실패하면 1줄이다. 인자 오류(종료 코드 2)일 때는 찍지 않는다.
+    - 새 `endLabel`, `test-timing.mjs` 새 `summaryLines`·`runEnvironmentText`, 새 관측값 `cpuAvg`·`file-cpu`·`file-cpu-share`·`file-cpu-coverage`를 더했다. 비율은 다음을 모두 만족할 때만 찍는다(교차 검수 2회차 `cpuCoverage`). 아니면 `n/a(partial)`로 찍는다.
+      - CPU 값이 모두 확정이다.
+      - 시작·종료 마커 손상이 없다.
+      - 마커 없는 파일이 없다.
+      - 마커를 남긴 파일 수가 러너가 받은 파일 수(`expectedFiles`) 이상이다.
+    - `tests/test_web_suite.py`가 실패·시간 초과 메시지 맨 끝에 그 줄을 다시 붙인다(`timing_summary`·`with_summary`, 줄당 800자).
+    - 통과해도 `record_property`로 요약을 남긴다. 새 `tests/conftest.py`의 `pytest_terminal_summary` 훅이 그 값을 pytest 출력 맨 끝(짧은 요약 뒤)에 찍는다. 훅 상한은 줄 단위(3줄·줄당 800자)다.
+  - ② EACCES 문구는 `test-timing.test.mjs`의 가짜 실패 경로가 찍은 것이다. 근거로 든 실행(단독 실행·LM38 AIWS 1회차)에서는 진단이 동작했다. 과거 모든 실행에서 실제 실패가 없었다고 입증한 것은 아니다. 그 테스트가 stderr를 가로채 단언한다. `prepareTiming`은 `status`(`ok`·`off`·`failed(코드)`)를 돌려주고, 요약 `summary-env`의 `temp=` 칸에 찍힌다. 실제 실패는 이 칸으로 판별한다.
+  - ③ 환경 줄에는 변수의 있음/없음만 찍고 값은 찍지 않는다(`PYTEST_CURRENT_TEST`·`PYTEST_XDIST_WORKER`·`CI`·`NODE_OPTIONS`·`PMI_TEST_TIMING_DIR`). 우선순위·여유 메모리·작업 폴더 이름도 찍는다. 다른 프로세스 목록은 찍지 않는다.
+  - 그대로: 300초·900초 제한, `NODE_TEST_FLAGS`, 테스트 기준, 제품 코드.
+  - 테스트: `test-timing.test.mjs` 새 6개와 기존 2개 보강, `test_web_suite.py` 새 6개(실제 pytest 하위 프로세스로 출력 끝 3000자를 확인하는 `test_real_pytest_output_tail_keeps_summary` 포함). 교차 검수 1회차 F1~F11, 2회차 F12~F19 반영. 실행 결과: AIWS 실측값은 완료 기록 참조. 다음 할 일: AIWS 로그와 단독 실행 로그의 `summary`·`summary-env` 줄을 비교해 원인을 판정하고, 확인된 원인을 고친다.
+- 이전 작업: LM35 — 선수·로스터 탭 팀·선수 이름 검색(`docs/DEVELOPMENT_LOG.md` LM35 항목). 완료 표시는 AIWS가 한다.
   - 새 `web/app/roster-search.ts`: `normalizeRosterQuery`(NFKC·`en-US` 소문자·공백 정리·40자 상한, 문자열 아니면 빈 값), `searchRoster`(기존 `buildRosterIndex` 관측 선수만, 선수·팀 이름 부분 일치, 30명 상한·전체 수, 상태 `EMPTY_QUERY`·`NO_MATCH`·`MATCH`).
   - `roster-workshop.tsx` 새 `RosterSearch`: 두 팀 편집칸 위 검색칸, 안내 문단(`aria-live`, 새 `role="status"` 없음), 결과별 '블루/레드 … 넣기' 버튼은 기존 `choose` 검사를 그대로 쓴다. `roster-workshop.css` `.roster-search*`.
   - 테스트: 새 `web/tests/roster-search.test.mjs`(7개, package.json 추가), 새 e2e `roster-search.spec.mjs`(2개). 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 타입 검사·lint·실제 화면(다크·모바일), `sampleReport`로 `RosterWorkshop` 직접 서버 렌더링.

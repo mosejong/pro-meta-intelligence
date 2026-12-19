@@ -12,10 +12,13 @@ import { pathToFileURL } from "node:url";
 
 import {
   DEFAULT_HEARTBEAT_MS,
+  LOG_PREFIX,
   TIMING_DIR_ENV,
   buildTimingArgs,
   deadlineReportLines,
+  runEnvironmentText,
   startRunnerSampler,
+  summaryLines,
   timingEnabled,
 } from "./test-timing.mjs";
 
@@ -253,16 +256,31 @@ function report(message) {
 // Creates a fresh marker directory for this run only (unique per run, so
 // concurrent runs never share one). If it cannot be created the tests still
 // run, without diagnostics, and the reason is printed.
+// `status` (LM39) is "ok", "off" (PMI_TEST_TIMING=0) or "failed(<code>)"; it
+// is printed in the final summary so the log shows whether diagnostics ran.
 export function prepareTiming(env, { makeTempDir = mkdtempSync, tmpRoot = os.tmpdir() } = {}) {
-  if (!timingEnabled(env)) return { dir: null, args: [], env: undefined };
+  if (!timingEnabled(env)) return { dir: null, args: [], env: undefined, status: "off" };
   let dir;
   try {
     dir = makeTempDir(path.join(tmpRoot, "pmi-test-timing-"));
   } catch (error) {
-    report(`file timing diagnostics disabled: could not create a temp directory (${error?.code ?? "error"})`);
-    return { dir: null, args: [], env: undefined };
+    const code = typeof error?.code === "string" ? error.code.slice(0, 20) : "error";
+    report(`file timing diagnostics disabled: could not create a temp directory (${code})`);
+    return { dir: null, args: [], env: undefined, status: `failed(${code})` };
   }
-  return { dir, args: buildTimingArgs(), env: { ...env, [TIMING_DIR_ENV]: dir } };
+  return { dir, args: buildTimingArgs(), env: { ...env, [TIMING_DIR_ENV]: dir }, status: "ok" };
+}
+
+// LM39: label for how the run ended, used in the final summary line.
+export function endLabel(result) {
+  if (!result) return "internal-error";
+  if (result.timedOut) return "deadline";
+  if (result.interruptedBy) return `signal-${result.interruptedBy}`;
+  if (result.error) return "spawn-error";
+  if (result.killFailed) return "kill-failed";
+  if (Number.isInteger(result.exitCode)) return `exit-${result.exitCode}`;
+  if (result.signal) return `signal-${result.signal}`;
+  return "unknown";
 }
 
 // Removes only the directory prepareTiming created. Failure is reported and
@@ -297,6 +315,7 @@ export async function main(files, { deadlineMs = DEFAULT_DEADLINE_MS, loadSample
   // process tree at the deadline, the runner is not.
   const sampler = timing.dir ? startRunnerSampler({ startedAt, sampleMs: loadSampleMs }) : null;
   let result;
+  let summary = [];
   try {
     result = await runCommandWithDeadline(process.execPath, [...timing.args, ...nodeArgs], {
       timeoutMs: deadlineMs,
@@ -309,6 +328,20 @@ export async function main(files, { deadlineMs = DEFAULT_DEADLINE_MS, loadSample
       } catch (error) {
         report(`timing report failed (${error?.message ?? "error"}); exit code is unchanged`);
       }
+    }
+    // LM39: built before the marker directory is removed, printed last.
+    try {
+      if (sampler) sampler.tracker.scanDir(timing.dir);
+      summary = summaryLines(sampler?.tracker ?? null, {
+        end: endLabel(result),
+        envText: runEnvironmentText({ tempStatus: timing.status }),
+        // LM39 review 2: file CPU share is "complete" only when every test
+        // file given to the runner left markers. Distinct spellings only; an
+        // over-count can only make the result more conservative (partial).
+        expectedFiles: new Set(files).size,
+      });
+    } catch (error) {
+      summary = [`${LOG_PREFIX} summary failed (${String(error?.message ?? "error").slice(0, 120)}); exit code is unchanged`];
     }
   } finally {
     sampler?.stop();
@@ -330,6 +363,8 @@ export async function main(files, { deadlineMs = DEFAULT_DEADLINE_MS, loadSample
   if (result.killFailed) {
     report(`child process tree (pid ${result.pid}) did not exit after the kill attempt; it may still be running.`);
   }
+  // LM39: AIWS keeps only the end of the log, so the summary goes last.
+  for (const line of summary) process.stderr.write(`${line}\n`);
 
   return resolveExitCode(result);
 }

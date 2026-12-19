@@ -8,6 +8,78 @@
 - 원인 조사(2026-12-17 23시경, 운영 세션, 대표 지시 "원인파악해봐"): 공개 폴더 목록을 1회 조회해 보니 manifest의 파일 ID 13개(2014~2026)가 모두 현재 목록과 일치한다(실제 확인) → 파일 이동·삭제는 원인이 아님. 남은 후보는 Drive 내려받기 단계의 ① 내려받기 횟수 제한 페이지 ② 큰 파일 바이러스 검사 확인 페이지(`confirm=t`만으로 부족하고 양식 값 요구) 중 하나이며 미확인(실패 응답 본문을 저장하지 않음). 다음 재시도(12-18, 같은 1회 요청)에서 HTML이면 제목·양식 항목 이름만 기록해 판정한다. 별건: 공개 사이트 자동 수집(hosted-oe-sync)이 12-05~12-07 예약 실행 연속 실패 후 실행 기록 없음(`COLLECTOR_JOB_FAILED`, 미조사).
 - ROADMAP: LM27 완료(1105168, 운영 세션 수동 커밋 — 체인 테스트 3~5회차 web 제한 초과, 직접 실행 860 pass·pytest 951 passed). LM36 다크모드 색 통일 추가, LM31에 자료 없는 연도 목록 제외 추가, LM10 의존에 LM36 추가.
 
+## 2026-12-19 · LM39 AIWS 자동 테스트에서만 웹 묶음이 느려지는 원인 확인 — 진단 요약을 출력 맨 끝에, EACCES 오해 정리
+
+상태: **진행 중(완료 아님).** ①·②는 처리했다. ③(AIWS 실행과 단독 실행의 차이)과 실제 지연 원인은 다음 AIWS 실행 로그로 판정한다. 시간 제한(300초·900초), `NODE_TEST_FLAGS`, 테스트 기준, 제품 코드는 그대로다.
+
+### ① 진단 출력이 AIWS 결과에서 잘리는 문제 — 처리
+
+- 근거: AIWS 작업 결과에는 출력 끝 3000자만 남는다(ROADMAP LM39). 제한 초과 때 러너 보고서는 '느린 파일 10줄 + 종료 마커 없는 프로세스 줄 + hints'로 그 자체가 3000자를 넘을 수 있고, 뒤에 러너 시간 초과 문구·npm 오류 줄·pytest 요약이 붙는다. 그래서 머리 줄(동시 실행 수)·load 줄(CPU)·hints가 잘릴 수 있다(구조 판단, 실제 잘린 지점은 미확인).
+- 수정:
+  - `web/scripts/run-unit-tests.mjs` `main`: 테스트 프로세스를 실행한 뒤에는(정상·실패·제한 초과·신호) 러너가 **맨 마지막에** 요약을 stderr로 찍는다. 마커 폴더를 지우기 전에 다시 읽어 만든다. 새 함수 `endLabel`(`deadline`·`exit-N`·`signal-X`·`spawn-error`·`kill-failed`). 줄 수는 경우마다 다르다(교차 검수 1회차 F3 정정, 처음 기록의 "어떻게 끝나든 3줄"은 과장이었다):
+    - 진단이 켜져 있고 임시 폴더를 만들었으면 3줄(`summary`·`summary-env`·`summary-hints`)이다.
+    - 진단을 껐거나(`PMI_TEST_TIMING=0`) 임시 폴더를 만들지 못했으면 2줄(`summary … diagnostics=off`·`summary-env`)이다.
+    - 요약 생성이 실패하면 `summary failed …` 1줄이고, 종료 코드는 바꾸지 않는다.
+    - 인자 오류(종료 코드 2)는 테스트 프로세스를 띄우기 전에 끝나므로 요약을 찍지 않는다.
+  - `web/scripts/test-timing.mjs` 새 `summaryLines`(줄당 900자 상한):
+    - `[test-timing] summary end=… elapsed=… processes=… exited=… no-exit-marker=… peak-concurrency=… cores=… cpuAvg=… cpuMax=… maxDrift=… file-cpu=… file-cpu-share=… file-cpu-coverage=… slowest: 상위 3개 | no-exit: 상위 3개`
+    - `[test-timing] summary-env …`(③ 참고)
+    - `[test-timing] summary-hints …`(기존 단서 그대로)
+  - 새 관측값: `cpuAvg`는 첫 표본부터 끝까지 기계 전체 CPU 평균이다(기존은 최고·마지막만 있었다). `file-cpu`는 테스트 파일 프로세스가 스스로 보고한 CPU 시간 합계다. `file-cpu-share`는 그 값을 '경과 시간 × 코어 수'로 나눈 값이다. 빌드·러너·리포터, esbuild 같은 보조 자식 프로세스는 포함되지 않는다. 따라서 `cpuAvg`와의 차이를 곧바로 다른 프로그램 부하로 단정할 수 없다(단서일 뿐).
+  - 교차 검수 1회차 F1·F8 반영: CPU 값이 없는 프로세스(시작 마커만 있음)와 종료 마커가 없어 마지막 값이 확정되지 않은 프로세스가 있다. 예를 들어 동기로 막혀 있다가 강제 종료되면, 시작 훅 뒤에 쓴 CPU 기록이 마지막 값으로 남는다. 이런 프로세스가 하나라도 있으면 합계가 실제보다 작을 수 있다. 그때는 `file-cpu-share=n/a(partial)`로 비율을 찍지 않고 `file-cpu-coverage=partial(missing=N,not-final=M)`로 빠진 수를 적는다. 마커가 없으면 `none`, 모두 확정이면 `complete`다. 제한 초과로 끝난 실행은 보통 진행 중 프로세스가 있어 `partial`이 된다. 처음 기록의 "비율 차이로 외부 부하를 본다"는 설명은 아래 ③에서 고쳤다.
+  - 교차 검수 2회차 반영: 1회차 판정은 정상으로 읽힌 프로세스만 보았다. 마커가 손상되거나 아예 없는 프로세스는 빠질 수 있었다. 새 `cpuCoverage`는 아래를 모두 만족할 때만 `complete`로 보고 비율을 찍는다. 하나라도 어긋나면 `partial(missing=…,not-final=…[,bad-markers=N][,unmarked=N][,files=K/N])`로 찍는다.
+    - CPU 값이 빠지거나 확정되지 않은 프로세스가 없다.
+    - 시작·종료 마커 가운데 형식 오류로 버린 것이 없다(`bad-markers`). 새 `finalMarkerErrors`가 센다. 시작·종료 마커는 한 번만 읽으므로 버리면 되찾을 수 없다. 진행 마커와 파일 읽기 실패는 다음 검사 때 다시 읽으므로 세지 않는다. 끝내 못 읽으면 아래 파일 수 대조에서 드러난다.
+    - 보고서 이벤트는 있는데 마커가 없는 파일이 없다(`unmarked`).
+    - 마커를 남긴 파일 수가 러너가 받은 테스트 파일 수(중복 제외) 이상이다(`files=K/N`). 러너는 이 값을 `expectedFiles`로 넘긴다. 이 값이 없거나 정수가 아니면 범위를 입증하지 못한 것으로 보고 `files=K/?`를 찍는다.
+    - 같은 파일을 다른 철자로 두 번 넘기면 기대 수가 커질 수 있다. 그때도 `complete`가 아니라 `partial`로만 기운다(보수적).
+  - `tests/test_web_suite.py`: 실패·시간 초과 메시지 맨 끝에 출력 속 마지막 요약 줄(최대 3줄)을 `--- 진단 요약(맨 끝 반복) ---` 아래 한 번 더 붙인다(`timing_summary`·`with_summary`). 웹 실행 명령·900초 제한·통과 판정은 그대로다.
+  - 교차 검수 1회차 F5·F6·F11 반영:
+    - 통과한 실행에서도 요약을 남긴다. `run_web_suite`의 새 선택 인자 `record`가 성공·실패·시간 초과 모두에서 요약을 넘긴다. `test_web_suite_passes`는 이를 `record_property("web_timing_summary", …)`로 남긴다.
+    - 새 `tests/conftest.py`의 `pytest_terminal_summary` 훅(가장 바깥 감싸기, `tryfirst`)이 그 값을 pytest 출력의 짧은 요약(`-ra`) **뒤**, 마지막 통계 줄 바로 앞에 찍는다. 제목은 `web suite timing summary (LM39)`이다. `user_properties`는 pytest-xdist 작업자에서 주 프로세스로 전달된다(xdist 실제 실행은 미확인).
+    - 줄당 상한을 1000자에서 800자로 낮췄다. 3줄과 구분선·통계 줄이 끝 3000자 안에 들어가게 하려는 것이다.
+    - 교차 검수 2회차 반영: 훅의 상한을 전체 2400자에서 줄 단위로 바꿨다(`MAX_LINES=3`, `MAX_LINE_CHARS=800`, `bound_summary`). 이전에는 줄바꿈 2자 때문에 최대 길이(2402자) 요약의 끝 2자가 더 잘렸다. 두 파일의 상한이 같은지는 테스트가 확인한다.
+    - 새 테스트 `test_real_pytest_output_tail_keeps_summary`(실패·통과 2경우)가 실제 pytest를 하위 프로세스로 돌린다. `-ra`, 건너뜀 10개, 긴 실패 메시지, 줄당 900자 요약 3줄을 넣은 가짜 실행이다. 출력 마지막 3000자에 요약 3줄이 남는지 확인한다. AIWS의 실제 pytest 옵션(예: `-q`·`-p no:terminal`·다른 플러그인)에서도 같은지는 미확인이다.
+
+### ② "could not create a temp directory (EACCES)" — 원인 확인, 오해를 부르는 출력 정리
+
+- 판정: **진단이 꺼진 것이 아니다.** 이 문구는 실제 러너가 아니라 `web/tests/test-timing.test.mjs`의 "prepareTiming makes a unique dir per run …" 테스트가 일부러 `EACCES`를 던지는 가짜 `makeTempDir`로 실패 경로를 시험할 때 찍혔다. `prepareTiming`의 경고가 진짜 stderr로 나가서, 그 테스트 파일 출력으로 웹 묶음 로그에 섞였다.
+- 근거:
+  - 코드: 저장소에서 이 문구를 만드는 곳은 `run-unit-tests.mjs` `prepareTiming` 한 곳이다. `EACCES`를 만드는 곳은 위 테스트(가짜 함수)뿐이다(grep 확인).
+  - 기록: 같은 문구가 보인 운영 세션 단독 실행에서도 "종료 마커 없는 프로세스 0, 최대 동시 4"가 집계됐다(`docs/DEVLOG.md` LM35 예외 커밋 항목). 이 값은 마커 폴더가 만들어져야 나온다. LM38 AIWS 1회차 결과에도 파일별 느린 파일 목록이 있었다.
+  - 교차 검수 1회차 F2·F10 정정: 처음 기록의 "실제 러너가 실패했다면 `[test-timing]` 줄이 하나도 없어야 한다"는 이번 변경 뒤에는 틀린 설명이다. 이제 진단이 꺼져도 `summary … diagnostics=off` 줄이 나온다. 이 변경 전 실행에서는 실패하면 리포터·마커가 없어 파일별 `[test-timing]` 줄이 나오지 않았다. 이번 변경부터 실제 임시 폴더 실패는 요약의 `summary-env … temp=failed(코드)` 칸으로 판별한다(`ok` = 만듦, `off` = 끔).
+  - 교차 검수 1회차 F7 정정(입증 범위): 확인한 것은 "이 문구는 테스트의 가짜 실패 경로에서 나올 수 있고 실제로 나온다"는 점이다. 또 근거로 든 실행(운영 세션 단독 실행·LM38 AIWS 1회차)에서는 진단이 동작했다. 과거의 **모든** 실행에서 실제 러너의 임시 폴더 생성 실패가 한 번도 없었다는 것까지는 입증하지 못했다(실행 로그 전체 미확인). 다음 실행부터는 `temp=` 칸으로 실행마다 확인한다.
+- 수정: 그 테스트가 stderr를 가로채서 경고가 정확히 1번 나왔는지 단언한다. 그래서 로그에는 더 나오지 않는다. `prepareTiming` 반환값에 `status`(`ok`·`off`·`failed(코드)`, 코드는 20자 상한)를 더했다.
+
+### ③ AIWS 실행과 단독 실행의 차이 — 관측 줄 추가, 판정 미확인
+
+- 새 `runEnvironmentText`(요약 `summary-env` 줄): node 버전, OS, 작업 폴더 이름(마지막 이름만), 실행 우선순위(`os.getPriority`), 여유 메모리 비율, 임시 폴더 상태(`temp=`), 환경 변수 개수, 몇몇 변수의 **있음/없음만** 찍는다. 대상 변수는 `PYTEST_CURRENT_TEST`(pytest 아래 실행), `PYTEST_XDIST_WORKER`, `CI`, `NODE_OPTIONS`, `PMI_TEST_TIMING_DIR`이다. 값은 경로·비밀정보가 들어 있을 수 있어 찍지 않는다. 각 값을 읽다 실패하면 `?`/`n/a`로 찍는다.
+- 같은 시간에 도는 다른 프로세스 목록은 찍지 않는다. 다른 프로세스 정보를 로그로 내보내게 되기 때문이다. 대신 `cpuAvg`·`cpuMax`·`file-cpu-share`(확정일 때만)·`maxDrift`·`mem-free`를 비교 단서로 쓴다. 출처를 단정하지는 않는다.
+- 판정 방법(다음 AIWS 실행, 교차 검수 1회차 F8로 정정): AIWS 로그와 운영 세션 단독 실행 로그의 `summary`·`summary-env` 줄을 비교한다.
+  - `file-cpu-share`는 `file-cpu-coverage=complete`일 때만 비교에 쓴다. 이 값을 외부 부하 판정의 단독 근거로 쓰지 않는다. 테스트 파일 밖 CPU(빌드·esbuild 등)가 빠져 있기 때문이다. `cpuAvg`·`maxDrift`·느린 파일 목록과 함께 본다.
+  - `partial`이면 비율은 비교하지 않고 `cpuAvg`·`maxDrift`·`mem-free`·느린 파일 목록만 비교한다.
+  - 환경 칸(`priority`·`pytest`·`xdist`·`temp` 등)이 다르면 그 환경 차이를 본다.
+  - 이 판정은 아직 하지 않았다. 처음 기록의 "`cpuAvg`가 높고 `file-cpu-share`가 비슷하면 외부 부하 가능성"은 불완전한 집계에서 오판할 수 있어 위 조건으로 좁혔다.
+
+### 완료 기준 대조
+
+| 완료 기준 | 상태 |
+| --- | --- |
+| 원인 판정 근거를 DEVELOPMENT_LOG에 남김 | 부분 충족: ②는 판정과 근거를 남겼다. 실제 지연(①·③)의 원인 판정은 미확인이다 |
+| 확인된 원인을 고침 | 부분 충족: ②(오해를 부르는 로그)와 ①(요약 잘림)은 고쳤다. 지연 원인 자체는 확인되지 않아 고치지 않았다 |
+| AIWS 테스트에서 웹 묶음이 제한 안에 통과 | 미확인: AIWS 실측값은 완료 기록 참조. 이번 변경은 실행 시간을 줄이는 변경이 아니다 |
+
+- 테스트: `web/tests/test-timing.test.mjs` 새 3개(`LM39 endLabel …`, `LM39 run environment line …`, `LM39 summary lines …`)와 기존 2개 보강(prepareTiming 경고 가로채기·`status`, 실제 러너 제한 초과의 마지막 3줄 요약 단언). `tests/test_web_suite.py` 새 3개(`test_failure_message_ends_with_timing_summary`, `test_timing_summary_bounds_and_missing`, `test_timeout_message_ends_with_timing_summary`). 실행 결과: AIWS 실측값은 완료 기록 참조(직접 실행 안 함). 미확인: 타입 검사·lint, 실제 300초 초과 상황의 AIWS 출력 끝부분.
+- 교차 검수 1회차(FAIL, F1~F11) 반영 테스트:
+  - `test-timing.test.mjs` 새 2개: `LM39 file CPU share is printed only when every process gave a final CPU value`(완료·확정 안 됨·마커 없음), `LM39 real runner normal exit: summary is last, …`(실제 러너 정상 종료 3줄, 진단 끔 2줄). 기존 `LM39 summary lines …`는 `partial` 기대로 고쳤다.
+  - `test_web_suite.py` 새 3개(매개변수 포함 4건): `test_success_records_summary_and_failure_paths_record_too`, `test_conftest_collects_only_well_formed_summaries`, `test_real_pytest_output_tail_keeps_summary`(실패·통과).
+  - 실행 결과: AIWS 실측값은 완료 기록 참조.
+- 교차 검수 2회차(FAIL) 반영 테스트:
+  - `test-timing.test.mjs` 새 1개: `LM39 review 2: a normal exit mixed with lost or missing markers never prints a share`. 정상 종료 1개에 다음 경우를 섞어 확인한다: 파일 수 부족, 시작·종료 마커 손상, 마커 없는 보고서 이벤트, 이상한 기대 수(없음·음수·소수·NaN·무한대·문자열).
+  - 기존 `LM39 file CPU share …`·`LM39 summary lines …`에 `expectedFiles`를 넘기고, 기대 수가 없는 경우를 더했다.
+  - `test_web_suite.py`: `test_conftest_collects_only_well_formed_summaries`에 상한 일치, 최대 길이 요약 무손실, 4줄 이상일 때 마지막 3줄 확인을 더했다. `test_real_pytest_output_tail_keeps_summary`는 자른 요약 3줄이 훅 구역과 끝 3000자에 줄 단위로 순서대로 남는지 단언한다.
+  - 실행 결과: AIWS 실측값은 완료 기록 참조.
+
 ## 2026-12-18 · LM35 선수 로스터 팀·선수 이름 검색
 
 - 근거: 2026-12-17 대표 PC 시험 의견 "팀과 선수를 직접 찾기 힘들다"(ROADMAP LM35).
