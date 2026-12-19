@@ -1,7 +1,13 @@
 # 현재 인계 상태
 
 - 갱신: 2026-12-18 · 브랜치 `dev/launch`
-- 방금 한 작업: LM31 — 개발자 용어·긴 안내문 정리, 시즌 목록에서 자료 없는 연도 제외(`docs/DEVELOPMENT_LOG.md` LM31 항목, 바꾼 문구 표 포함). 완료 표시는 AIWS가 한다.
+- 방금 한 작업: LM35 — 선수·로스터 탭 팀·선수 이름 검색(`docs/DEVELOPMENT_LOG.md` LM35 항목). 완료 표시는 AIWS가 한다.
+  - 새 `web/app/roster-search.ts`: `normalizeRosterQuery`(NFKC·`en-US` 소문자·공백 정리·40자 상한, 문자열 아니면 빈 값), `searchRoster`(기존 `buildRosterIndex` 관측 선수만, 선수·팀 이름 부분 일치, 30명 상한·전체 수, 상태 `EMPTY_QUERY`·`NO_MATCH`·`MATCH`).
+  - `roster-workshop.tsx` 새 `RosterSearch`: 두 팀 편집칸 위 검색칸, 안내 문단(`aria-live`, 새 `role="status"` 없음), 결과별 '블루/레드 … 넣기' 버튼은 기존 `choose` 검사를 그대로 쓴다. `roster-workshop.css` `.roster-search*`.
+  - 테스트: 새 `web/tests/roster-search.test.mjs`(7개, package.json 추가), 새 e2e `roster-search.spec.mjs`(2개). 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 타입 검사·lint·실제 화면(다크·모바일), `sampleReport`로 `RosterWorkshop` 직접 서버 렌더링.
+  - 교차 검수 1회차 반영: 렌더링 테스트가 '선수 있는 팀 2개'를 전제했지만 샘플은 T1만 선수가 있다. T1과 다른 팀을 고르게 정정했다. '넣기' 버튼 클릭 e2e 1개를 추가했다(블루 슬롯 설정·레드 슬롯 비움·안내). 버튼 경로의 시즌 충돌 거부는 미검증이다(같은 `choose` 경로).
+  - AIWS 테스트 1회차 실패: 웹 묶음 300초 제한 초과(`test_web_suite.py` 1건, pytest 나머지 통과). 받은 출력 끝부분에 단언 실패 없음(앞부분 미확인). 종료 마커가 없는 프로세스 기록은 `team-selection-flow`(마지막 기록 `state=test-running`)·`solo-review-autosave`·`solo-review-retention`·`solo-role-candidates`로 모두 LM35 이전 파일이며, 보고 시점에는 모두 `live=no`였다(종료 경위 미확인). `roster-search.test.mjs`는 받은 출력에 없지만, 이것만으로 정상 종료나 영향 없음을 판단할 수는 없다. 원인·평소 묶음 시간·새 파일의 소요 시간·동시 부하 여부는 미확인이다. 코드는 바꾸지 않았다(기록만 추가). 기존 설정 재실행은 AIWS 승인 절차를 따른다(교차 검수 3회차로 '지금 결정 필요' 철회). 시간 제한 변경·묶음 나누기·테스트 제외는 운영 세션 몫의 별도 제안이다.
+- 이전 작업: LM31 — 개발자 용어·긴 안내문 정리, 시즌 목록에서 자료 없는 연도 제외(`docs/DEVELOPMENT_LOG.md` LM31 항목, 바꾼 문구 표 포함). 완료 표시는 AIWS가 한다.
   - 용어: 모델 자원 → 가상 골드, 추상 오브젝트 → 가상 오브젝트, 가정 실험 → 가상 경기, 시드 → 재현 번호, 추상 규칙 → 정해진 규칙, JSON 내보내기 → 파일로 저장(3곳). `roster-observation-panel.tsx` 개발자 값은 '고급: 자료 확인 값' 접기로 이동. 계산·저장·링크 형식은 그대로다.
   - 시즌 목록: `season-player-cards.ts` 새 `loadedSeasonYears`·`shownSeasonYear`, `season-lineup-panel.tsx`는 `LOADED` 연도만 옵션으로 보인다. 볼 연도가 없으면 선택을 끄고 안내를 보인다.
   - 테스트: `season-player-cards.test.mjs` 3개 추가, 단위 9개·e2e 14개 문구 단언 갱신. 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 복사 글 길이 상한 여유, 실제 화면, grep 밖 e2e 의존, 타입 검사·lint.

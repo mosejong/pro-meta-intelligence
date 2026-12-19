@@ -36,6 +36,7 @@ import type { SeasonPracticePart } from "./practice-roster-bundle";
 import { RosterObservationPanel, type ObservationExperimentLink, type ObservationRestore } from "./roster-observation-panel";
 import type { ObservationPreparation } from "./roster-observation-session";
 import type { RosterObservationContext } from "./roster-observation-context";
+import { MAX_ROSTER_QUERY_LENGTH, searchRoster } from "./roster-search";
 import "./roster-workshop.css";
 
 /** Device copy of the latest edited roster scenario (small, separate from the draft session). */
@@ -338,6 +339,7 @@ function RosterWorkshopBody({ basis, report, patchId, teams, blueTeam, redTeam, 
         rosters={rosters} seasonLineups={seasonLineups} blocked={disabled || reading || !restored || observationBlocked} restore={observationRestore} claimRestore={claimObservationRestore} onPublish={onObservation} experimentLink={observationExperimentLink} />
       <SeasonLineupPanel catalog={seasonCatalog} onCatalog={setSeasonCatalog} lineups={seasonLineups} teams={[{ id: blueTeam.team_id, name: blueTeam.team_name, side: "BLUE" }, { id: redTeam.team_id, name: redTeam.team_name, side: "RED" }]} publicationRoot={publicationRoot} disabled={disabled || reading || !restored} onChoose={chooseSeason} onApplyPreset={applySeasonPreset} selections={selections} previousPicks={previousPicks} focusChampionId={focusChampionId} analysis={seasonAnalysis} />
       <p className="roster-workshop-note" role="note"><b>기존 추천 순위·예측/시뮬레이션에는 로스터 변경이 아직 반영되지 않습니다.</b> 변경은 아래 선수 근거·남은 관측 챔프 표시와 A/B 비교의 현재 B 로스터에만 반영되며, 이미 고정된 기준 A는 소급 변경되지 않습니다. 같은 공개 스냅샷에서 관측된 선수만 고를 수 있으며, CURRENT는 자료상의 관측 표시일 뿐 공식 최신 소속이 아닙니다. 역할 관측이 하나로 정해지지 않으면 빈칸으로 둡니다.</p>
+      <RosterSearch index={index} teams={teams} rosters={rosters} blueTeam={blueTeam} redTeam={redTeam} disabled={disabled || reading || !restored} onChoose={choose} />
       <div className="roster-workshop-teams">
         <RosterTeam side="BLUE" team={blueTeam} rosters={rosters} observed={observed} index={index} teams={teams} disabled={disabled || reading} onChoose={choose} seasonLineups={seasonLineups} seasonCatalog={seasonCatalog} />
         <RosterTeam side="RED" team={redTeam} rosters={rosters} observed={observed} index={index} teams={teams} disabled={disabled || reading} onChoose={choose} seasonLineups={seasonLineups} seasonCatalog={seasonCatalog} />
@@ -355,6 +357,49 @@ function RosterWorkshopBody({ basis, report, patchId, teams, blueTeam, redTeam, 
       {fileStatus && <p className="roster-workshop-status" role={fileStatus.tone === "error" ? "alert" : "status"}>{fileStatus.text}</p>}
     </div>}
   </details>;
+}
+
+/**
+ * LM35: team / player name search. Read-only list of matching observed players; the optional
+ * "넣기" buttons go through the same `choose` checks as the slot selects.
+ */
+function RosterSearch({ index, teams, rosters, blueTeam, redTeam, disabled, onChoose }: {
+  index: RosterIndex; teams: OpponentTeam[]; rosters: RosterState; blueTeam: OpponentTeam; redTeam: OpponentTeam;
+  disabled: boolean; onChoose: (teamId: string, role: RosterRole, value: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const result = useMemo(() => searchRoster(index, teams, query), [index, teams, query]);
+  const targets = [{ side: "블루", team: blueTeam }, { side: "레드", team: redTeam }];
+  return <section className="roster-search" aria-label="팀·선수 이름 검색">
+    <label className="roster-search-field"><span>팀·선수 찾기</span>
+      <input type="search" value={query} maxLength={MAX_ROSTER_QUERY_LENGTH} placeholder="예: T1, Faker, 페이커"
+        aria-describedby="roster-search-hint" autoComplete="off" spellCheck={false}
+        onChange={(event) => setQuery(event.currentTarget.value)} />
+    </label>
+    {result.status !== "MATCH" && <p id="roster-search-hint" className="roster-search-hint" aria-live="polite" data-roster-search={result.status}>
+      {result.status === "EMPTY_QUERY"
+        ? "팀 이름이나 선수 이름 일부를 입력하세요. 한글·영문 모두 되고 대소문자는 구분하지 않습니다."
+        : `“${result.query}”와 맞는 팀·선수가 없습니다. 철자를 확인하거나 더 짧게 입력해 보세요. 지금 자료에 관측된 선수만 찾습니다.`}
+    </p>}
+    {result.status === "MATCH" && <>
+      <p id="roster-search-hint" className="roster-search-hint" aria-live="polite" data-roster-search="MATCH">
+        {result.total > 0 ? `선수 ${result.total}명을 찾았습니다.` : "선수를 찾지 못했습니다."}
+        {result.total > result.hits.length && ` 앞의 ${result.hits.length}명만 보입니다. 더 자세히 입력하세요.`}
+        {result.teams.filter((team) => team.player_count === 0).map((team) => ` ${team.team_name}: 이 자료에 고를 수 있는 관측 선수가 없습니다.`).join("")}
+      </p>
+      {result.hits.length > 0 && <ul className="roster-search-results">
+        {result.hits.map(({ player, role }) => <li key={player.key} data-player-key={player.key}>
+          <span><strong>{player.player_name}</strong> · {role ? roleLabel(role) : roleLabel(player.observed_role)} · {player.source_team_name}{player.roster_status === "CURRENT" ? "" : " · 현재 관측 아님"}{index.collidingNames.has(player.player_name.toLocaleLowerCase("en-US")) ? ` · ID ${player.player_id}` : ""}</span>
+          {role && <span className="roster-search-actions">{targets.map(({ side, team }) => {
+            const assigned = rosters[team.team_id]?.[role];
+            const already = !!assigned && assigned.source_team_id === player.source_team_id && assigned.player_id === player.player_id;
+            return <button key={team.team_id} type="button" disabled={disabled || already}
+              onClick={() => onChoose(team.team_id, role, player.key)}>{already ? `${side} ${roleLabel(role)}에 있음` : `${side} ${team.team_name} ${roleLabel(role)}에 넣기`}</button>;
+          })}</span>}
+        </li>)}
+      </ul>}
+    </>}
+  </section>;
 }
 
 function playerLabel(player: RosterPlayer, index: RosterIndex) {
