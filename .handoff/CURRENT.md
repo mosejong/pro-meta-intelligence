@@ -1,7 +1,15 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-20(LM34) · 브랜치 `dev/launch`
-- 방금 한 작업: LM34 — 미니맵 시뮬레이션 V1 [2/2: 화면](`docs/DEVELOPMENT_LOG.md` 끝의 LM34 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-20(LM36a) · 브랜치 `dev/launch`
+- 방금 한 작업: LM36a — 다크모드 색 수정 + 색 대비 단위 검사(LM36 분할 1/2, AIWS #295, `docs/DEVELOPMENT_LOG.md` 끝의 LM36a 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+  - `build/ref/lm36-p1/`에서 CSS·도우미·단위 테스트·package.json 줄만 옮겼다(참고 폴더 그대로).
+  - CSS: `draft-studio.css` 'Cascade repairs' 끝 LM36 규칙(상세 분석 상단 막대·'검증 경계' 옆 버튼·팀 선택 창), `globals.css` `html`·`body` #111214/#ececea, `.draft-lab-loading`, 인쇄 흰 바탕. `:root` 그대로. 전역 변경의 다른 화면 영향은 미확인.
+  - 새 `web/tests/color-contrast.mjs`: 입력 계약을 머리 주석에 적고 단언과 같게 했다(`parseColor` 문자열만, `toColor` 일반 객체만, 파생 함수는 정확히 null, `effectiveBackground` 층 없음=페이지 색, `requiredRatio`는 null 대신 4.5·문자열 숫자 변환 없음).
+  - 새 `web/tests/dark-contrast.test.mjs`(11개, package.json `test` 끝): CSS 선언(주석·`@media` 제외)에서 토큰과 글자·바탕 쌍을 읽어 4.5:1 확인. 상속·우선순위 계산은 안 한다.
+  - 교차 검수 1차 반영: `compositeOver`가 아래 색 알파도 센다(source-over). `effectiveBackground`는 반투명 페이지 색을 먼저 #111214 위에서 불투명하게 만든다. 예전에는 투명한 페이지 색이 결과를 물들였다. 회귀 단언과 새 테스트 `compositeOver counts the bottom colour's alpha (source-over)`를 더했다(10개 → 11개).
+  - 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 실제 화면·인쇄·타입 검사·lint.
+  - 다음 할 일(LM36b): 캡처 분석 도우미(`analyseCapturePixels`·`regionColor`·`colorDistance`, 참고 폴더에 있음)와 PC·모바일 E2E. 계산 불가 영역은 '측정 불가'로 보고.
+- 이전 작업: LM34 — 미니맵 시뮬레이션 V1 [2/2: 화면](`docs/DEVELOPMENT_LOG.md` 끝의 LM34 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
   - 새 `web/app/minimap-view.ts`(순수): `minimapRecordOfRun`(믿을 수 있는 실행만, 실행 결과와 다르면 null), 화면 좌표 규칙(`ZONE_ANCHORS`·`JUNGLE_ANCHORS`·`eventAnchor`·`minimapLayout`), `minimapEventsUpTo`·`visibleSelection`(미래 숨김), `eventAtPoint`(클릭), 문구·상세, `drawMinimap`(Canvas 2D, 그림 없으면 단순 지도).
   - 새 `minimap-panel.tsx`·`.css`: `experiment-replay-panel.tsx`의 시간 막대 아래(실행 뒤에만, `key={run.runId}`). 목록 버튼과 지도 표시 클릭은 모두 `choose()`(`minimapChoice`)를 거쳐 선택하고, 기존 `jumpTo`(일시정지 후 이동)로 시간 막대를 옮긴다. 계산·저장 형식 그대로.
   - 미니맵 그림: `champion-assets.ts` `minimapImageUrl()`(Data Dragon `16.16.1/img/map/map11.png`), 저장소에 넣지 않음. 검수 1차 지적으로 `MINIMAP_MAP_PICTURE_APPROVED = false`를 두어 지금은 요청하지 않고 단순 지도로 그린다. 파일 존재·운영 세션 DECISIONS 기록은 미확인(저장소에 DECISIONS 파일 없음).

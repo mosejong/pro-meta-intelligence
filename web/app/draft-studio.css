@@ -281,6 +281,22 @@ main.draft-lab.draft-studio .draft-response-preview img { border-radius: 3px; }
 main.draft-lab.draft-studio .draft-sequence-mini li { background: var(--studio-panel); border-radius: 2px; }
 main.draft-lab.draft-studio .draft-sequence-mini li.done { background: var(--studio-raised); }
 main.draft-lab.draft-studio .draft-sequence-mini li.current { background: #303237; }
+/* LM36 dark-mode repairs: no white bar, button or sheet may survive from bright-theme.css. */
+main.draft-lab.draft-studio .draft-workspace-nav { background: var(--studio-panel); border-color: var(--studio-line); box-shadow: none; }
+main.draft-lab.draft-studio .draft-workspace-nav :is(a, button) { background: var(--studio-raised); border-color: var(--studio-line); color: var(--studio-text); }
+main.draft-lab.draft-studio .draft-workspace-nav a:first-child { background: var(--studio-action); border-color: var(--studio-action); color: #201b15; }
+main.draft-lab.draft-studio .draft-lab-boundary a { background: var(--studio-raised); }
+main.draft-lab.draft-studio .team-chooser-sheet { background: var(--studio-panel); border-color: var(--studio-line); color: var(--studio-text); box-shadow: 0 24px 90px #00000080; color-scheme: dark; }
+main.draft-lab.draft-studio .team-chooser-sheet header small,
+main.draft-lab.draft-studio .team-chooser-sheet .team-choice-count,
+main.draft-lab.draft-studio .team-chooser-sheet .team-choice-grid :is(span, small) { color: var(--studio-muted); }
+main.draft-lab.draft-studio .team-chooser-sheet button,
+main.draft-lab.draft-studio .team-chooser-sheet header > button { background: var(--studio-raised); border: 1px solid var(--studio-line); color: var(--studio-text); }
+main.draft-lab.draft-studio .team-chooser-sheet :is(input, select) { background: var(--studio-bg); border-color: var(--studio-line); color: var(--studio-text); }
+main.draft-lab.draft-studio .team-chooser-sheet input::placeholder { color: var(--studio-muted); opacity: 1; }
+main.draft-lab.draft-studio .team-chooser-sheet .team-league-chips button[aria-pressed="true"],
+main.draft-lab.draft-studio .team-chooser-sheet .team-choice-grid button[aria-pressed="true"] { background: var(--studio-action); border-color: var(--studio-action); color: #201b15; }
+main.draft-lab.draft-studio .team-chooser-sheet .team-choice-grid button[aria-pressed="true"] :is(span, small) { color: #201b15; }
 /* Shorten the chrome without shrinking targets or changing DOM/focus order. */
 main.draft-lab.draft-studio .draft-lab-topbar { min-height: 52px; padding-block: 4px; }
 main.draft-lab.draft-studio .studio-workspace-header { padding-block: 8px; gap: 4px 16px; }

@@ -2039,3 +2039,32 @@ LM40의 세 판정은 그대로 유지된다. 고친 것은 없다.
 
 - LM36(대화 294) 3회 모두 대비 검사 도구 쪽 지적으로 FAIL(색 수정 자체는 반영 확인). 부분 작업은 stash "LM36 검수 FAIL 3회 부분 작업(대화 294 …)"과 `build/ref/lm36-p1/`에 보존.
 - 분할: LM36a 색 수정 + CSS 색 쌍 단위 대비 검사 / LM36b 브라우저 계산 색 기반 PC·모바일 E2E, 계산 불가 영역은 통과로 세지 않고 '측정 불가'로 대표 확인. 대비 기준 4.5:1 유지.
+
+## 2026-12-20 · LM36a 다크모드 색 수정 + 색 대비 단위 검사(LM36 분할 1/2, AIWS #295)
+
+- 상태: 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+- 출처: `build/ref/lm36-p1/`(LM36 부분 작업)를 파일 읽기로 보고 필요한 것만 옮겼다. 참고 폴더는 고치지 않았다. 부분 작업의 DEVELOPMENT_LOG·DEVLOG·CURRENT 본문은 옮기지 않았다(그 본문의 E2E·캡처 설명은 LM36b 몫이다).
+- 색 수정(부분 작업 CSS 그대로, 기능·문구·DOM 그대로):
+  - `web/app/draft-studio.css` 'Cascade repairs' 끝 LM36 규칙: 상세 분석 상단 막대 `.draft-workspace-nav`(바탕 `--studio-panel`, 버튼·링크 `--studio-raised`, 첫 링크 강조색 + 글자 #201b15), '검증 경계' 옆 버튼 `.draft-lab-boundary a`(바탕 `--studio-raised`), 팀 선택 창 `.team-chooser-sheet`(창·버튼·검색칸·placeholder·선택 칩).
+  - `web/app/globals.css`: `html`·`body` 바탕 #111214, 글자 #ececea, `color-scheme: dark`(홈 소개 아래 영역). 첫 로딩 `.draft-lab-loading` 어두운 바탕·화면 높이. 인쇄는 흰 바탕·#172b49. `:root` 값 그대로.
+  - `html`·`body` 변경은 전역이다. 다른 화면 영향은 미확인이다.
+- 단위 검사: 새 `web/tests/color-contrast.mjs`(순수 도우미), 새 `web/tests/dark-contrast.test.mjs`(10개, `web/package.json` `test` 목록 끝에 추가).
+  - CSS에서 직접 읽는다: `--studio-*` 값은 `draft-studio.css` 맨 앞 블록에서, 글자·바탕 쌍은 LM36 규칙(같은 선택자의 여러 규칙은 합치고 뒤 선언이 이김)에서, `body`·`.draft-lab-loading` 쌍은 `globals.css`에서 읽어 4.5:1 이상인지 본다. 주석과 `@media` 블록은 빼고 읽는다(인쇄 규칙 `html, body { background: white }`를 화면 `body`로 읽지 않게).
+  - 글자색만 선언한 규칙(placeholder, 창·팀 버튼 안 보조 글자, 선택된 팀 안 글자)은 바탕을 주는 규칙을 표에 명시해 짝짓는다. 실제 겹침 계산(상속·우선순위)은 하지 않는다. 브라우저 계산 색은 LM36b다.
+- 검수 지적 반영(문자열이 아닌 입력): 부분 작업은 머리 주석이 '잘못된 입력은 null'이라고 했지만 `effectiveBackground(null)`은 페이지 색, `requiredRatio("24")`는 3(문자열을 숫자로 바꿈), `toColor`는 `new String`·클래스 객체·Map도 객체 검사로만 걸렀다. 이번에는 동작을 정하고 주석·단언을 같게 했다.
+  - `parseColor`: 문자열만. 문자열이 아니면 항상 null(유효한 색 객체도 null — 객체는 `toColor`가 읽는다). `rgb()` 숫자는 십진수만(`0x10`·`1e2` 거부).
+  - `toColor`: 색 문자열 또는 일반 객체(`Object.prototype`/null 프로토타입)의 숫자 `r·g·b`(0~255)·`a`(0~1, 없으면 1)만. 새 객체를 돌려준다. 숫자·불리언·BigInt·Symbol·함수·배열·Map·Date·`new String`·클래스 객체·문자열/불리언 채널·NaN·±Infinity·−1·256·범위 밖 알파는 null.
+  - `compositeOver`·`relativeLuminance`·`contrastRatio`: `toColor`가 거부한 값이면 정확히 null.
+  - `effectiveBackground`: 층 목록이 undefined/null이면 층 없음(페이지 색), 그 밖의 배열 아닌 값은 null. 페이지 색 생략(undefined)은 기본값 #111214, null 등 거부 값은 null. 결과는 늘 불투명.
+  - `requiredRatio`: null을 돌려주지 않는다(기준값이라). 크기가 유한한 양수 숫자가 아니면(문자열 "24" 포함) 엄격한 4.5, 굵기가 숫자가 아니면 굵지 않음으로 본다. 부분 작업의 `Number()` 변환을 없앴다. 참고 폴더의 E2E는 `Number.parseFloat`·`Number.parseInt`로 만든 숫자를 넘긴다(파일 읽기로 확인, 실행은 LM36b).
+- 옮기지 않음(LM36b): `analyseCapturePixels`·`regionColor`·`colorDistance`(캡처 분석)와 그 단위 테스트 3개, `e2e/dark-mode-contrast.spec.mjs`. LM36b가 캡처 비교 방식과 함께 다시 정한다.
+- 판단 근거: 4.5:1 기준(`AA_BODY_TEXT`)·큰 글자 3:1 규칙은 그대로다. 도우미가 예전에 받던 문자열 숫자를 이제 4.5로 보는 것은 더 엄격한 쪽이라 통과하던 쌍이 느슨해지지 않는다.
+- 테스트 이름(10개): `contrast helpers follow WCAG on known pairs` · `parseColor takes strings only and returns null for every non-string input` · `toColor accepts colour strings and plain {r, g, b, a} objects and nothing else` · `every helper built on toColor returns exactly null for what toColor rejects` · `effectiveBackground: no stack is the page colour, a non-array stack is null, layers flatten onto the dark page` · `requiredRatio is never null: non-number sizes and weights get the strict 4.5` · `studio tokens are declared in draft-studio.css and every text token meets 4.5:1 on every surface` · `text and background colours declared in the LM36 studio rules meet WCAG AA 4.5:1` · `bright-theme white bars, buttons and sheets are overridden inside the studio` · `page shell and first-load fallback are dark and readable; print and brand tokens stay as before`.
+- 실행 결과: AIWS 실측값은 완료 기록 참조. 이 세션에서는 테스트를 실행하지 않았다(지시). 미확인: 실제 화면·인쇄 결과·타입 검사·lint·실제 대비 수치.
+- 교차 검수 1차 FAIL 반영(자동 수정 1/3, F1~F7):
+  - 정정: 위 `effectiveBackground`의 '결과는 늘 불투명'은 맞았지만 계산이 틀렸다. 투명한 페이지 색을 그대로 아래 색으로 썼고, `compositeOver`가 아래 색의 알파를 무시했다. 그래서 완전히 투명한 페이지 색이 결과를 물들였다(예: 투명한 빨강 위 흰색 50% → (255, 127.5, 127.5)).
+  - `compositeOver`: 두 알파를 모두 세는 source-over로 바꿨다. 결과 알파 = 위 + 아래·(1 − 위). 한쪽이 불투명하면 정확히 1이다. 둘 다 투명하면 투명한 검정이다. 아래가 불투명할 때의 값은 예전과 같다.
+  - `effectiveBackground`: 페이지 색이 반투명이면 먼저 `PAGE_COLOR`(#111214) 위에 합성해 불투명하게 만든 뒤 층을 합성한다. 위 예는 (136, 136.5, 137.5)다.
+  - 테스트: `effectiveBackground: …`에 투명 페이지 + 반투명 층, 반투명 페이지 + 반투명 층 2개(기대값을 손으로 계산), '늘 불투명' 3건을 더했다. 새 테스트 `compositeOver counts the bottom colour's alpha (source-over)`를 더해 모두 11개다(위 '10개'는 이 회차 전 기준).
+  - CSS 쌍 검사의 결과는 바뀌지 않는다. 검사하는 바탕은 모두 불투명 토큰이나 불투명 색이다.
+  - 미확인(F3·F4): 실제 화면·인쇄·브라우저 계산 대비는 LM36b 범위다. 참고 폴더는 이번에도 편집하지 않았다. 편집 도구 기록으로만 확인했고, 해시 비교는 하지 않았다.

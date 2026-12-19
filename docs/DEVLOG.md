@@ -2,6 +2,18 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-20 · LM36a 다크모드 색 수정 + 색 대비 단위 검사(LM36 분할 1/2)
+
+- 상태: 구현 끝, 검수 대기.
+- `build/ref/lm36-p1/`에서 필요한 것만 옮겼다(참고 폴더 그대로).
+- 색 수정(CSS만, 기능·문구 그대로): 상세 분석 상단 막대, '검증 경계' 옆 버튼, 팀 선택 창(`draft-studio.css`), `html`·`body` 바탕(홈 소개 아래)과 첫 로딩 대기 화면(`globals.css`). 인쇄는 흰 바탕, `:root` 값 그대로. 전역 변경의 다른 화면 영향은 미확인.
+- 단위 검사: 새 `color-contrast.mjs`, 새 `dark-contrast.test.mjs`(처음 10개, 검수 반영 뒤 11개, package.json `test` 끝에 추가). CSS에 선언된 글자·바탕 쌍을 직접 읽어 4.5:1 이상인지 본다.
+- 검수 지적 반영: 도우미가 문자열이 아닌 입력에 무엇을 돌려주는지 정하고 주석·단언을 같게 했다(`parseColor`는 문자열만, `toColor`는 일반 객체만, 파생 함수는 정확히 null, `effectiveBackground(null)`은 페이지 색, `requiredRatio`는 null 대신 4.5).
+- LM36b로 넘김: 캡처 분석 도우미와 E2E.
+- 교차 검수 1차 반영: 투명한 페이지 색이 결과를 물들이던 합성 계산을 고쳤다. `compositeOver`는 아래 색 알파도 세고, `effectiveBackground`는 페이지 색을 먼저 #111214 위에서 불투명하게 만든다. 회귀 단언과 새 테스트 1개를 더해 단위 테스트는 모두 11개다.
+- 실행 결과: AIWS 실측값은 완료 기록 참조.
+- 본문: `DEVELOPMENT_LOG.md` 끝의 'LM36a' 항목.
+
 ## 2026-12-20 · LM34 미니맵 시뮬레이션 V1 [2/2: 화면] — LM33 기록을 미니맵 위에 재생
 
 - 상태: 구현 끝, 검수 대기.
