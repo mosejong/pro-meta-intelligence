@@ -1,7 +1,12 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-20(LM32) · 브랜치 `dev/launch`
-- 방금 한 작업: LM32 — 롤만 하는 사람 기준 화면 쉽게(`docs/DEVELOPMENT_LOG.md` 끝의 LM32 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-20(LM33) · 브랜치 `dev/launch`
+- 방금 한 작업: LM33 — 미니맵 시뮬레이션 V1 [1/2: 엔진](`docs/DEVELOPMENT_LOG.md` 끝의 LM33 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+  - 새 `web/app/minimap-simulation.ts`: `MinimapInput = { manager(기존 ManagerInput), roles(팀 id → 5역할 → 챔피언 이름) }`, `isMinimapInput`, `simulateMinimap` → `{ ruleset: "assumption-minimap-v1", input, team(= simulateManager 결과 그대로), frames(분마다 10명 구역), events(FIGHT·OBJECTIVE·SIEGE·END, 참가자·죽은 챔피언·amount·분/초), boundary }`. 구역 6개 `TOP`·`MID`·`BOT`·`JUNGLE`·`DRAGON`·`BARON`. 좌표는 없다(LM34가 구역 기준으로 배치).
+  - `simulation-core.ts`는 바꾸지 않았다. 챔피언 이름은 계산에 들어가지 않는다. 팀 배열 순서를 바꿔도 같은 기록이다.
+  - 테스트: `simulation-core.test.mjs`에 `LM33 minimap: …` 4개(같은 Vite 서버). 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 타입 검사·lint. 팀 사건 모양이 바뀔 때의 오류 경로는 미검증.
+  - 다음 할 일: LM34(화면)가 이 기록을 미니맵에 재생한다. 화면 연결(밴픽 결과의 `TeamRoles` → `roles`)도 LM34에서 한다.
+- 이전 작업: LM32 — 롤만 하는 사람 기준 화면 쉽게(`docs/DEVELOPMENT_LOG.md` 끝의 LM32 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
   - 새 점검표 `docs/EASY_UX_AUDIT_2026-12-17.md`(코드 읽기 기준, 실제 화면 미확인). 상위 3개를 고쳤다.
   - ① 단계 표시 3단계 `1 팀 고르기 · 2 밴픽 · 3 결과 보기`(`team-selection-flow.ts` 새 `draftFlowStage`·`draftFlowStageItems`·`DRAFT_FLOW_STAGES`·`SHOW_RESULT_LABEL`, `draft-lab.tsx` 새 `DraftFlowSteps`). 단계 상태·저장 형식은 그대로다.
   - ② 20개를 모두 확정하면 대진 줄에 큰 '결과 보기' 버튼이 나온다. 이동만 한다(`showDraftResult` → `#draft-result`).

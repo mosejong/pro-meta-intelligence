@@ -1975,3 +1975,21 @@ LM40의 세 판정은 그대로 유지된다. 고친 것은 없다.
   - F3/F6 보강: 기존 결과 패널 테스트에 오류 안내의 `id`·`role="status"`, `id` 하나뿐, 19개 확정(`INCOMPLETE`)일 때 아무것도 안 그림을 더했다. `LM32 three-step stage`에는 `revealDraftResult`를 가짜 조회로 부르는 동작 확인을 더했다(정상 리포트·오류 안내·대상 없음 null/undefined·두 번 누르기). 브라우저에서 실제로 누르는 확인(탭 전환·스크롤)은 여전히 하지 않았다(e2e 없음, 미검증).
   - F2/F7 정정: 위 '테스트'의 설명을 바로잡는다. `LM32 three-step stage`는 `withVite`로 순수 모듈 `team-selection-flow.ts`를 불러온다(Vite 사용). 새 DraftLab 서버 렌더링은 아니다. Vite 없이 소스만 읽는 새 테스트는 `LM32 advanced folding` 하나다.
   - F4 그대로: 실제 화면에서 잘 보이는지, 모바일, 키보드 사용은 확인할 도구가 없어 미확인으로 남긴다.
+
+## 2026-12-20 · LM33 미니맵 시뮬레이션 V1 [1/2: 엔진] — 챔피언별 구역·교전 기록
+
+- 상태: 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다. 화면(미니맵 재생)은 LM34 범위라 손대지 않았다.
+- 새 `web/app/minimap-simulation.ts`(순수 모듈, 새 의존성 없음):
+  - 입력 `MinimapInput = { manager, roles }`. `manager`는 기존 `ManagerInput` 그대로다. `roles`는 두 팀 id마다 `TOP`·`JUNGLE`·`MID`·`BOTTOM`·`SUPPORT` 다섯 칸에 챔피언 이름을 하나씩 넣는다(`TeamRoles`와 같은 모양).
+  - `isMinimapInput`: 기존 `isManagerInput` 통과, 키 정확히 일치(빠짐·더함 거부), 팀 id가 manager와 같아야 함, 챔피언 이름은 1~64자 문자열·앞뒤 공백 없음·제어 문자 없음, 10명 모두 서로 달라야 한다. 아니면 `simulateMinimap`이 계산 전에 `Unsupported …` 오류를 던진다.
+  - `simulateMinimap`: 먼저 기존 `simulateManager(manager)`를 그대로 부른다(팀 결과 `team`은 이 값 그대로, `simulation-core.ts`는 바꾸지 않음). 그 결과를 챔피언과 6개 구역(`TOP`·`MID`·`BOT`·`JUNGLE`·`DRAGON`·`BARON`)으로 나눈다. 난수는 별도 흐름(키에 NUL이 있어 팀 흐름과 겹치지 않음)이라 팀 결과에 영향이 없다.
+  - `frames`: 0분부터 경기 끝 분까지 분마다 10명의 구역. 0~13분은 라인전(정글만 정글·라인을 오감), 14분부터는 팀마다 한 구역에 모이고 탑 역할만 반대 사이드 라인. 그 분 교전 참가자는 교전 구역에 있다.
+  - `events`: 팀 `SKIRMISH` → `FIGHT`(구역, 양쪽 참가자, 진 쪽 죽은 챔피언 = 팀 킬 수), `OBJECTIVE` → `OBJECTIVE`(20분 전 드래곤, 20분부터 드래곤 또는 바론), `BASE` → `SIEGE`(라인 구역, 피해량 그대로), 끝에 `END`(구역 없음, 59초). 시각은 분+초(0~59)이고 (분, 초) 순으로 정렬된다. 팀 사건 모양이 바뀌면(교전 없는 오브젝트 등) 조용히 넘어가지 않고 오류를 던진다(이 경로는 지금 팀 모델로 만들 수 없어 테스트 없음, 미검증).
+  - 원칙: 챔피언 이름은 표시용 이름표일 뿐 난수·규칙에 들어가지 않는다. 팀 id 정렬 순으로 처리해 블루/레드 배열 순서가 결과를 바꾸지 않는다. `boundary`에 실제 경기 예측·재현·학습된 챔피언 효과가 아니라고 적었다.
+  - 판단 근거: 좌표(x·y)는 넣지 않고 구역만 기록했다. 블루·레드 쪽 정글 좌표를 넣으면 배열 순서 대칭이 깨지기 때문이다. 좌표 배치는 LM34 화면에서 구역 기준으로 정한다. 저장 파일 형식·재계산 검증(`replayManagerFile` 같은 것)은 이번 범위가 아니라 만들지 않았다.
+- 테스트(`web/tests/simulation-core.test.mjs`에 4개 추가, 같은 Vite 서버 재사용 — 웹 묶음 300초 제한 고려로 새 파일·새 서버를 만들지 않음, package.json 변경 없음):
+  - `LM33 minimap: same input and seed repeat exactly …`: 같은 입력·시드 두 번 = 같은 기록, 입력 객체 불변, 결과가 호출자 객체와 분리, `team`이 `simulateManager`와 같음, 시드 10개 중 기록이 달라짐, 최대 시드(2^32−1) 동작.
+  - `LM33 minimap: 300 seeds stay consistent …`: 시드 300개(가정값 3종)에서 팀 순서를 바꿔도 같은 기록, 프레임 수·10명·구역 값, 라인전 위치, 교전 참가자 구역, 킬·오브젝트·기지 피해 합계가 팀 결과와 일치, 죽은 챔피언은 진 쪽 참가자, 바론은 20분부터, 시각 정렬·0~59초, `END` 1개. 6개 구역과 4가지 사건이 모두 한 번 이상 나오는지.
+  - `LM33 minimap: champion names are labels only …`: 이름만 바꾸면 이름 칸 말고는 같다.
+  - `LM33 minimap: unsupported inputs fail …`: null·빈 값·NaN·음수·Infinity·불리언 시드·2^32, 팀 빠짐·더함·다른 id, 역할 빠짐·더함, 빈 이름·앞뒤 공백·줄바꿈·NUL·65자·숫자·불리언·null·배열, 팀 안·팀 사이 중복. 64자는 통과. `__proto__` 팀 id는 자기 키로 남고 프로토타입을 건드리지 않음.
+  - 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 타입 검사·lint(직접 실행하지 않음).
