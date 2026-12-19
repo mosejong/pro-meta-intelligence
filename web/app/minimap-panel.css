@@ -1,0 +1,25 @@
+/* LM34 minimap playback inside the experiment replay panel. */
+main.draft-lab.draft-studio .experiment-replay .minimap-panel { display: grid; gap: 8px; min-width: 0; padding: 10px; border: 1px solid var(--studio-line); background: var(--studio-panel); }
+main.draft-lab.draft-studio .experiment-replay .minimap-panel h4 small { margin-left: 6px; color: var(--studio-muted); font-weight: 400; }
+main.draft-lab.draft-studio .experiment-replay .minimap-body { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 12px; align-items: start; }
+main.draft-lab.draft-studio .experiment-replay .minimap-figure { margin: 0; display: grid; gap: 6px; min-width: 0; }
+main.draft-lab.draft-studio .experiment-replay .minimap-canvas { display: block; width: 100%; max-width: 420px; aspect-ratio: 1 / 1; height: auto; border: 1px solid var(--studio-line); background: #10201f; touch-action: manipulation; cursor: pointer; }
+main.draft-lab.draft-studio .experiment-replay .minimap-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0; list-style: none; color: var(--studio-text); }
+main.draft-lab.draft-studio .experiment-replay .minimap-legend li::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 50%; vertical-align: -1px; background: currentColor; }
+main.draft-lab.draft-studio .experiment-replay .minimap-legend-blue::before { background: #4ea1ff !important; }
+main.draft-lab.draft-studio .experiment-replay .minimap-legend-red::before { background: #ff5f5f !important; }
+main.draft-lab.draft-studio .experiment-replay .minimap-legend-fight::before { background: #ff9f43 !important; }
+main.draft-lab.draft-studio .experiment-replay .minimap-legend-objective::before { background: #b18cff !important; border-radius: 0; transform: rotate(45deg); }
+main.draft-lab.draft-studio .experiment-replay .minimap-legend-siege::before { background: #ffd166 !important; border-radius: 0; }
+main.draft-lab.draft-studio .experiment-replay .minimap-fallback-note { color: var(--studio-muted); font-size: 11px; }
+main.draft-lab.draft-studio .experiment-replay .minimap-events { display: grid; gap: 6px; min-width: 0; }
+main.draft-lab.draft-studio .experiment-replay .minimap-event-list { display: grid; gap: 4px; max-height: 260px; overflow-y: auto; padding: 0; list-style: none; }
+main.draft-lab.draft-studio .experiment-replay .minimap-event-list button { width: 100%; min-height: 36px; text-align: left; overflow-wrap: anywhere; }
+main.draft-lab.draft-studio .experiment-replay .minimap-event-list button[aria-pressed="true"] { outline: 1px solid #f0d6ae; color: var(--studio-text); }
+main.draft-lab.draft-studio .experiment-replay .minimap-event-detail { padding: 8px; border: 1px solid var(--studio-line); color: var(--studio-text); overflow-wrap: anywhere; }
+main.draft-lab.draft-studio .experiment-replay .minimap-event-detail ul { display: grid; gap: 4px; padding-left: 16px; }
+main.draft-lab.draft-studio .experiment-replay .minimap-detail-blue b { color: #4ea1ff; }
+main.draft-lab.draft-studio .experiment-replay .minimap-detail-red b { color: #ff5f5f; }
+@media (max-width: 760px) {
+  main.draft-lab.draft-studio .experiment-replay .minimap-body { grid-template-columns: minmax(0, 1fr); }
+}

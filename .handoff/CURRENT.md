@@ -1,7 +1,14 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-20(LM33) · 브랜치 `dev/launch`
-- 방금 한 작업: LM33 — 미니맵 시뮬레이션 V1 [1/2: 엔진](`docs/DEVELOPMENT_LOG.md` 끝의 LM33 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-20(LM34) · 브랜치 `dev/launch`
+- 방금 한 작업: LM34 — 미니맵 시뮬레이션 V1 [2/2: 화면](`docs/DEVELOPMENT_LOG.md` 끝의 LM34 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+  - 새 `web/app/minimap-view.ts`(순수): `minimapRecordOfRun`(믿을 수 있는 실행만, 실행 결과와 다르면 null), 화면 좌표 규칙(`ZONE_ANCHORS`·`JUNGLE_ANCHORS`·`eventAnchor`·`minimapLayout`), `minimapEventsUpTo`·`visibleSelection`(미래 숨김), `eventAtPoint`(클릭), 문구·상세, `drawMinimap`(Canvas 2D, 그림 없으면 단순 지도).
+  - 새 `minimap-panel.tsx`·`.css`: `experiment-replay-panel.tsx`의 시간 막대 아래(실행 뒤에만, `key={run.runId}`). 목록 버튼과 지도 표시 클릭은 모두 `choose()`(`minimapChoice`)를 거쳐 선택하고, 기존 `jumpTo`(일시정지 후 이동)로 시간 막대를 옮긴다. 계산·저장 형식 그대로.
+  - 미니맵 그림: `champion-assets.ts` `minimapImageUrl()`(Data Dragon `16.16.1/img/map/map11.png`), 저장소에 넣지 않음. 검수 1차 지적으로 `MINIMAP_MAP_PICTURE_APPROVED = false`를 두어 지금은 요청하지 않고 단순 지도로 그린다. 파일 존재·운영 세션 DECISIONS 기록은 미확인(저장소에 DECISIONS 파일 없음).
+  - 아이콘 반지름 0.026, 같은 팀 배치 원 0.06: 같은 팀 아이콘은 겹치지 않는다(교전 중 두 팀은 닿을 수 있음).
+  - 테스트: `experiment-event-log.test.mjs`에 `LM34 minimap: …` 하위 7개·보강 1개(같은 Vite 서버, package.json 그대로). 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 타입 검사·lint·실제 화면·e2e(실제 클릭 실행은 소스 정적 검사만).
+  - 다음 할 일: 운영 세션이 Data Dragon `map11.png` 존재와 Riot 정책 확인을 DECISIONS에 기록. 기록 뒤 승인 변경으로 `MINIMAP_MAP_PICTURE_APPROVED`를 켬. 실제 브라우저에서 아이콘·클릭 확인.
+- 이전 작업: LM33 — 미니맵 시뮬레이션 V1 [1/2: 엔진](`docs/DEVELOPMENT_LOG.md` 끝의 LM33 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
   - 새 `web/app/minimap-simulation.ts`: `MinimapInput = { manager(기존 ManagerInput), roles(팀 id → 5역할 → 챔피언 이름) }`, `isMinimapInput`, `simulateMinimap` → `{ ruleset: "assumption-minimap-v1", input, team(= simulateManager 결과 그대로), frames(분마다 10명 구역), events(FIGHT·OBJECTIVE·SIEGE·END, 참가자·죽은 챔피언·amount·분/초), boundary }`. 구역 6개 `TOP`·`MID`·`BOT`·`JUNGLE`·`DRAGON`·`BARON`. 좌표는 없다(LM34가 구역 기준으로 배치).
   - `simulation-core.ts`는 바꾸지 않았다. 챔피언 이름은 계산에 들어가지 않는다. 팀 배열 순서를 바꿔도 같은 기록이다.
   - 테스트: `simulation-core.test.mjs`에 `LM33 minimap: …` 4개(같은 Vite 서버). 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 타입 검사·lint. 팀 사건 모양이 바뀔 때의 오류 경로는 미검증.

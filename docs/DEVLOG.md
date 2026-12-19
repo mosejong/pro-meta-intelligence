@@ -2,6 +2,15 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-20 · LM34 미니맵 시뮬레이션 V1 [2/2: 화면] — LM33 기록을 미니맵 위에 재생
+
+- 상태: 구현 끝, 검수 대기.
+- 가상 경기 재생 패널에 '미니맵으로 보기'를 넣었다(실행 뒤에만). 시간 막대와 같은 재생 위치를 쓰며, 분마다 챔피언 아이콘 10개 위치·그 분의 교전/오브젝트/기지 공격 표시를 Canvas 2D로 그린다. 사건(목록 버튼 또는 지도 위 표시)을 누르면 참가 챔피언·처치 여부를 보이고, 목록에서 누르면 시간 막대도 그 분으로 옮긴다. 다시 계산하지 않는다.
+- 새 파일: `web/app/minimap-view.ts`(순수 계산·그리기), `minimap-panel.tsx`·`minimap-panel.css`. `champion-assets.ts`에 `minimapImageUrl()`(아이콘과 같은 Data Dragon 주소, 저장소에 그림 없음). DECISIONS 기록 전이라 `MINIMAP_MAP_PICTURE_APPROVED = false`로 그림 요청을 꺼 두었고, 지금은 단순 지도로 그린다. 파일 존재·DECISIONS 기록은 미확인.
+- 검수 1차 반영: 지도 클릭도 목록과 같이 선택하고 시간 막대를 옮긴다(`minimapChoice`). 같은 팀 아이콘이 겹치지 않게 간격을 넓혔다.
+- 테스트: `experiment-event-log.test.mjs`에 `LM34 minimap: …` 하위 테스트 7개·보강 1개(같은 Vite 서버). 실행 결과: AIWS 실측값은 완료 기록 참조.
+- 본문: `DEVELOPMENT_LOG.md` 끝의 'LM34' 항목.
+
 ## 2026-12-20 · LM33 미니맵 시뮬레이션 V1 [1/2: 엔진] — 챔피언별 구역·교전 기록
 
 - 상태: 구현 끝, 검수 대기. 화면은 LM34 범위라 손대지 않았다.

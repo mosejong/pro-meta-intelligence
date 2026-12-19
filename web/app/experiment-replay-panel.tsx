@@ -29,6 +29,7 @@ import { ExperimentResultSharePanel } from "./experiment-result-share-panel";
 import { ExperimentInputLinkPanel } from "./experiment-input-link-panel";
 import { ExperimentResourceHistoryPanel } from "./experiment-resource-history-panel";
 import { ExperimentEventLogPanel } from "./experiment-event-log-panel";
+import { MinimapPanel } from "./minimap-panel";
 import "./experiment-replay-panel.css";
 import { ExperimentFixedInput } from "./experiment-fixed-input";
 import { SimulationResultBoundary } from "./simulation-tool-notice";
@@ -281,6 +282,9 @@ export function ExperimentReplayPanel({ readyInput, blocked, nameOf, report = nu
           <button type="button" disabled={navigation.endMinute === null || frame.minute >= navigation.endMinute} onClick={() => jumpTo(navigation.endMinute)}>결과까지 이동</button>
         </div>
       </details>}
+
+      {/* LM34: same playback cursor as the time bar; event clicks pause and seek it (no re-run). */}
+      <MinimapPanel key={run.runId} run={run} minute={frame.minute} nameOf={nameOf} onSeek={jumpTo} />
 
       <ExperimentReplayStates run={run} frame={frame} />
       <ExperimentResourceHistoryPanel run={run} shownMinute={frame.minute} />

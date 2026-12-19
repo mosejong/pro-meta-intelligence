@@ -135,6 +135,201 @@ test("experiment event log: recent 8 by default, explicit full view up to the sh
       const html = renderToStaticMarkup(createElement(ExperimentReplayPanel, { readyInput: ready.snapshot, blocked: false, nameOf: (id) => id }));
       assert.equal(html.includes("지금까지의 모델 사건"), false);
       assert.equal(html.includes("펼치기"), false);
+      assert.equal(html.includes("미니맵으로 보기"), false, "LM34 minimap only appears with a run");
+    });
+
+    // ---- LM34 minimap playback (web/app/minimap-view.ts, minimap-panel.tsx). Same Vite server and real run as above. ----
+    const MV = await vite.ssrLoadModule("/app/minimap-view.ts");
+    const MP = await vite.ssrLoadModule("/app/minimap-panel.tsx");
+    const CA = await vite.ssrLoadModule("/app/champion-assets.ts");
+    const champName = (id) => `이름-${id}`;
+    const teamName = (id) => run.teams[id]?.name ?? id;
+    const record = MV.minimapRecordOfRun(run);
+    const sides = MV.sidesOfRun(run);
+    const firstFight = record ? record.events.findIndex((e) => e.kind === "FIGHT") : -1;
+
+    await t.test("LM34 minimap: the record is rebuilt from the run and matches its team result; untrusted runs show nothing", () => {
+      assert.ok(record, "a trusted run with 10 distinct champions gives a record");
+      assert.equal(JSON.stringify(record.team.events), JSON.stringify(run.result.events));
+      assert.equal(record.team.winner, run.result.winner);
+      assert.equal(record.frames.length, run.endMinute + 1);
+      for (const core of E.CORE_TEAM_IDS) assert.deepEqual(record.input.roles[core], { ...run.snapshot.roles[run.teams[core].sourceId] });
+      assert.deepEqual(MV.minimapRecordOfRun(run), record, "same run → same record");
+      assert.deepEqual(sides, { team_a: run.teams.team_a.sideAtRun, team_b: run.teams.team_b.sideAtRun });
+      for (const bad of [null, undefined, {}, 5, "run", structuredClone(run), JSON.parse(JSON.stringify(run))]) {
+        assert.equal(MV.minimapRecordOfRun(bad), null);
+        assert.equal(MV.minimapInputOfRun(bad), null);
+      }
+      // A run whose champion label breaks the LM33 rule (leading space) is either refused upstream or not drawn.
+      const odd = structuredClone(ready.snapshot);
+      odd.roles[blue.team_id].TOP = ` ${odd.roles[blue.team_id].TOP}`;
+      const oddRun = E.buildExperimentRun(9, odd, "7", drafts);
+      assert.ok(!oddRun.ok || MV.minimapRecordOfRun(oddRun.run) === null);
+      assert.ok(firstFight >= 0, "the fixture run needs at least one fight");
+    });
+
+    await t.test("LM34 minimap: markers follow the time bar — 10 inside the map, fight participants together, kills marked", () => {
+      for (let m = 0; m <= run.endMinute; m += 1) {
+        const markers = MV.minimapLayout(record, m, sides);
+        assert.equal(markers.length, 10, `minute ${m}`);
+        for (const k of markers) assert.ok(Number.isFinite(k.x) && Number.isFinite(k.y) && k.x >= 0.03 && k.x <= 0.97 && k.y >= 0.03 && k.y <= 0.97);
+        // Same-team icons never overlap: every pair of one team is at least one icon diameter apart (centre distance).
+        for (const a of markers) for (const b of markers) {
+          if (a === b || a.team !== b.team) continue;
+          assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 2 * MV.MINIMAP_ICON_RADIUS - 1e-9,
+            `${a.team} ${a.role}/${b.role} icons overlap at minute ${m}`);
+        }
+        const fight = record.events.find((e) => e.minute === m && e.kind === "FIGHT");
+        const key = (c) => `${c.team}/${c.role}`;
+        const inFight = new Set(fight ? fight.participants.map(key) : []);
+        const dead = new Set(fight ? fight.deaths.map(key) : []);
+        const anchor = fight ? MV.eventAnchor(fight, sides) : null;
+        for (const k of markers) {
+          assert.equal(k.fighting, inFight.has(key(k)));
+          assert.equal(k.dead, dead.has(key(k)));
+          if (anchor && k.fighting) assert.ok(Math.hypot(k.x - anchor.x, k.y - anchor.y) < 0.12, `participant near the fight at minute ${m}`);
+          if (!k.fighting && k.zone !== "JUNGLE") {
+            const zone = MV.zoneAnchor(k.zone, k.side);
+            assert.ok(Math.hypot(k.x - zone.x, k.y - zone.y) < 0.12, `${k.zone} marker near its zone at minute ${m}`);
+          }
+          if (!k.fighting && k.zone === "JUNGLE") {
+            const own = MV.JUNGLE_ANCHORS[k.side];
+            assert.ok(Math.hypot(k.x - own.x, k.y - own.y) < 0.12, "jungle marker in its own side's jungle");
+          }
+        }
+        assert.deepEqual(MV.minimapLayout(record, m, sides), markers, "same minute → same picture (rewind safe)");
+      }
+      const last = run.endMinute;
+      for (const [value, expected] of [[NaN, 0], [-5, 0], [Infinity, 0], [-Infinity, 0], ["3", 0], [null, 0], [undefined, 0], [2.7, 2], [1e12, last], [last + 1, last]]) {
+        assert.equal(MV.clampMinute(record, value), expected, String(value));
+      }
+    });
+
+    await t.test("LM34 minimap: events up to the shown minute only, clicks hit markers, selection never shows the future", () => {
+      const last = run.endMinute;
+      for (let m = 0; m <= last; m += 1) {
+        const list = MV.minimapEventsUpTo(record, m);
+        assert.ok(list.every(({ event }) => event.minute <= m), `no future event at minute ${m}`);
+        assert.equal(list.some(({ event }) => event.kind === "END"), m === last, "END only at the end");
+        for (let i = 1; i < list.length; i += 1) assert.ok(list[i - 1].index > list[i].index, "newest first");
+        const expected = record.events.filter((e) => e.minute <= m && (e.kind !== "END" || m === last)).length;
+        assert.equal(list.length, expected);
+        const markers = MV.minimapEventMarkers(record, m, sides);
+        assert.deepEqual(markers.map((k) => k.index), record.events.map((e, i) => [e, i]).filter(([e]) => e.minute === m && e.kind !== "END").map(([, i]) => i));
+        for (const k of markers) {
+          const hit = MV.eventAtPoint(markers, { x: k.x, y: k.y });
+          assert.equal(hit, k.index, `click on marker ${k.index} picks exactly that event at minute ${m}`);
+          assert.deepEqual(MV.minimapChoice(record, hit), { index: k.index, minute: m }, "map click → same choice as its list button");
+        }
+      }
+      const markers = MV.minimapEventMarkers(record, record.events[firstFight].minute, sides);
+      assert.equal(MV.eventAtPoint(markers, { x: 0.01, y: 0.99 }), null, "far from every marker");
+      assert.equal(MV.eventAtPoint(markers, { x: NaN, y: 0.5 }), null);
+      assert.equal(MV.eventAtPoint(markers, { x: Infinity, y: Infinity }), null);
+      assert.equal(MV.eventAtPoint(markers, { x: markers[0].x, y: markers[0].y }, 0), null);
+      assert.equal(MV.eventAtPoint([], { x: 0.5, y: 0.5 }), null);
+      const fightMinute = record.events[firstFight].minute;
+      if (fightMinute > 0) assert.equal(MV.visibleSelection(record, firstFight, fightMinute - 1), null, "rewound before the event → hidden");
+      assert.equal(MV.visibleSelection(record, firstFight, fightMinute), record.events[firstFight]);
+      for (const bad of [-1, 1.5, "0", null, undefined, NaN, record.events.length]) assert.equal(MV.visibleSelection(record, bad, last), null);
+      assert.equal(MV.visibleSelection(record, record.events.length - 1, last - 1), null, "END hidden before the end");
+    });
+
+    await t.test("LM34 minimap: event text and detail list the champions of each team and the killed ones", () => {
+      const fight = record.events[firstFight];
+      const detail = MV.minimapEventDetail(fight, sides, teamName, champName);
+      assert.match(detail.title, /교전/);
+      assert.match(detail.title, new RegExp(`모델 킬 ${fight.amount}`));
+      const champions = detail.groups.flatMap((g) => g.champions);
+      assert.equal(champions.length, fight.participants.length);
+      assert.equal(champions.filter((c) => c.dead).length, fight.amount);
+      assert.ok(champions.every((c) => c.label === champName(c.champion)));
+      assert.deepEqual(detail.groups.map((g) => g.name), [...new Set(fight.participants.map((p) => p.team))].map(teamName));
+      for (const event of record.events) {
+        const text = MV.minimapEventText(event, teamName);
+        assert.match(text, /^\d+분 \d{2}초 · /);
+        assert.doesNotMatch(text, /승률|예측|배당/);
+        if (event.kind === "OBJECTIVE") assert.match(text, /가상 오브젝트/);
+      }
+    });
+
+    await t.test("LM34 minimap: Canvas 2D drawing uses the Data Dragon picture when loaded and a plain map otherwise", async () => {
+      const fakeCtx = () => {
+        const calls = [];
+        const ctx = new Proxy({}, { get: (o, k) => k in o ? o[k] : (...args) => { calls.push([k, ...args]); }, set: (o, k, v) => { o[k] = v; return true; } });
+        return { ctx, calls };
+      };
+      const m = record.events[firstFight].minute;
+      const markers = MV.minimapLayout(record, m, sides);
+      const eventMarkers = MV.minimapEventMarkers(record, m, sides);
+      const map = { picture: "map" };
+      const icons = new Map(markers.map((k) => [k.champion, { picture: k.champion }]));
+      const loaded = fakeCtx();
+      MV.drawMinimap(loaded.ctx, MV.MINIMAP_CANVAS_SIZE, markers, eventMarkers, firstFight, { map, icons }, champName);
+      const draws = loaded.calls.filter((c) => c[0] === "drawImage");
+      assert.equal(draws.length, 11, "map + 10 icons");
+      assert.deepEqual(draws[0], ["drawImage", map, 0, 0, MV.MINIMAP_CANVAS_SIZE, MV.MINIMAP_CANVAS_SIZE]);
+      assert.equal(loaded.calls.filter((c) => c[0] === "fillText").length, 0);
+      const plain = fakeCtx();
+      MV.drawMinimap(plain.ctx, MV.MINIMAP_CANVAS_SIZE, markers, eventMarkers, null, { map: null, icons: new Map() }, champName);
+      assert.equal(plain.calls.filter((c) => c[0] === "drawImage").length, 0);
+      assert.equal(plain.calls.filter((c) => c[0] === "fillText").length, 10, "a letter disc per champion without icon");
+      assert.ok(plain.calls.some((c) => c[0] === "fillRect" && c[3] === MV.MINIMAP_CANVAS_SIZE), "fallback map fills the canvas");
+      for (const size of [0, -1, NaN, Infinity]) {
+        const none = fakeCtx();
+        MV.drawMinimap(none.ctx, size, markers, eventMarkers, null, { map, icons });
+        assert.equal(none.calls.length, 0, `size ${size} draws nothing`);
+      }
+      // Map picture stays off until DECISIONS records the ops check: no address → the panel requests nothing.
+      assert.equal(CA.MINIMAP_MAP_PICTURE_APPROVED, false);
+      assert.equal(CA.minimapImageUrl(), null);
+      for (const notYes of [undefined, false, "true", 1, null]) assert.equal(CA.minimapImageUrl(notYes), null);
+      assert.equal(CA.minimapImageUrl(true), `https://ddragon.leagueoflegends.com/cdn/${CA.DATA_DRAGON_VERSION}/img/map/map11.png`);
+      const { readdir } = await import("node:fs/promises");
+      const publicFiles = await readdir(new URL("../public/", import.meta.url), { recursive: true });
+      assert.equal(publicFiles.filter((name) => /map11|minimap/i.test(String(name))).length, 0, "the map picture is not stored in the repo");
+      const source = await readFile(new URL("../app/minimap-panel.tsx", import.meta.url), "utf8");
+      assert.match(source, /getContext\("2d"\)/);
+      assert.doesNotMatch(source, /webgl|<svg|<img/i);
+      assert.match(source, /const mapUrl = minimapImageUrl\(\);\s*if \(mapUrl\) \{/, "map picture is loaded only when an address exists");
+    });
+
+    await t.test("LM34 minimap: list and map clicks share one choice — select, pause and seek; a new run starts unselected", async () => {
+      for (let i = 0; i < record.events.length; i += 1) {
+        assert.deepEqual(MV.minimapChoice(record, i), { index: i, minute: record.events[i].minute });
+      }
+      for (const bad of [null, undefined, -1, 1.5, NaN, Infinity, "0", record.events.length]) assert.equal(MV.minimapChoice(record, bad), null, String(bad));
+      const panel = await readFile(new URL("../app/minimap-panel.tsx", import.meta.url), "utf8");
+      // Static wiring checks (no DOM in this suite): both click paths go through choose(), which seeks.
+      assert.match(panel, /const choose = \(index: number \| null\) => \{\s*const choice = minimapChoice\(record, index\);\s*if \(!choice\) return;\s*setSelected\(choice\.index\);\s*onSeek\(choice\.minute\);/);
+      assert.match(panel, /onClick=\{\(\) => choose\(index\)\}/, "list button");
+      assert.match(panel, /eventAtPoint\(eventMarkers[^\n]*\n\s*choose\(hit\);/, "map marker");
+      assert.equal([...panel.matchAll(/setSelected\(/g)].length, 1, "selection changes only inside choose()");
+      const replay = await readFile(new URL("../app/experiment-replay-panel.tsx", import.meta.url), "utf8");
+      assert.match(replay, /<MinimapPanel key=\{run\.runId\} run=\{run\} minute=\{frame\.minute\}[^>]*onSeek=\{jumpTo\}/, "new run → fresh panel, seek = jumpTo");
+      assert.match(replay, /const jumpTo = \(minute: number \| null\) => \{\s*if \(minute === null\) return;\s*dispatch\(\{ type: "PAUSE" \}\);\s*dispatch\(\{ type: "SEEK", minute \}\);/, "jumpTo pauses, then seeks");
+    });
+
+    await t.test("LM34 minimap: panel renders the canvas, legend, boundary and only the events up to the shown minute", () => {
+      const render = (minute, value = run) => renderToStaticMarkup(createElement(MP.MinimapPanel, { run: value, minute, nameOf: champName, onSeek: () => {} }));
+      for (const minute of [0, record.events[firstFight].minute, run.endMinute]) {
+        const html = render(minute);
+        assert.match(html, /<canvas[^>]*width="640"[^>]*height="640"/);
+        assert.match(html, new RegExp(`role="img" aria-label="미니맵 ${minute}분 · `));
+        assert.match(html, /실제 경기 동선이나 리플레이가 아니며/);
+        assert.match(html, /사건을 누르면 참가 챔피언을 보여 주고 그 시각으로 이동합니다/);
+        assert.doesNotMatch(html, /<img|<svg/);
+        const buttons = [...html.matchAll(/data-event-index="(\d+)"/g)].map((x) => Number(x[1]));
+        assert.deepEqual(buttons, MV.minimapEventsUpTo(record, minute).map((e) => e.index), `minute ${minute}`);
+        assert.ok(buttons.every((i) => record.events[i].minute <= minute));
+        assert.match(html, /선택한 사건이 없습니다/);
+        assert.match(html, /class="minimap-legend-blue"/);
+        assert.match(html, /class="minimap-legend-red"/);
+        assert.match(html, /미니맵 그림은 사용 확인 전이라 단순 지도로 표시합니다/, "unapproved map picture is said plainly");
+      }
+      assert.match(render(Number.NaN), /미니맵 0분/);
+      assert.match(render(1e9), new RegExp(`미니맵 ${run.endMinute}분`));
+      assert.match(render(0, structuredClone(run)), /이 실행은 미니맵으로 보여 줄 수 없습니다/);
     });
   } finally {
     await vite.close();

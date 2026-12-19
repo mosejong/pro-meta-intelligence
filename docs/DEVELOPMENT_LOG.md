@@ -1993,3 +1993,33 @@ LM40의 세 판정은 그대로 유지된다. 고친 것은 없다.
   - `LM33 minimap: champion names are labels only …`: 이름만 바꾸면 이름 칸 말고는 같다.
   - `LM33 minimap: unsupported inputs fail …`: null·빈 값·NaN·음수·Infinity·불리언 시드·2^32, 팀 빠짐·더함·다른 id, 역할 빠짐·더함, 빈 이름·앞뒤 공백·줄바꿈·NUL·65자·숫자·불리언·null·배열, 팀 안·팀 사이 중복. 64자는 통과. `__proto__` 팀 id는 자기 키로 남고 프로토타입을 건드리지 않음.
   - 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 타입 검사·lint(직접 실행하지 않음).
+
+## 2026-12-20 · LM34 미니맵 시뮬레이션 V1 [2/2: 화면] — LM33 기록을 미니맵 위에 재생
+
+- 상태: 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+- 위치: '이 밴픽으로 가상 경기 돌려 보기'(`experiment-replay-panel.tsx`)에서 실행한 뒤, 시간 막대·'사건 단위로 이동' 바로 아래에 '미니맵으로 보기'가 나온다. 실행 전에는 보이지 않는다. `key={run.runId}`로 새 실행마다 선택이 비워진다.
+- 새 `web/app/minimap-view.ts`(순수 모듈, 난수 없음):
+  - `minimapInputOfRun`·`minimapRecordOfRun`: 믿을 수 있는 실행(`isTrustedRun`)만 받는다. 그 실행의 모델 입력(`run.input`)과 역할별 챔피언(`run.snapshot.roles`, team_a/team_b로 옮김)으로 LM33 `simulateMinimap`을 부른다. 팀 사건·승자·끝 분·프레임 수가 실행 결과와 하나라도 다르면 `null`(그림을 그리지 않음). 복제본·JSON 사본·LM33 입력 규칙 위반(앞뒤 공백·중복 등)도 `null`이다.
+  - 좌표는 화면 규칙이다(0~1 정사각형, 블루 기지 왼쪽 아래·레드 기지 오른쪽 위). 구역 중심 `ZONE_ANCHORS`, 정글은 팀마다 자기 정글(`JUNGLE_ANCHORS`). 같은 구역에서는 팀마다 자기 기지 쪽으로 조금 비키고, 같은 자리의 같은 팀은 작은 원 위에 역할 순으로 나란히 놓는다. 기록(LM33)에는 좌표를 되돌려 넣지 않는다.
+  - 사건 표시 규칙(`eventAnchor`): 정글 교전은 진 팀 정글, 기지 공격은 그 라인의 진 팀 쪽, 오브젝트는 둥지 바로 옆. 그 분의 교전 참가자는 교전 지점에, 처치된 챔피언은 흐리게+X로 그린다.
+  - `minimapEventsUpTo`: 보이는 분까지의 사건만(최근 순), `END`는 마지막 분에만. `visibleSelection`: 되감아 선택한 사건이 미래가 되면 숨김. `clampMinute`: NaN·±Infinity·문자열·null은 0, 큰 수는 마지막 분, 소수는 내림.
+  - `eventAtPoint`: 지도 클릭 위치에서 반지름 0.05 안의 가장 가까운 사건 표시. NaN·Infinity·반지름 0은 없음.
+  - `drawMinimap`: Canvas 2D만 쓴다. 미니맵 그림이 있으면 그 위에, 없거나 실패하면 단순 지도(라인·강·두 기지)를 그린다. 챔피언 아이콘이 없으면 팀 색 원에 이름 첫 글자.
+- 새 `web/app/minimap-panel.tsx`·`minimap-panel.css`: `<canvas>`(640×640, `role="img"`, 위치 글 설명을 `aria-label`로), 범례(두 팀 이름·교전·오브젝트·기지 공격), 사건 목록 버튼(누르면 참가 챔피언·처치 여부를 보이고 기존 `jumpTo`로 시간 막대를 그 분으로 옮김, 다시 계산 없음), 지도 위 사건 표시를 누르면 같은 선택(키보드는 목록 버튼으로). 경계 문구: 구역 단위 그림이며 실제 경기 동선·리플레이가 아님.
+- 그림 출처: 미니맵 그림은 `champion-assets.ts` 새 `minimapImageUrl()` = `https://ddragon.leagueoflegends.com/cdn/16.16.1/img/map/map11.png`(아이콘과 같은 Data Dragon 주소·버전). 저장소에는 넣지 않았다. 승인 전에는 요청하지 않는다(아래 '검수 1차 FAIL 반영' 참조). 캔버스 픽셀을 읽거나 이미지로 내보내지 않는다. 이 파일이 실제로 있는지는 이 세션에서 확인하지 못했다(미확인, 실패하면 단순 지도로 표시). ROADMAP이 근거로 든 운영 세션의 DECISIONS 기록은 저장소 안에서 찾지 못했다(미확인).
+- 그대로: `minimap-simulation.ts`·`simulation-core.ts`·`experiment-replay.ts`, 저장·링크·공유 형식, 새 의존성 없음.
+- 판단 근거: 테스트는 웹 묶음 300초 제한을 고려해 새 파일·새 Vite 서버를 만들지 않고, 실제 실행을 이미 만드는 `web/tests/experiment-event-log.test.mjs`에 하위 테스트로 넣었다(package.json 변경 없음).
+- 테스트(`experiment-event-log.test.mjs`, 새 하위 테스트 6개, 기존 1개 보강):
+  - `LM34 minimap: the record is rebuilt from the run …`: 기록 = 실행 결과(사건·승자·프레임 수·역할), 같은 실행 두 번 같음, null·숫자·문자열·복제본·JSON 사본은 null, 앞뒤 공백 챔피언 실행은 거부되거나 그리지 않음.
+  - `LM34 minimap: markers follow the time bar …`: 매 분 10명·지도 안 좌표·같은 팀 겹침 없음, 교전 참가자는 교전 지점 근처, 처치 표시 = 기록의 죽은 챔피언, 나머지는 자기 구역·자기 정글 근처, 같은 분 두 번 같은 그림, `clampMinute` 경계값.
+  - `LM34 minimap: events up to the shown minute only …`: 미래 사건 없음, `END`는 끝에만, 최근 순, 지도 표시 클릭이 그 분 사건을 가리킴, 먼 곳·NaN·Infinity·반지름 0·빈 목록은 없음, 되감으면 선택 숨김, 잘못된 번호(−1·1.5·"0"·null·NaN·범위 밖) 없음.
+  - `LM34 minimap: event text and detail …`: 참가 챔피언 수·처치 수 = 기록, 이름은 `nameOf`, 문구에 승률·예측·배당 없음.
+  - `LM34 minimap: Canvas 2D drawing …`: 가짜 2D 문맥으로 그림 있음(지도 1 + 아이콘 10) / 없음(단순 지도·글자 10), 크기 0·음수·NaN·Infinity면 아무것도 안 그림, 주소 = Data Dragon 같은 버전, `web/public`에 미니맵 파일 없음, 패널 소스는 `getContext("2d")`만(webgl·svg·img 없음).
+  - `LM34 minimap: panel renders …`: 서버 렌더링에 캔버스·설명·경계 문구·범례, 사건 버튼은 보이는 분까지만, NaN 분은 0분·큰 수는 끝 분, 믿을 수 없는 실행은 안내 문구.
+  - 보강: `replay panel renders no log before a run exists`에 실행 전 미니맵 없음 단언.
+  - 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 타입 검사·lint·실제 화면(브라우저 캔버스 그리기·이미지 불러오기·클릭·모바일·다크), e2e(만들지 않음).
+- 검수 1차 FAIL 반영(자동 수정 1/3):
+  - 미니맵 그림 요청 끔: ROADMAP 선행 조건(운영 세션의 Riot 정책·파일 확인과 DECISIONS 기록)이 저장소에 없어서 `champion-assets.ts`에 `MINIMAP_MAP_PICTURE_APPROVED = false`를 추가했다. `minimapImageUrl()`은 승인 전 `null`을 돌려주고, 패널은 주소가 있을 때만 그림을 요청한다. 지금은 `map11.png`를 요청하지 않고 단순 지도를 그리며, '미니맵 그림은 사용 확인 전이라 단순 지도로 표시합니다.'라고 안내한다. 챔피언 아이콘은 기존 `championImageUrl` 그대로다. 그림을 켜는 일은 DECISIONS 기록 뒤 별도 승인 변경으로 한다(플래그와 테스트 한 줄).
+  - 아이콘 겹침: 아이콘 반지름을 0.032에서 0.026으로, 같은 팀 배치 원 반지름(`MINIMAP_SPREAD`)을 0.03에서 0.06으로 바꿨다. 5명일 때 중심 간격 ≈0.0705, 아이콘 지름 0.052. 테스트는 좌표 중복 대신 '같은 팀 모든 쌍의 중심 거리 ≥ 아이콘 지름'을 매 분 확인한다. 교전 중 두 팀 아이콘은 닿을 수 있다(같은 팀만 보장). 구역·정글 근처 허용 거리는 0.1에서 0.12로 넓혔다(이동 0.0495 + 원 0.06).
+  - 클릭 동작 통일: 새 순수 함수 `minimapChoice(record, index)` → `{ index, minute }` 또는 null. 목록 버튼과 지도 표시 클릭이 모두 `choose()`를 거쳐 선택하고 `onSeek`(= `jumpTo`, 일시정지 후 이동)를 부른다.
+  - 테스트: 클릭 판정은 `hit === marker.index`로 확인한다. 새 하위 테스트 `LM34 minimap: list and map clicks share one choice …`를 추가했다. `minimapChoice` 경계값, 두 클릭 경로가 `choose()`를 쓰는지, `setSelected`가 `choose` 안에만 있는지, `key={run.runId}`와 `onSeek={jumpTo}`, `jumpTo`가 PAUSE 다음 SEEK인지를 소스 정적 검사로 본다(이 묶음에는 DOM이 없어 실제 클릭 실행은 미검증). LM34 하위 테스트는 모두 7개다.
