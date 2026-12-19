@@ -1792,3 +1792,20 @@ Codex관련41,동일Claude lint수정후영향12/타입/lint/빌드통과. PC/�
 - 나중 결정(개발 AI, 결정 목록): 묶음 본 실행이 신호 뒤 자식 종료에 실패할 때 종료 코드를 128+신호로 둘지 1로 바꿀지. 이번 커밋은 기준 실행만 1로 처리.
 - OE 2025 과거 연도 CSV 재시도(12-17 대표 승인 수집, 실제 실행): 12-19 16:21은 도구 자체 대기(`RATE_LIMITED`, `network_collection_performed: false`) — 요청 없음이라 실패일로 세지 않음. 20:17 실제 요청 → `SOURCE_UNAVAILABLE`, Google Drive 'Quota exceeded' HTML(2040바이트, 진단 파일 갱신 확인). 12-18에 이어 2일째. 12-20 20:23 마지막 1회 예약, 또 실패하면 대체 경로를 대표에게 보고.
 - LM40 등록: hosted-oe-sync 실패(12-05~12-07, 이후 실행 없음) 원인 읽기 조사. 워크플로 재실행·예약 복구는 하지 않음.
+
+## 2026-12-19 · LM39d 검수 FAIL 3회 → LM39e 분할, AIWS 실행 CPU 증가 원인 후보 '전력 제한' 직접 측정(운영 세션)
+
+- LM39d 경과(대화 287): 2회차 Codex PASS 뒤 AIWS 테스트 2/3에서 웹 묶음 제한 초과(`1 failed, 957 passed, 10 skipped in 411.85s`), 3회차 문서 표현 지적으로 FAIL → 최대 반복 정지. 부분 작업은 stash "LM39d 검수 FAIL 3회 부분 작업(대화 287 …)"과 `build/ref/lm39d-p1/`에 보존, LM39e로 분할.
+- AIWS 쪽 node 관련 변수 이름(AIWS 출력, 실측): `NODE_EXE`, `NO_COLOR`, `UV_RUN_RECURSION_DEPTH`. 계산량을 두 배로 늘릴 만한 변수로 보이지 않음(추정, 단독 쪽 이름 목록은 미확인).
+- 장비(실측): Intel Core i7-1165G7(11세대, 성능·효율 코어 구분 없음), 전원 구성표 '균형 조정', AC 전원. AIWS Hub는 작업 스케줄러 'AIWS Hub'(우선순위 7)로 창 없이 실행.
+- 가설: Windows 전력 제한(EcoQoS, 백그라운드 프로세스를 낮은 클럭으로 돌림)이 AIWS Hub 아래 node 프로세스에 걸려 같은 계산에 CPU 시간이 늘어남.
+- 직접 측정(운영 세션, 실제 실행, 기준 파일 `tests/roster-search.test.mjs`를 `node --test --test-isolation=none`으로 한 프로세스에서 실행, 같은 프로세스에 `SetProcessInformation(ProcessPowerThrottling)`로 전력 제한 켬/끔, 3회씩 번갈아):
+
+  | 조건 | CPU 시간 | 실제 시간 |
+  |---|---|---|
+  | 전력 제한 끔 | 7.94 / 8.34 / 7.19초 | 6.34 / 6.55 / 5.97초 |
+  | 전력 제한 켬 | 14.17 / 14.70 / 14.12초 | 11.97 / 12.23 / 12.19초 |
+
+  전력 제한만으로 CPU 시간 약 1.8배·실제 시간 약 1.9배. AIWS 대 단독 차이(LM39b CPU 합계 약 1.4배 — 1193.0초 대 836.7초, LM39c 기준 실행 CPU 약 2.1배 — 10.6초 대 5.1초)와 같은 방향·비슷한 크기.
+- 추가 확인(실측): 부모 프로세스에 전력 제한을 켜도 나중에 뜬 자식 node에는 이어지지 않음(실제 시간 6.94초 대 7.13초). 따라서 AIWS 아래 node에 걸린다면 Windows가 백그라운드 프로세스로 보고 자동으로 거는 경우로 추정.
+- 판정: 원인 후보로 강하게 지지되지만 AIWS Hub 아래 node에 실제로 전력 제한이 걸려 있는지는 미확인. 확인 방법 후보: node.exe를 전력 제한 예외로 등록(`powercfg /powerthrottling disable /path <node.exe>`, 되돌리기 `powercfg /powerthrottling reset /path <node.exe>`)한 뒤 AIWS 테스트에서 웹 묶음 시간 비교. 시스템 설정 변경이라 대표 승인 대상.
