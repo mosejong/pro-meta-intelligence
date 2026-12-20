@@ -2132,3 +2132,13 @@ LM40의 세 판정은 그대로 유지된다. 고친 것은 없다.
 ### 2026-12-20 · pmi-launch · 운영 세션 · LM41a 검수 FAIL 3회 → LM41a2 분할
 - 대화 302: 1·2회차 지적(기존 파일 교체, 여러 파일 일관성, scaled 원인 단정 정정, 링크·정션, 완료 표시 원자성)은 반영, 3회차 남은 지적은 기록 루트 상위 경로 정션 검사 누락 하나.
 - 부분 작업: git stash "LM41a 검수 FAIL 3회 부분 작업(대화 302 …)", 사본 `build/ref/lm41a-p1/`. 다크모드 E2E 실제 통과는 미확인(커밋 뒤 운영 세션이 실행).
+
+## 2026-12-18~12-20 · OE 2025 과거 연도 CSV 재시도 결과(운영 세션, 2026-12-17 대표 승인 수집)
+
+- 실행: `fetch-oe --year 2025 --historical-usage-only`, 하루 1회(진단 도구 `oe_diag.py`로 응답 종류만 기록, 원본 저장 없음).
+- 결과(실측):
+  - 12-18 20:07 — Google Drive "Quota exceeded" HTML, `SOURCE_UNAVAILABLE`, `network_collection_performed: true`.
+  - 12-19 16:21 — 도구 자체 대기 `RATE_LIMITED`(네트워크 요청 없음, 실패일로 안 셈). 20:17 — 같은 "Quota exceeded" HTML(2040바이트).
+  - 12-20 20:23 — 여유 RAM 6.21GiB(기준 6.7 미달)로 1시간 연기(요청 없음). 21:23 — 같은 "Quota exceeded" HTML(2040바이트, `mentions_quota: true`, 바이러스 검사 페이지 아님), 종료 코드 4.
+- 판정: 3일 연속 제공처 사용량 초과 → 승인된 재시도 종료. 추가 재시도·다른 경로는 대표 결정.
+- 참고: hosted-oe-sync 실패 조사는 LM40·LM40a로 이미 완료(12-04~12-07 9회 연속 실패, 현재 disabled_manually) — 새 작업 등록 안 함.
