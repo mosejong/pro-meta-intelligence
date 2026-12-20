@@ -2247,3 +2247,16 @@ LM40의 세 판정은 그대로 유지된다. 고친 것은 없다.
   - F24·F28: 같은 임시 이름을 다른 작성자가 먼저 만든 경우(`EEXIST`)를 직접 시험한다. 그 파일은 지우지 않고 대상도 그대로다.
   - F25: 전체 E2E 통과, 실제 두 프로세스 동시 실행, 브라우저 캡처를 거친 보존은 여전히 미확인이다.
   - 테스트: 13개 → 15개. 새 2개: `LM41e saveCapture: an exclusive-create clash (EEXIST) removes nothing and leaves the target (review F24/F28)`, `LM41e saveCapture folder swap just before the create: refused, and a swap put back after the create is detected (review F22/F23/F26)`. 디렉터리 링크를 만들 수 없으면 최대 4개가 건너뛴다. 실행 결과: AIWS 실측값은 완료 기록 참조.
+
+## 2026-12-21 · LM34a 미니맵 지도 그림 켜기(AIWS #313)
+
+- 근거: 2026-12-20 대표 승인("ㅇㅇ", 결정 ⑥ 후속). 운영 세션은 Riot 개발자 포털 제품 등록 Approved(2026-12-20, Personal, Banpix)로 Legal Jibber Jabber의 '유효 API 키' 조건이 충족됐다고 판단했다(운영 세션 판단, 법률 자문 아님). 이 세션은 포털 화면·DECISIONS 기록을 직접 보지 않았다(미확인). Data Dragon `map11.png` 실제 존재도 이 세션은 확인하지 않았다(미확인, 네트워크 요청 없음).
+- 고친 것:
+  - `web/app/champion-assets.ts`: `MINIMAP_MAP_PICTURE_APPROVED`를 `true`로 바꾸고 주석을 승인 근거로 고쳤다. `minimapImageUrl()`은 그대로(인자가 정확히 `true`일 때만 주소, 기본값은 이 상수). 주소는 아이콘과 같은 Data Dragon 호스트·버전(`16.16.1`)의 `img/map/map11.png`다. API 키는 쓰지 않는다. 그림 파일은 저장소에 넣지 않았다.
+  - `web/app/minimap-panel.tsx`: 안내 규칙을 순수 함수 `minimapMapNote(mapUrl, mapFailed)`로 뺐다(새 상수 `MAP_NOT_APPROVED_NOTE`·`MAP_LOAD_FAILED_NOTE`, 문구 그대로). 주소가 없으면 '사용 확인 전' 안내, 주소가 있고 불러오기 실패(`mapFailed === true`)면 '불러오지 못해' 안내, 주소가 있고 실패가 아니면(불러오는 중·불러옴) 안내 없음. 불러오기·실패 처리 코드는 그대로다(실패 시 `images.map`이 null로 남아 `drawMinimap`이 단순 지도를 그림).
+- 바꾸지 않음: `minimap-view.ts`(그리기), 아이콘 불러오기, 계산·저장 형식, package.json.
+- 테스트(`web/tests/experiment-event-log.test.mjs`, 새 함수 없음, 기존 2개 보강):
+  - `LM34 minimap: Canvas 2D drawing …`: 284행 기대값을 `true`로, 기본 주소 = Data Dragon 같은 버전 `img/map/map11.png`·아이콘과 같은 origin·주소에 키/질의 없음, `true` 아닌 값(`false`·`"true"`·`1`·`0`·`null`·`NaN`·`{}`)은 null. 예전 목록의 `undefined`는 이제 기본값(true)이 적용되므로 주소가 나오는 쪽으로 옮겼다. 실패 경로 정적 검사(onerror → `done(null)` → `setMapFailed(true)`, map 미설정)와 '지도 실패·아이콘 있음'일 때 drawImage 10개(지도 그림 없음)·단순 지도 fillRect 단언 추가.
+  - `LM34 minimap: panel renders …`: 서버 렌더링에 '사용 확인 전' 안내와 `minimap-fallback-note`가 없음을 단언(예전 단언 반대로). `minimapMapNote` 경계(주소 null·undefined·빈 문자열·0, `mapFailed`가 `"true"`·1·null·undefined) 단언.
+- 실행 결과: AIWS 실측값은 완료 기록 참조(이 세션 미실행). 미확인: 실제 브라우저에서 그림 표시·실패 시 안내, 타입 검사·lint, e2e.
+- 판단 근거: 안내 조건을 JSX 삼항에서 순수 함수로 옮겨 SSR 없이 실패 상태를 단언할 수 있게 했다. '사용 확인 전' 분기는 상수를 다시 false로 돌릴 때를 위해 남겼다.

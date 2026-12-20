@@ -280,11 +280,25 @@ test("experiment event log: recent 8 by default, explicit full view up to the sh
         MV.drawMinimap(none.ctx, size, markers, eventMarkers, null, { map, icons });
         assert.equal(none.calls.length, 0, `size ${size} draws nothing`);
       }
-      // Map picture stays off until DECISIONS records the ops check: no address → the panel requests nothing.
-      assert.equal(CA.MINIMAP_MAP_PICTURE_APPROVED, false);
-      assert.equal(CA.minimapImageUrl(), null);
-      for (const notYes of [undefined, false, "true", 1, null]) assert.equal(CA.minimapImageUrl(notYes), null);
-      assert.equal(CA.minimapImageUrl(true), `https://ddragon.leagueoflegends.com/cdn/${CA.DATA_DRAGON_VERSION}/img/map/map11.png`);
+      // LM34a: map picture approved (2026-12-20). Same Data Dragon host + version as the icons, map 11 only.
+      const mapAddress = `https://ddragon.leagueoflegends.com/cdn/${CA.DATA_DRAGON_VERSION}/img/map/map11.png`;
+      assert.equal(CA.MINIMAP_MAP_PICTURE_APPROVED, true);
+      assert.equal(CA.minimapImageUrl(), mapAddress);
+      assert.equal(CA.minimapImageUrl(undefined), mapAddress, "omitted argument = the approved default");
+      assert.equal(CA.minimapImageUrl(true), mapAddress);
+      assert.equal(new URL(CA.minimapImageUrl()).origin, new URL(CA.championImageUrl("Ahri")).origin, "same host as the icons");
+      assert.ok(CA.championImageUrl("Ahri").includes(`/cdn/${CA.DATA_DRAGON_VERSION}/`), "same version as the icons");
+      assert.doesNotMatch(CA.minimapImageUrl(), /api_key|X-Riot-Token|\?/i, "no API key or query in the address");
+      for (const notYes of [false, "true", 1, 0, null, NaN, {}]) assert.equal(CA.minimapImageUrl(notYes), null, `only true turns it on (${String(notYes)})`);
+      // Load failure keeps the plain map: the error path never puts a picture into images.map, and a null map
+      // draws the fallback (checked above with { map: null }).
+      const panelSource = await readFile(new URL("../app/minimap-panel.tsx", import.meta.url), "utf8");
+      assert.match(panelSource, /load\(mapUrl, \(image\) => \{\s*if \(image\) setImages\(\(current\) => \(\{ \.\.\.current, map: image \}\)\);\s*else setMapFailed\(true\);/, "error → mapFailed, map stays null");
+      assert.match(panelSource, /image\.onerror = \(\) => \{ if \(live\) done\(null\); \};/, "onerror reports no picture");
+      const failedPlain = fakeCtx();
+      MV.drawMinimap(failedPlain.ctx, MV.MINIMAP_CANVAS_SIZE, markers, eventMarkers, null, { map: null, icons }, champName);
+      assert.equal(failedPlain.calls.filter((c) => c[0] === "drawImage").length, 10, "map failed, icons loaded → icons only, no map picture");
+      assert.ok(failedPlain.calls.some((c) => c[0] === "fillRect" && c[3] === MV.MINIMAP_CANVAS_SIZE), "map failed → fallback map fills the canvas");
       const { readdir } = await import("node:fs/promises");
       const publicFiles = await readdir(new URL("../public/", import.meta.url), { recursive: true });
       assert.equal(publicFiles.filter((name) => /map11|minimap/i.test(String(name))).length, 0, "the map picture is not stored in the repo");
@@ -325,8 +339,19 @@ test("experiment event log: recent 8 by default, explicit full view up to the sh
         assert.match(html, /선택한 사건이 없습니다/);
         assert.match(html, /class="minimap-legend-blue"/);
         assert.match(html, /class="minimap-legend-red"/);
-        assert.match(html, /미니맵 그림은 사용 확인 전이라 단순 지도로 표시합니다/, "unapproved map picture is said plainly");
+        // LM34a: approved → no "not confirmed" note; not failed yet → no failure note either.
+        assert.doesNotMatch(html, /사용 확인 전이라 단순 지도로 표시합니다/, "approved map picture → no 'not confirmed' note");
+        assert.doesNotMatch(html, /minimap-fallback-note/);
       }
+      const mapAddress = CA.minimapImageUrl();
+      assert.equal(MP.minimapMapNote(mapAddress, false), null, "picture present (loading/loaded) → no note");
+      assert.equal(MP.minimapMapNote(mapAddress, true), MP.MAP_LOAD_FAILED_NOTE, "load failed → failure note");
+      assert.equal(MP.MAP_LOAD_FAILED_NOTE, "미니맵 그림을 불러오지 못해 단순 지도로 표시합니다.");
+      for (const noAddress of [null, undefined, "", 0]) {
+        assert.equal(MP.minimapMapNote(noAddress, false), MP.MAP_NOT_APPROVED_NOTE, `no address (${String(noAddress)}) → not-confirmed note`);
+        assert.equal(MP.minimapMapNote(noAddress, true), MP.MAP_NOT_APPROVED_NOTE);
+      }
+      for (const notTrue of ["true", 1, null, undefined]) assert.equal(MP.minimapMapNote(mapAddress, notTrue), null, `only mapFailed === true (${String(notTrue)})`);
       assert.match(render(Number.NaN), /미니맵 0분/);
       assert.match(render(1e9), new RegExp(`미니맵 ${run.endMinute}분`));
       assert.match(render(0, structuredClone(run)), /이 실행은 미니맵으로 보여 줄 수 없습니다/);

@@ -2,6 +2,13 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-21 · LM34a 미니맵 지도 그림 켜기(AIWS #313)
+
+- 상태: 구현 끝, 검수 대기. 근거는 2026-12-20 대표 승인(결정 ⑥ 후속)과 운영 세션의 Riot 포털 등록 Approved 판단(법률 자문 아님, 이 세션 미확인).
+- 고친 것: `web/app/champion-assets.ts` `MINIMAP_MAP_PICTURE_APPROVED = true`(주소는 그대로 Data Dragon 같은 버전 `img/map/map11.png`, 저장소에 그림 없음, API 키 안 씀). `web/app/minimap-panel.tsx` 새 `minimapMapNote`: 그림 주소가 있으면 '사용 확인 전' 안내를 안 보이고, 불러오기 실패 때만 '불러오지 못해' 안내. 실패 시 단순 지도 대체는 그대로.
+- 테스트: `experiment-event-log.test.mjs` 기존 LM34 테스트 2개 보강(새 함수 없음). 실행 결과: AIWS 실측값은 완료 기록 참조(이 세션 미실행). 실제 브라우저 표시는 미확인.
+- 본문: `DEVELOPMENT_LOG.md` 끝의 'LM34a' 항목.
+
 ## 2026-12-21 · LM41e E2E 실행이 추적 캡처를 덮어쓰는 문제 정리(AIWS #312)
 
 - 상태: 구현 끝, 검수 대기. 전체 E2E 뒤 작업 트리가 깨끗한지는 운영 세션이 확인한다.

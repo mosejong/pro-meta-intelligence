@@ -1,7 +1,13 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-21(LM41e) · 브랜치 `dev/launch`
-- 방금 한 작업: LM41e — E2E 실행이 추적 캡처를 덮어쓰는 문제 정리(AIWS #312, `docs/DEVELOPMENT_LOG.md` 끝의 LM41e 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-21(LM34a) · 브랜치 `dev/launch`
+- 방금 한 작업: LM34a — 미니맵 지도 그림 켜기(AIWS #313, `docs/DEVELOPMENT_LOG.md` 끝의 LM34a 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+  - 근거: 2026-12-20 대표 승인(결정 ⑥ 후속), 운영 세션의 Riot 포털 제품 등록 Approved 판단(법률 자문 아님). 포털·DECISIONS 기록·`map11.png` 실제 존재는 이 세션 미확인.
+  - `champion-assets.ts` `MINIMAP_MAP_PICTURE_APPROVED = true`. 주소 그대로(Data Dragon `16.16.1/img/map/map11.png`), 저장소에 그림 없음, API 키 안 씀. 끄려면 이 상수를 false로(+ 테스트).
+  - `minimap-panel.tsx` 새 `minimapMapNote(mapUrl, mapFailed)`·`MAP_NOT_APPROVED_NOTE`·`MAP_LOAD_FAILED_NOTE`: 주소 있고 실패 아님 → 안내 없음, 실패 → '불러오지 못해' 안내, 주소 없음 → '사용 확인 전' 안내. 실패 시 단순 지도 대체는 그대로.
+  - 테스트: `experiment-event-log.test.mjs` 기존 LM34 테스트 2개 보강(새 함수 0개). 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 실제 브라우저 표시·실패 안내, 타입 검사·lint, e2e.
+  - 다음 할 일: 운영 세션이 실제 브라우저에서 지도 그림 표시와 (네트워크 차단 시) 단순 지도·실패 안내를 확인한다.
+- 이전 작업: LM41e — E2E 실행이 추적 캡처를 덮어쓰는 문제 정리(AIWS #312, `docs/DEVELOPMENT_LOG.md` 끝의 LM41e 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
   - 새 `web/tests/e2e/capture-dir.mjs` `captureDir(name)`: 기본은 Git 무시 `web/test-results-captures/<이름>/`, `PMI_UPDATE_CAPTURES=1`일 때만 `docs/captures/<이름>/`. 없음·빈 값·`0`은 기본, 그 밖의 값은 오류. 이름은 `YYYY-MM-DD-단어`(80자 이하). 루트·이름 폴더가 링크·정션으로 다른 곳을 가리키면 오류(쓰지 않음). 삭제 코드 없음.
   - `docs/captures/`에 쓰던 스펙 13개는 폴더 상수를 `captureDir("<기존 이름>")`로, 저장을 `saveCapture(folder, "<파일>", await page.screenshot())`로 바꿨다(이 13개 세트 저장에는 스크린샷 `path`·`writeFile`·`mkdir` 없음. `draft-room`의 `testInfo.outputPath()` 저장 2곳은 Playwright 결과 폴더라 그대로 허용). 단언·파일 이름 그대로.
   - 검수 3차 FAIL 반영: 2차의 "임시 파일은 확인한 폴더에만 생김"은 틀렸다(첫 확인과 생성 사이 교체 가능). 생성 직후 폴더를 재확인하고 연 파일과 실제 폴더 항목의 장치·inode를 비교해, 다르면 쓰지 않고 오류를 낸다. 교체가 이미 되돌려졌으면 링크 대상(`docs/captures/` 포함)에 빈 `.tmp` 1개가 남을 수 있다(남은 한계, 오류 문구에 표시). `EEXIST` 분기는 직접 시험한다.

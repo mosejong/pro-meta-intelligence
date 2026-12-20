@@ -34,11 +34,23 @@ type MinimapPanelProps = {
 
 const EMPTY_IMAGES: MinimapImages = { map: null, icons: new Map() };
 
+export const MAP_NOT_APPROVED_NOTE = "미니맵 그림은 사용 확인 전이라 단순 지도로 표시합니다.";
+export const MAP_LOAD_FAILED_NOTE = "미니맵 그림을 불러오지 못해 단순 지도로 표시합니다.";
+
+/**
+ * LM34a: the note under the map. No address (not approved) → "not confirmed" note; address + load failed →
+ * "could not load" note; address and not failed (loading or loaded) → no note. Only `mapFailed === true` counts.
+ */
+export function minimapMapNote(mapUrl: string | null, mapFailed: boolean): string | null {
+  if (typeof mapUrl !== "string" || mapUrl === "") return MAP_NOT_APPROVED_NOTE;
+  return mapFailed === true ? MAP_LOAD_FAILED_NOTE : null;
+}
+
 /**
  * LM34: plays the LM33 minimap record of one run on Summoner's Rift with Canvas 2D. Follows the replay time
  * bar; clicking an event (list or map marker) shows its champions. Display only: nothing here re-runs or
- * changes the run. Icons load from Data Dragon at view time; the map picture only once approved
- * (MINIMAP_MAP_PICTURE_APPROVED), otherwise a plain Canvas map. Nothing is stored.
+ * changes the run. Icons and (LM34a, approved) the map picture load from Data Dragon at view time; if the map
+ * picture is missing or fails, a plain Canvas map is drawn. Nothing is stored.
  */
 export function MinimapPanel({ run, minute, nameOf, onSeek }: MinimapPanelProps) {
   const record = useMemo(() => minimapRecordOfRun(run), [run]);
@@ -60,7 +72,8 @@ export function MinimapPanel({ run, minute, nameOf, onSeek }: MinimapPanelProps)
       image.onerror = () => { if (live) done(null); };
       image.src = src;
     };
-    // The map picture is requested only once approved (minimapImageUrl() is null until DECISIONS records it).
+    // The map picture is requested only when an address exists (minimapImageUrl() is null if not approved).
+    // On error images.map stays null, so drawMinimap keeps the plain map, and the failure note is shown.
     const mapUrl = minimapImageUrl();
     if (mapUrl) {
       load(mapUrl, (image) => {
@@ -96,6 +109,7 @@ export function MinimapPanel({ run, minute, nameOf, onSeek }: MinimapPanelProps)
   }
 
   const list = minimapEventsUpTo(record, shown);
+  const mapNote = minimapMapNote(minimapImageUrl(), mapFailed);
   const detail = selection ? minimapEventDetail(selection, sides, teamName, nameOf) : null;
   // One rule for list buttons and map markers: select + pause/seek the shared time bar (no re-run).
   const choose = (index: number | null) => {
@@ -129,9 +143,7 @@ export function MinimapPanel({ run, minute, nameOf, onSeek }: MinimapPanelProps)
             <li className="minimap-legend-objective">오브젝트</li>
             <li className="minimap-legend-siege">기지 공격</li>
           </ul>
-          {!minimapImageUrl()
-            ? <span className="minimap-fallback-note">미니맵 그림은 사용 확인 전이라 단순 지도로 표시합니다.</span>
-            : mapFailed && <span className="minimap-fallback-note">미니맵 그림을 불러오지 못해 단순 지도로 표시합니다.</span>}
+          {mapNote && <span className="minimap-fallback-note">{mapNote}</span>}
         </figcaption>
       </figure>
       <div className="minimap-events">

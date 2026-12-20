@@ -28,13 +28,16 @@ export function championSplashUrl(championId: string) {
 }
 
 /**
- * LM34: the Summoner's Rift minimap picture (map 11) is OFF until the ops session records the Riot policy and
- * Data Dragon file check in DECISIONS (ROADMAP LM34 precondition). While off, nothing requests it and the panel
- * draws the plain map. Turning it on is a separate approved change (flip this flag + its test).
+ * LM34: the Summoner's Rift minimap picture (map 11) was OFF until the ops session checked the Riot policy.
+ * LM34a (2026-12-20, owner approval, decision 6 follow-up): ON. The ops session reported that the Riot developer
+ * portal product registration (Approved, Personal) meets the Legal Jibber Jabber "valid API key" condition
+ * (ops judgement, not legal advice). No API key is used here. The picture is still requested only from the
+ * Data Dragon address below at view time and never stored in the repo; if it fails to load the panel keeps the
+ * plain Canvas map. Turning it off again = set this to false (+ its test).
  */
-export const MINIMAP_MAP_PICTURE_APPROVED = false;
+export const MINIMAP_MAP_PICTURE_APPROVED = true;
 
-/** Address of the map picture (same Data Dragon host and version as the icons), or null while not approved. Never stored in the repo. */
+/** Address of the map picture (same Data Dragon host and version as the icons), or null when not approved (only `true` counts). Never stored in the repo. */
 export function minimapImageUrl(approved: boolean = MINIMAP_MAP_PICTURE_APPROVED): string | null {
   return approved === true ? `https://ddragon.leagueoflegends.com/cdn/${DATA_DRAGON_VERSION}/img/map/map11.png` : null;
 }
