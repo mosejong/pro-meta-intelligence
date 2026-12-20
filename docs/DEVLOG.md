@@ -342,3 +342,10 @@
   - ROADMAP에 LM41d2(남은 의도 처리 하나만)를 등록하고, LM10 의존을 LM41d에서 LM41d2로 교체했다.
 - 미해결
   - LM41d2 문장에 '공개 자료'(테스트 파일 이름 설명)가 있어 승인 대상으로 파싱됨. LM41d 승인 기록(2026-12-20)은 LM41d에만 걸려 있어, LM41d2 승인 기록 행은 대표 지시가 있어야 추가한다. 단어 바꾸기는 하지 않았다.
+
+### 2026-12-21 · 롤 매니저(pmi-launch) · LM41b·LM41c·LM41e 커밋 뒤 실제 E2E 재확인 · Claude(운영 세션)
+- 대상: LM41b(9477f25)·LM41c(f8b9182)·LM41e(98047e7)·LM34a(d159b82)를 반영한 HEAD(a35719b 이후 d159b82)에서, LM41b·LM41c·LM41e가 바꾼 E2E 파일 17개(`ab-player-evidence`·`draft-result-simulation-link-review`·`experiment-baseline-inputs-review`·`roster-workshop`·`observation-continue`·`draft-room` 외 캡처 경로를 바꾼 11개).
+- 실제 실행: `npm run build:pages` 후 `npx playwright test <17개> --reporter=line`, PC 1440·모바일 폭 390. 06:06~06:23(17.2분).
+- 결과: **82개 모두 통과**(실패 0). 실행 뒤 `git status`가 깨끗했다. `docs/captures/` 추적 파일이 다시 쓰이지 않아 LM41e 목적도 실제 확인됐다.
+- 로그: `build/e2e-20261221/run.log`(Git 무시 폴더).
+- 범위 밖: 전체 E2E(444개)는 다시 돌리지 않았다. LM41a3·LM41d2(승인 대기) 대상인 `guest-club`·`publication-reliability`·다크 모드 파일은 이번 실행에 넣지 않았다.
