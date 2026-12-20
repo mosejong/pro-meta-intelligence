@@ -23,8 +23,9 @@ type DraftComparisonPanelProps = Omit<DraftComparisonInput, "roster" | "roles"> 
   roster: LiveRoster | null;
   nameOf: (championId: string) => string;
   /**
-   * Current ready simulation input (explicit roles) from the readiness panel, or null. Its roles are
-   * attached to B only when its draft, roster and analysis data match B exactly; never inferred.
+   * Current ready simulation input from the readiness panel, or null. Since LM28 its roles are the ones the
+   * draft board shows (explicit + AI recommendation). They are attached to B only when its draft, roster and
+   * analysis data match B exactly; this panel never infers roles itself (e.g. from pick order).
    */
   readyInput?: SimulationInputSnapshot | null;
   /** Publication root relative to the page for the optional season file (lazy, on open only). */

@@ -185,8 +185,18 @@ test("roster frozen into A, edited for B, exported as v3 and replayed read-only"
   await (await downloadPromise).saveAs(filePath);
   const artifact = JSON.parse(await readFile(filePath, "utf8"));
   expect(artifact.schema_version).toBe("3");
-  expect(artifact.baseline_a.champion_roles).toBeNull(); // no roles assigned in this flow: explicit null, never inferred
+  // LM41b: no role was chosen by hand in this flow, but since LM28 the readiness input (which A takes its roles from)
+  // carries the AI-recommended lines: each team's five picks, one per line. Never empty, never another team's picks.
   const blueId = artifact.baseline_a.blue_team.team_id;
+  const redId = artifact.baseline_a.red_team.team_id;
+  const rolesA = artifact.baseline_a.champion_roles;
+  expect(rolesA).not.toBeNull();
+  expect(Object.keys(rolesA).sort()).toEqual([blueId, redId].sort());
+  for (const [teamId, side] of [[blueId, "BLUE"], [redId, "RED"]]) {
+    const picks = artifact.baseline_a.selections.filter((item) => item.side === side && item.kind === "PICK").map((item) => String(item.champion_id).toLowerCase());
+    expect(Object.keys(rolesA[teamId]).sort()).toEqual([...ROLES].sort());
+    expect(Object.values(rolesA[teamId]).map((id) => String(id).toLowerCase()).sort()).toEqual(picks.sort());
+  }
   const foreignId = JSON.parse(foreign)[1];
   expect(artifact.current_b.roster.rosters[blueId].SUPPORT.player_id).toBe(foreignId);
   expect(artifact.baseline_a.roster.rosters[blueId].SUPPORT?.player_id ?? null).not.toBe(foreignId);

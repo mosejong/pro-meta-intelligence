@@ -1,7 +1,16 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-20(LM36d) · 브랜치 `dev/launch`
-- 방금 한 작업: LM36d — 다크모드 대비 E2E 마무리, 배경 균일성 화면 검사(LM36c 분할, AIWS #298, `docs/DEVELOPMENT_LOG.md` 끝의 LM36d 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-21(LM41b) · 브랜치 `dev/launch`
+- 방금 한 작업: LM41b — 역할 배정 기대값 불일치 E2E 수정(AIWS #309, `docs/DEVELOPMENT_LOG.md` 끝의 LM41b 항목). 구현 끝, 검수 1차 FAIL 지적(기준 A 불러오기 테스트가 6개 입력을 모두 바꾸도록, 개발일지 error-context 설명 정정) 반영 후 재검수 대기. 완료 표시는 AIWS가 한다.
+  - 판정: 7종 모두 테스트가 낡음이다. 앱 결함은 찾지 못했다.
+    - 6종은 LM28 AI 추천 라인 때문이다. 이 라인이 준비 입력과 A/B 기준 A·B에 설계대로 들어간다.
+    - `experiment-baseline-inputs-review`는 LM20b 제안값 때문이다. 손대지 않은 레드 팀 값을 0으로 적어 두었다.
+  - 새 `web/tests/e2e/readiness-roles.mjs`: `clearReadinessRoles`(준비 탭에서 빈 값 선택, 팀당 최대 5번)와 `expectReadinessRolesArePicks`.
+  - 고친 테스트: `ab-player-evidence`, `draft-result-simulation-link-review`, `observation-continue`(57·127), `roster-workshop`(148), `experiment-baseline-inputs-review`(실행 #1 입력 기록과 비교).
+  - `draft-comparison-panel.tsx`는 주석만 고쳤다. 새 테스트 함수는 0개다.
+  - 실행 결과: AIWS 실측값은 완료 기록 참조. 이 세션은 실행하지 않아 통과 여부는 미확인이다.
+  - 다음 할 일: 운영 세션이 5개 파일을 PC·모바일 폭으로 다시 실행한다.
+- 이전 작업: LM36d — 다크모드 대비 E2E 마무리, 배경 균일성 화면 검사(LM36c 분할, AIWS #298, `docs/DEVELOPMENT_LOG.md` 끝의 LM36d 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
   - `build/ref/lm36c-p1/`을 파일 읽기로 열어 제자리로 옮겼다(git 안 씀, 참고 폴더 그대로). LM36b·LM36c 코드는 이번에 처음 저장소에 들어간다.
   - 새 `web/tests/e2e/dark-contrast-sampler.mjs`: 계산 색 판정(LM36b·LM36c 그대로) 뒤, 대비를 계산한 글자마다 그 요소의 글자만 숨기고(인라인 `!important` transparent·text-shadow none, 자식·의사 요소 글자색 고정) 글자 줄 사각형을 `page.screenshot`(clip, device 배율)으로 찍어 모든 픽셀이 계산 배경과 채널당 1 이내일 때만 판정을 쓴다(`captureUniformity`). 다르면 `background-not-uniform`, 실패는 `background-capture-failed`(둘 다 측정 불가). 끝나면 `style` 속성을 원래 문자열로 되돌리고, 되돌리기 실패는 `capture-restore-failed`로 기록 후 다시 던진다. LM36c 의사 요소 범위 기하 코드와 `pseudo-element-extent-unknown`은 지웠다.
   - `web/tests/color-contrast.mjs`: LM36b·LM36c 판정 도우미 + `CHANNEL_TOLERANCE`(1)·`backgroundUniformity`·`applyBackgroundCheck`. 새 `web/tests/png-pixels.mjs`(`decodePng`, 의존성 없음).

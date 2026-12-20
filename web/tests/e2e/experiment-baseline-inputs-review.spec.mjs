@@ -19,8 +19,13 @@ async function start(page) {
   const example = page.locator("details.simulation-example"); await open(example);
   await example.getByRole("button", { name: "이 예시로 입력 준비", exact: true }).click();
   await seed(page).fill("4242"); await inputs(page).first().fill("0.0000001");
+  // LM41b: the untouched team's inputs follow the draft suggestion (LM20b), so they are not always 0.
+  // Record the six numbers run #1 actually used; loading A must bring back exactly these.
+  const used = await inputs(page).evaluateAll(items => items.map(item => Number(item.value)));
+  expect(used).toHaveLength(6); expect(used[0]).toBe(0.0000001);
   await run(page).click(); await end(page); await open(c(page));
   await c(page).getByRole("button", { name: "이 실행을 비교 기준 A로 보관", exact: true }).click();
+  return used;
 }
 const stats = page => p(page).locator('.experiment-replay-states [data-stat]').allTextContents();
 const roster = page => page.locator(".roster-team li[data-role] select").evaluateAll(items => items.map(item => item.value));
@@ -42,8 +47,14 @@ const sessionDigest = page => page.evaluate(() => new Promise(resolve => {
 }));
 
 test("load A changes only input numbers while B keeps playing; explicit next run exactly recovers A", async ({ page }, testInfo) => {
-  await start(page); const a = await stats(page);
-  await seed(page).fill("99999"); await inputs(page).first().fill("0.75");
+  const usedA = await start(page); const a = await stats(page);
+  await seed(page).fill("99999");
+  // LM41b: change all six inputs (both teams, inside the -1..1 range) so a load that skips any value fails.
+  const usedB = [0.75, -0.25, 0.6, -0.6, 0.3, -0.9].map((value, index) => value === usedA[index] ? -value : value);
+  for (const [index, value] of usedB.entries()) await inputs(page).nth(index).fill(String(value));
+  const shownB = await inputs(page).evaluateAll(items => items.map(item => Number(item.value)));
+  expect(shownB).toEqual(usedB);
+  for (const [index, value] of shownB.entries()) expect(value).not.toBe(usedA[index]);
   await run(page).click(); await end(page); const b = await stats(page);
   await expect(c(page).getByRole("alert")).toContainText("재현 번호가 다릅니다");
   const rosterBefore = await roster(page), localBefore = await localState(page), address = page.url();
@@ -54,7 +65,7 @@ test("load A changes only input numbers while B keeps playing; explicit next run
   const beforeMinute = Number(await slider(page).inputValue());
   await expect(load(page)).toBeEnabled(); await load(page).click();
   await expect(seed(page)).toHaveValue("4242"); await expect(inputs(page).first()).toHaveValue("0.0000001");
-  expect(await inputs(page).evaluateAll(items => items.map(item => Number(item.value)))).toEqual([0.0000001, 0, 0, 0, 0, 0]);
+  expect(await inputs(page).evaluateAll(items => items.map(item => Number(item.value)))).toEqual(usedA);
   await expect(p(page).getByRole("button", { name: "일시정지", exact: true })).toBeVisible();
   await expect.poll(async () => Number(await slider(page).inputValue())).toBeGreaterThan(beforeMinute);
   await p(page).getByRole("button", { name: "일시정지", exact: true }).click();

@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 import { enterDraftWorkspace, showPanel } from "./studio-panels.mjs";
+import { clearReadinessRoles } from "./readiness-roles.mjs";
 
 const root = "/pro-meta-intelligence/";
 const ROLES = ["TOP", "JUNGLE", "MID", "BOTTOM", "SUPPORT"];
@@ -61,6 +62,8 @@ test("READY → one keyboard move to the missing roles, then to the explicit con
   await page.goto(root);
   await enterDraftWorkspace(page);
   await draftTurns(page, 20);
+  // LM41b: since LM28 a completed draft starts with AI-recommended roles; clear them to test the missing-roles move.
+  await clearReadinessRoles(page);
   const observation = await prepareMixed(page);
   const rosterBefore = {};
   for (const side of ["blue", "red"]) for (const role of ROLES) rosterBefore[`${side}.${role}`] = await rosterSlot(page, side, role).inputValue();
@@ -129,6 +132,8 @@ test("collapsed readiness, roles missing: continuing opens it and focuses the fi
   await page.goto(root);
   await enterDraftWorkspace(page);
   await draftTurns(page, 20);
+  // LM41b: clear the LM28 AI-recommended roles first so the roles really are missing.
+  await clearReadinessRoles(page);
   await collapseReadiness(page);
   const observation = await prepareMixed(page);
   await continueButton(observation).click();

@@ -2142,3 +2142,30 @@ LM40의 세 판정은 그대로 유지된다. 고친 것은 없다.
   - 12-20 20:23 — 여유 RAM 6.21GiB(기준 6.7 미달)로 1시간 연기(요청 없음). 21:23 — 같은 "Quota exceeded" HTML(2040바이트, `mentions_quota: true`, 바이러스 검사 페이지 아님), 종료 코드 4.
 - 판정: 3일 연속 제공처 사용량 초과 → 승인된 재시도 종료. 추가 재시도·다른 경로는 대표 결정.
 - 참고: hosted-oe-sync 실패 조사는 LM40·LM40a로 이미 완료(12-04~12-07 9회 연속 실패, 현재 disabled_manually) — 새 작업 등록 안 함.
+
+## 2026-12-21 · LM41b 역할 배정 기대값 불일치 E2E 수정(AIWS #309)
+
+- 근거 자료: `build/e2e-20261220/run.log`의 실패 메시지와 `test-results/*/error-context.md`, 코드 읽기. 이 세션이 연 `draft-result-simulation-link-review` 실패의 error-context에는 실패한 선택 상자(`나르` 선택됨)만 있었다. 다른 실패(예: `experiment-baseline-inputs-review`)의 error-context에는 화면 구조(Page snapshot)가 들어 있다는 검수 지적이 있다. 이 세션은 그 파일들을 모두 열어 보지 않았다(미확인). 이 세션은 명령을 실행하지 않았다(E2E 재실행은 운영 세션).
+- 판정: 실패 7종(PC·모바일 폭 각 7건, 운영 세션 기록의 '12건'은 로그 기준 14건) 모두 **테스트가 낡음**. 앱 결함은 찾지 못했다.
+  - 공통 원인 ①(6종): LM28이 설계대로 확정된 픽마다 AI 추천 라인을 넣는다. `draft-lab.tsx`가 화면 역할(`effectiveRoles`, 직접+AI)을 시뮬레이션 준비 패널에 넘긴다. 로스터 10명이 차 있으면 그 입력이 준비 완료(`readyInput`)가 된다. A/B 비교는 그 입력의 역할로 기준 A·현재 B를 고정한다(`draft-comparison-panel.tsx` `current`). LM28 개발일지가 "시뮬레이션 준비 탭에서 만드는 입력에는 이제 AI 추천 역할도 들어간다"고 적었고, A/B 비교는 '직접 배정만 쓰는' 목록(저장·공유 링크·친구 방·결과 이미지·리캡·픽 변경 비교)에 없다. 그런데 아래 테스트는 '20개를 끝내면 역할이 비어 있다'를 전제했다. LM28은 e2e 5개를 고쳤지만 이 파일들은 고치지 않았다.
+    - `ab-player-evidence.spec.mjs:87`: 기준 A에 AI 역할이 들어가 `recorded`.
+    - `draft-result-simulation-link-review.spec.mjs:36` 2건: 준비 탭 선택값이 AI 추천 챔피언(`Gnar`).
+    - `observation-continue.spec.mjs:57·127`: 역할이 이미 다 차 있어 '빠진 역할'로 초점이 가지 않는다. 같은 파일의 '역할 완료 → 확인란 초점' 테스트(146)는 통과했으니, 이어가기 이동은 정상이다.
+    - `roster-workshop.spec.mjs:148`: 내보낸 v3 파일의 `baseline_a.champion_roles`가 두 팀 AI 역할(로그 원문의 팀 2개 × 5역할).
+  - 원인 ②(`experiment-baseline-inputs-review.spec.mjs:44`): LM28과 관계없다. 예시 입력은 역할 10개를 직접 정한다(`simulation-example.ts`). 테스트는 손대지 않은 레드 팀 가정값을 0으로 적어 두었다. 하지만 LM20b부터 손대지 않은 팀 입력은 밴픽 제안값을 따른다(`experiment-replay-panel.tsx` 119–122행). 기준 A 불러오기는 A 실행의 두 팀 값을 모두 넣는다(`experiment-baseline-inputs.ts` `planBaselineInputs`). 받은 0.4는 레드 라인 제안값(PLAYER_OBSERVED, 0.1×관측 4건)이다. 같은 값이 실행 #1에도 쓰였다고 판단했다(추정, 화면 미확인). 0.4는 두 팀 값 말고는 다른 곳에서 들어올 수 없다. 그래서 '불러오기가 A 값을 못 넣는' 결함은 아니다.
+- 고친 것(테스트):
+  - 새 도우미 `web/tests/e2e/readiness-roles.mjs`:
+    - `clearReadinessRoles`: 사용자처럼 준비 탭에서 '챔피언 선택'(빈 값)을 골라 10칸을 비운다. 팀마다 최대 5번이다. 직접 비운 픽은 다시 추천되지 않지만, 남은 AI 픽이 다른 라인으로 옮겨 갈 수 있다. 그래서 매번 '아직 찬 칸'을 다시 찾고, 찬 칸 수가 줄어든 것을 확인한다. 끝에는 10칸이 모두 빈 값인지 단언한다.
+    - `expectReadinessRolesArePicks`: 각 팀 5칸 값이 그 팀 픽 5개와 정확히 한 번씩 같다.
+    - 파일 이름이 `.spec`이 아니라 Playwright가 테스트로 수집하지 않는다.
+  - `ab-player-evidence`: 기준 A를 고정하기 전에 역할을 비우고, '입력 준비 완료'가 없는지 확인한다. 뒤의 '역할 없는 A → 역할 배정 → A 교체' 흐름은 그대로다.
+  - `draft-result-simulation-link-review`: 준비 탭이 같은 픽을 보이고 값은 AI 추천 라인임을 새로 단언한다(`toHaveValue("")` 대신). 그 상태에서 재생 영역이 없는지(자동 실행 안 함)를 먼저 확인한다. 그다음 역할을 비우고 실행 버튼이 꺼졌는지, 역할 배정 안내 이동을 확인한다(기존 단언 그대로).
+  - `observation-continue` 57·127: 20개를 끝낸 직후 역할을 비우고 진행한다. 127은 비운 뒤 준비 칸을 접는다.
+  - `roster-workshop` 148: `champion_roles`가 null이라는 단언을 바꿨다. 이제 두 팀 id만 있고, 팀마다 5역할이며, 값이 그 팀 픽 5개(대소문자 무시)인지 단언한다. 원래 주석 "never inferred"는 LM28 뒤로 맞지 않는다. A/B 비교 패널은 픽 순서로 추정하지 않고, 준비 입력의 역할을 그대로 쓴다.
+  - `experiment-baseline-inputs-review`: `start`가 실행 #1 직전 입력 6개를 기록해 돌려준다(첫 값 1e-7, 6개 단언 포함). 44행 테스트는 실행 B 전에 두 팀 입력 6개를 모두 -1~1 안에서 A와 다른 값으로 바꾸고, 화면 값이 바뀌었는지(6개 모두 A와 다름) 단언한다. 그 뒤 불러온 값 6개 전체가 A 기록과 같은지 비교한다. 그래서 불러오기가 어느 한 값(레드 팀 포함)이라도 빠뜨리면 B 값이 남아 실패한다(검수 1차 F1·F3·F5 반영, 미실행·미검증).
+- 앱 코드: `draft-comparison-panel.tsx`의 `readyInput` 설명 주석만 고쳤다(예전 "explicit roles"를 "직접+AI 추천(LM28)"으로). 동작은 그대로다.
+- 바꾸지 않음: 제품 동작, 다른 e2e, 단위 테스트, package.json, 시간 제한.
+- 새 테스트 함수: 0개(기존 테스트 7개의 단계·단언 수정, 도우미 2개).
+- 실행 결과: AIWS 실측값은 완료 기록 참조. 이 세션 미실행이라 수정 후 통과는 미확인이다. 운영 세션이 5개 파일을 PC·모바일 폭으로 다시 돌려 확인한다.
+- 미확인: 준비 탭 '빈 값' 선택이 모바일 폭에서도 같은 변경 이벤트를 내는지(같은 방법은 `simulation-player-evidence.spec.mjs:230`이 이미 씀). 실행 #1 레드 제안값이 0.4였는지(화면 미확인, 새 단언이 실제 값으로 비교함).
+- 판단 근거: 낡은 테스트의 "역할 없음" 흐름(근거 요청 안내·초점 이동·역할 없는 A)은 지금도 사용자가 역할을 비우면 생기는 제품 경로다. 그래서 기대값을 지우지 않고, 사용자처럼 역할을 비우는 단계를 넣어 그 경로를 계속 검사한다. 픽을 끝낸 직후의 새 기본 상태(AI 라인)는 `draft-result`·`roster-workshop`에서 따로 단언한다.

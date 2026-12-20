@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
 import { enterDraftWorkspace, showPanel, studioTab } from "./studio-panels.mjs";
+import { clearReadinessRoles } from "./readiness-roles.mjs";
 
 /**
  * A/B player · champion observation differences. Roles are assigned in the simulation-readiness tab,
@@ -98,7 +99,7 @@ test("roles → freeze A → change player and roles → annual evidence (error/
     return route.fulfill({ status: 200, contentType: "application/json", body });
   });
   try {
-    // Completed draft + ten players, no roles yet.
+    // Completed draft + ten players, no roles yet (LM41b: the LM28 AI lines are cleared explicitly below).
     await page.goto(root);
     await enterDraftWorkspace(page);
     await expect(page.getByRole("heading", { name: "모의 밴픽", exact: true })).toBeVisible();
@@ -117,6 +118,11 @@ test("roles → freeze A → change player and roles → annual evidence (error/
       expect(value).not.toBeNull();
       await rosterSlot(page, side, role).selectOption(value);
     }
+
+    // LM41b: since LM28 the ten readiness roles start as AI recommendations, so freezing now would record them.
+    // Clear them as a user does to keep this flow's "freeze A without roles" step.
+    await clearReadinessRoles(page);
+    await expect(readiness(page).getByRole("status").filter({ hasText: "입력 준비 완료" })).toHaveCount(0);
 
     // Freeze A without roles: structural comparison works; evidence asks for roles, no request.
     await showPanel(page, "COMPARISON");

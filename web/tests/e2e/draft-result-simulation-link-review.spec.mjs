@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { enterDraftWorkspace, showPanel, studioTab } from "./studio-panels.mjs";
+import { clearReadinessRoles, expectReadinessRolesArePicks } from "./readiness-roles.mjs";
 
 const root = "/pro-meta-intelligence/";
 const progress = page => page.locator(".draft-turn-progress");
@@ -62,9 +63,13 @@ for (const automatic of [false, true]) {
       for (const slot of await slots.all()) {
         const options = await slot.locator('option:not([value=""])').allTextContents();
         expect(options.sort()).toEqual([...names[side]].sort());
-        await expect(slot).toHaveValue("");
       }
     }
+    // LM41b: since LM28 the readiness roles start as the AI-recommended lines (each pick on one line), not empty.
+    await expectReadinessRolesArePicks(page);
+    await expect(page.getByRole("region", { name: "가상 경기 재생", exact: true })).toHaveCount(0);
+    // Without roles nothing can run; the role CTA below needs a baseline frozen without roles.
+    await clearReadinessRoles(page);
     await expect(page.getByRole("region", { name: "가상 경기 재생", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "가상 경기 실행", exact: true })).toBeDisabled();
     await page.waitForTimeout(900);
