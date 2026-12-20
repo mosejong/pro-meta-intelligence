@@ -2,6 +2,14 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-21 · LM41c 드래프트 방 E2E 실패 수정(AIWS #310)
+
+- 상태: 구현 끝, 검수 대기. E2E 재실행은 운영 세션.
+- 판정: 앱 결함이 아니라 **테스트가 낡음**이다. 정확히는 테스트 대상 설정이 낡았다. `draft-room.spec.mjs`는 방 서버와 방 주소를 넣은 빌드가 있어야 도는 방 전용 테스트인데, 기본 E2E 설정이 이 파일도 모았다. 방 서버가 없는 빌드에서 '준비 중' 안내만 나오는 것은 의도된 동작이다.
+- 고친 것: 기본 설정 `playwright.config.mjs`는 이 파일을 건너뛴다(`testIgnore`). 방 설정 `playwright.room.config.mjs`는 그 건너뛰기를 물려받지 않는다(`testIgnore: []`). 새 단위 테스트 `web/tests/e2e-config-split.test.mjs`(1개, package.json `test` 끝)를 더했다. 테스트 본문·제품 코드는 그대로다.
+- 실행 결과: AIWS 실측값은 완료 기록 참조(이 세션 미실행).
+- 본문: `DEVELOPMENT_LOG.md` 끝의 'LM41c' 항목.
+
 ## 2026-12-21 · LM41b 역할 배정 기대값 불일치 E2E 수정(AIWS #309)
 
 - 상태: 구현 끝, 검수 대기. E2E 재실행은 운영 세션.

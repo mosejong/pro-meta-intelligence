@@ -4,6 +4,8 @@ import base from "./playwright.config.mjs";
 export default defineConfig({
   ...base,
   testMatch: "draft-room.spec.mjs",
+  // LM41c: the base config ignores this spec (no room server there); undo that here.
+  testIgnore: [],
   outputDir: "../outputs/realtime-room-ui-20261118",
   reporter: [["list"], ["json", { outputFile: "../outputs/realtime-room-ui-20261118/results.json" }]],
   use: { ...base.use, baseURL: "http://127.0.0.1:4192" },

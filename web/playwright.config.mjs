@@ -2,6 +2,10 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  // LM41c: the friend-room spec needs a real room server and a build made with VITE_DRAFT_ROOM_ENDPOINT.
+  // The plain Pages build served here has no endpoint, so the room panel shows only the "preparing" notice
+  // (asserted in tests/rendered-html.test.mjs). That spec runs only through `npm run test:room:e2e`.
+  testIgnore: "draft-room.spec.mjs",
   outputDir: "./test-results",
   timeout: 180_000,
   expect: { timeout: 15_000 },

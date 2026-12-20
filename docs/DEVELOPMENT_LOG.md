@@ -2169,3 +2169,22 @@ LM40의 세 판정은 그대로 유지된다. 고친 것은 없다.
 - 실행 결과: AIWS 실측값은 완료 기록 참조. 이 세션 미실행이라 수정 후 통과는 미확인이다. 운영 세션이 5개 파일을 PC·모바일 폭으로 다시 돌려 확인한다.
 - 미확인: 준비 탭 '빈 값' 선택이 모바일 폭에서도 같은 변경 이벤트를 내는지(같은 방법은 `simulation-player-evidence.spec.mjs:230`이 이미 씀). 실행 #1 레드 제안값이 0.4였는지(화면 미확인, 새 단언이 실제 값으로 비교함).
 - 판단 근거: 낡은 테스트의 "역할 없음" 흐름(근거 요청 안내·초점 이동·역할 없는 A)은 지금도 사용자가 역할을 비우면 생기는 제품 경로다. 그래서 기대값을 지우지 않고, 사용자처럼 역할을 비우는 단계를 넣어 그 경로를 계속 검사한다. 픽을 끝낸 직후의 새 기본 상태(AI 라인)는 `draft-result`·`roster-workshop`에서 따로 단언한다.
+
+## 2026-12-21 · LM41c 드래프트 방 E2E 실패 수정(AIWS #310)
+
+- 근거 자료: `build/e2e-20261220/run.log`, 실패 폴더 `draft-room-creation-consen-65952-…-desktop/error-context.md`, 코드 읽기. 다른 11개 실패 폴더의 error-context는 열지 않았다(미확인). 이 세션은 명령을 실행하지 않았다.
+- 실패 범위(로그 확인): `draft-room.spec.mjs` 45·149·184·195·207·231행 6개 × PC·모바일 폭 = 12건. 12건 모두 `.draft-room` 안의 '현재 밴픽으로 방 만들기' 버튼을 기다리다 시간 초과다. 45·195·231은 공용 `create`(40행)에서, 149·184·207은 본문 160·188·221행에서 멈췄다.
+- 판정: **테스트가 낡음**(테스트 대상 설정이 낡음). 앱 결함은 아니다.
+  - 화면(error-context): '친구와 밴픽' 접기 안에 "실시간 대전 준비 중 · 지금은 아래 링크 보내기 이용"만 있고 버튼이 없다.
+  - 코드: `draft-room-panel.tsx` 49행이 빌드 변수 `VITE_DRAFT_ROOM_ENDPOINT`로 방 주소를 읽고, 111행은 주소가 없으면 그 안내만 보인다. 기본 빌드(`build:pages`)에는 이 변수가 없다.
+  - 의도라는 근거: `rendered-html.test.mjs` "launch checklist: room entry stays 'preparing' …"가 이 안내와 '방 만들기' 버튼이 없음을 단언한다. `REALTIME_DRAFT_ROOM_RESULT_2026-11-18.md`에 "일반 빌드는 endpoint가 없어서 실시간 방 준비 안내와 기존 링크 공유를 제공한다"고 적혀 있다. 스펙 머리 주석도 "Parent runner supplies a real room endpoint"다.
+  - 이 스펙에는 전용 설정이 이미 있다: `playwright.room.config.mjs`(`npm run test:room:e2e`). 이 설정은 방 서버 `dist-room/server.mjs`(4271)와 방 전용 빌드 `dist-room-pages`(4192)를 띄운다. 그런데 기본 `playwright.config.mjs`에는 `testIgnore`가 없어서 같은 파일을 4190 일반 빌드로도 돌렸다. 같은 판정이 이미 2026-12-07 LM8·2026-12-10 기록에 있다(방 주소 포함 빌드로 `test:room:e2e` 10/10 통과, 당시 기록값). 설정은 그때 정리되지 않았다.
+- 고친 것:
+  - `web/playwright.config.mjs`: `testIgnore: "draft-room.spec.mjs"`와 이유 주석을 넣었다. 이제 `npm run test:e2e`는 이 파일을 모으지 않는다. 다른 스펙의 수집은 그대로다.
+  - `web/playwright.room.config.mjs`: `...base`로 위 건너뛰기를 물려받지 않도록 `testIgnore: []`를 넣었다. `testMatch`·서버·주소는 그대로다.
+  - 새 `web/tests/e2e-config-split.test.mjs`(1개, package.json `test` 끝): 두 설정을 불러와 기본 설정은 방 스펙만 건너뛰고(`testMatch` 없음), 방 설정은 건너뛰기가 비어 있고 방 스펙만 모으며, 주소가 다르고 방 서버를 띄우는지 확인한다.
+- 바꾸지 않음: `draft-room.spec.mjs` 본문·기대값, 제품 코드, 방 서버, 시간 제한, 다른 E2E. 외부 방 서버를 띄우거나 외부 서비스에 연결하지 않았다.
+- 새 테스트 함수: 1개(`LM41c default e2e config skips the room spec and the room config runs only it`).
+- 실행 결과: AIWS 실측값은 완료 기록 참조. 이 세션 미실행이라 통과는 미확인이다.
+- 운영 세션 확인 방법: 기본 설정에서 방 스펙이 0개로 모이는지는 `npx playwright test --list draft-room.spec.mjs`로 본다. 방 기능 자체는 방 주소를 넣은 `dist-room-pages` 빌드를 만든 뒤 `npm run build:room` → `npm run test:room:e2e`로 확인한다(로컬 loopback 서버만 씀). `dist-room-pages`를 만드는 명령은 package.json에 없다(기존 그대로, 미확인).
+- 판단 근거: 방 기능이 꺼진 것은 기본 빌드의 의도이고, 전용 설정이 이미 있다. 그래서 기대값을 현재 화면에 맞추지 않고, 기본 설정이 이 파일을 모으지 않게만 정리했다.

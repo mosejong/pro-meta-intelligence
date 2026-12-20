@@ -1,7 +1,12 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-21(LM41b) · 브랜치 `dev/launch`
-- 방금 한 작업: LM41b — 역할 배정 기대값 불일치 E2E 수정(AIWS #309, `docs/DEVELOPMENT_LOG.md` 끝의 LM41b 항목). 구현 끝, 검수 1차 FAIL 지적(기준 A 불러오기 테스트가 6개 입력을 모두 바꾸도록, 개발일지 error-context 설명 정정) 반영 후 재검수 대기. 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-21(LM41c) · 브랜치 `dev/launch`
+- 방금 한 작업: LM41c — 드래프트 방 E2E 실패 수정(AIWS #310, `docs/DEVELOPMENT_LOG.md` 끝의 LM41c 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+  - 판정: 테스트가 낡음(테스트 대상 설정). 앱 결함 아님. 기본 빌드에는 방 주소(`VITE_DRAFT_ROOM_ENDPOINT`)가 없어 '준비 중' 안내만 보이는 것이 의도다(`rendered-html.test.mjs` 단언). `draft-room.spec.mjs`는 전용 설정 `playwright.room.config.mjs`(`test:room:e2e`) 대상인데, 기본 설정이 같이 모았다.
+  - 고친 것: `playwright.config.mjs` `testIgnore: "draft-room.spec.mjs"`, `playwright.room.config.mjs` `testIgnore: []`, 새 `web/tests/e2e-config-split.test.mjs`(1개, package.json `test` 끝). 스펙 본문·제품 코드는 그대로다.
+  - 실행 결과: AIWS 실측값은 완료 기록 참조. 이 세션 미실행이라 통과는 미확인이다.
+  - 다음 할 일: 운영 세션이 기본 설정에서 방 스펙이 모이지 않는지 확인하고, 방 주소를 넣은 빌드로 `test:room:e2e`를 PC·모바일 폭으로 돌린다(`dist-room-pages` 만드는 명령은 package.json에 없음).
+- 이전 작업: LM41b — 역할 배정 기대값 불일치 E2E 수정(AIWS #309, `docs/DEVELOPMENT_LOG.md` 끝의 LM41b 항목). 구현 끝, 검수 1차 FAIL 지적(기준 A 불러오기 테스트가 6개 입력을 모두 바꾸도록, 개발일지 error-context 설명 정정) 반영 후 재검수 대기. 완료 표시는 AIWS가 한다.
   - 판정: 7종 모두 테스트가 낡음이다. 앱 결함은 찾지 못했다.
     - 6종은 LM28 AI 추천 라인 때문이다. 이 라인이 준비 입력과 A/B 기준 A·B에 설계대로 들어간다.
     - `experiment-baseline-inputs-review`는 LM20b 제안값 때문이다. 손대지 않은 레드 팀 값을 0으로 적어 두었다.
