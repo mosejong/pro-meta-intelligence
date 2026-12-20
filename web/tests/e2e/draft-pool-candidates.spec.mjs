@@ -1,11 +1,11 @@
 import { test, expect } from "@playwright/test";
-import { fileURLToPath } from "node:url";
 import { enterDraftWorkspace, showPanel } from "./studio-panels.mjs";
+import { captureDir, saveCapture } from "./capture-dir.mjs";
 
 // Optional picker view "내 배정 선수의 관측 목록": the acting team's assigned player's observed list, with its
 // source and limits; a candidate only stages the pending card and the explicit confirm stays the only lock-in.
 const root = "/pro-meta-intelligence/";
-const captures = new URL("../../../docs/captures/2026-11-30-pool-candidates/", import.meta.url);
+const captures = captureDir("2026-11-30-pool-candidates");
 const progress = page => page.locator(".draft-turn-progress");
 const toggle = page => page.getByRole("checkbox", { name: "내 배정 선수의 관측 목록 보기", exact: true });
 const panel = page => page.getByRole("region", { name: "내 배정 선수의 관측 목록", exact: true });
@@ -63,7 +63,7 @@ test("키보드로 관측 목록을 열고 슬롯을 바꿔도 보드는 그대�
   await expect(lockIn(page)).toContainText(name);
   await expect(progress(page)).toHaveAttribute("value", "0");
   await panel(page).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-1-staged.png`, captures)) });
+  saveCapture(captures, `${testInfo.project.name}-1-staged.png`, await page.screenshot());
   // Only the explicit confirm locks it.
   const confirm = lockIn(page).getByRole("button", { name: /^(밴|픽) 확정$/ });
   await confirm.focus();
@@ -124,5 +124,5 @@ test("혼자 연습: 내 차례 후보만 고를 수 있고, 자동 상대가 �
   await lockIn(page).locator(".draft-cancel-stage").click();
   await expect(panel(page).locator('.draft-pool-candidates button[aria-pressed="true"]')).toHaveCount(0);
   await panel(page).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-2-solo.png`, captures)) });
+  saveCapture(captures, `${testInfo.project.name}-2-solo.png`, await page.screenshot());
 });

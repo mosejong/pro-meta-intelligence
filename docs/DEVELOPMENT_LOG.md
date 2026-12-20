@@ -2188,3 +2188,62 @@ LM40의 세 판정은 그대로 유지된다. 고친 것은 없다.
 - 실행 결과: AIWS 실측값은 완료 기록 참조. 이 세션 미실행이라 통과는 미확인이다.
 - 운영 세션 확인 방법: 기본 설정에서 방 스펙이 0개로 모이는지는 `npx playwright test --list draft-room.spec.mjs`로 본다. 방 기능 자체는 방 주소를 넣은 `dist-room-pages` 빌드를 만든 뒤 `npm run build:room` → `npm run test:room:e2e`로 확인한다(로컬 loopback 서버만 씀). `dist-room-pages`를 만드는 명령은 package.json에 없다(기존 그대로, 미확인).
 - 판단 근거: 방 기능이 꺼진 것은 기본 빌드의 의도이고, 전용 설정이 이미 있다. 그래서 기대값을 현재 화면에 맞추지 않고, 기본 설정이 이 파일을 모으지 않게만 정리했다.
+
+## 2026-12-21 · LM41e E2E 실행이 추적 캡처를 덮어쓰는 문제 정리(AIWS #312)
+
+- 근거: 2026-12-20 운영 세션 기록(전체 E2E가 `docs/captures/` 추적 PNG 46개를 다시 씀, 목록 `build/e2e-20261220/rewritten-captures.txt`). 이 세션은 그 목록 파일과 `captures-new/`를 열지 않았다(미확인). 대신 `web/tests/e2e/*.spec.mjs`를 grep해 `docs/captures/`에 쓰는 스펙 13개를 찾았다. 46개가 이 13개에서 나왔는지 파일 단위 대조는 미확인이다.
+- 원인: 스펙 13개가 캡처 폴더를 `new URL("../../../docs/captures/<이름>/", import.meta.url)`로 직접 정해, 실행할 때마다 추적 파일을 같은 이름으로 다시 썼다. `solo-release-journey.spec.mjs`는 PNG 외에 `<project>-observations.json`도 같은 폴더에 썼다.
+- 고친 것:
+  - 새 `web/tests/e2e/capture-dir.mjs`: `captureDir(name)`이 캡처 폴더 URL(끝 `/`)을 돌려주고 폴더를 만든다.
+    - 기본: Git 무시 폴더 `web/test-results-captures/<이름>/`(`.gitignore`의 기존 `web/test-results-*/` 규칙). Playwright `outputDir`(`web/test-results`)와 다른 폴더라 실행 시작 때 지워지지 않는다.
+    - 기록 갱신: 환경 변수 `PMI_UPDATE_CAPTURES=1`일 때만 `docs/captures/<이름>/`에 쓴다(같은 이름 파일을 덮어씀).
+    - 값 규칙(`captureMode`): 없음·빈 값·`"0"` = 기본, 정확히 `"1"` = 기록 갱신, 그 밖(`true`·` 1`·`2` 등)은 오류를 던진다(스펙 파일 불러오기 실패로 드러남). 오류 문구의 값은 40자로 자른다.
+    - 이름 규칙: `YYYY-MM-DD-소문자·숫자 단어`, 80자 이하. 문자열이 아니거나 `..`·구분자·대문자가 있으면 오류.
+    - 링크 검사: 루트 폴더(`test-results-captures` 또는 `docs/captures`)를 먼저 realpath로 확인한 뒤 이름 폴더를 만들고 다시 확인한다. 심볼릭 링크·정션으로 다른 곳을 가리키면 오류를 던지고 쓰지 않는다(루트가 링크면 이름 폴더도 만들지 않음).
+    - 기존 파일은 지우지 않는다(삭제 코드 없음).
+  - 스펙 13개(`change-pick-compare`·`draft-comparison-library`·`draft-pool-candidates`·`draft-room`·`experiment-fixed-input`·`mixed-result-copy`·`mixed-season-run`·`observation-continue`·`roster-observation-context-core`·`series-position-history`·`simulation-position-suggestion`·`solo-release-journey`·`solo-resume`): 폴더 상수만 `captureDir("<기존 이름>")`로 바꾸고 import 1줄을 더했다. 폴더 이름·파일 이름·단언·스크린샷 호출은 그대로다.
+  - 새 `web/tests/e2e-capture-dir.test.mjs`(6개, package.json `test` 끝). 임시 폴더만 쓰고 저장소에는 폴더를 만들지 않는다. 링크 테스트는 디렉터리 링크를 만들 수 없는 환경이면 건너뛴다(Windows는 정션 사용).
+- 바꾸지 않음: `docs/captures/` 기존 파일(지우거나 옮기지 않음), Playwright 설정·시간 제한, 제품 코드, `.gitignore`.
+- 기록 캡처 갱신 방법(운영 세션): `web`에서 PowerShell `$env:PMI_UPDATE_CAPTURES="1"; npm run test:e2e; Remove-Item Env:PMI_UPDATE_CAPTURES`(POSIX 셸은 `PMI_UPDATE_CAPTURES=1 npm run test:e2e`). 기본 `npm run test:e2e`는 `docs/captures/`를 건드리지 않는다.
+- 새 테스트 함수: 6개(`LM41e captureMode: …`, `LM41e captureDir: default goes to …`, `LM41e captureDir keeps existing capture files …`, `LM41e captureDir rejects names …`, `LM41e captureDir refuses a scratch folder …`, `LM41e every e2e spec writes captures through captureDir …`).
+- 실행 결과: AIWS 실측값은 완료 기록 참조. 이 세션 미실행이라 통과는 미확인이다. 전체 E2E 실행 뒤 `git status`가 깨끗한지도 미확인(운영 세션 확인 몫).
+- 판단 근거: 환경 변수는 package.json에 새 스크립트·의존성(cross-env 등) 없이 Windows·POSIX 모두 쓸 수 있다. 오타 값을 기본으로 조용히 넘기면 갱신했다고 착각할 수 있어 오류로 처리했다. 폴더는 Playwright `outputDir` 밖에 두어 실행 중 정리 규칙과 섞이지 않게 했다.
+- 교차 검수 1차 FAIL 반영(자동 수정 1/3, F1~F11). 위 본문 중 바뀐 설명은 아래가 맞다.
+  - 정정(F6): 운영 목록 `build/e2e-20261220/rewritten-captures.txt`를 이번에 열어 보았다. 46개는 **PNG 44개 + JSON 2개**(`2026-12-01-solo-journey/{desktop,mobile-width}-observations.json`)다. 위의 "PNG 46개"와 "목록 파일을 열지 않았다(미확인)"는 틀렸다. 46개 모두 이번에 바꾼 스펙의 폴더(roster-context·comparison-library·mixed-season-run·position-suggestion·run-fixed-input·change-pick-compare·mixed-result-copy·observation-continue·pool-candidates·series-positions·solo-resume·solo-journey)에 있다. 목록에 없는 스펙 출력(`draft-room`, observation-continue 2·3번 등)은 그 실행에서 만들어지지 않은 것으로 보이나 미확인이다.
+  - F1·F8(쓰기 경로 보호): 새 `saveCapture(folder, fileName, data)`를 같은 파일에 두고, 스펙 13개의 PNG·JSON 저장을 모두 이 함수로 바꿨다. 스크린샷은 `path` 없이 바이트로 받는다(`saveCapture(captures, "<이름>.png", await page.screenshot())`). `solo-release-journey`의 `writeFile`과 `roster-observation-context-core`의 `mkdir`도 없앴다.
+    - `folder`는 `captureDir`가 돌려준 URL만 받는다. 쓰기 직전과 이름 바꾸기 직전에 폴더를 realpath로 다시 확인한다.
+    - 대상 이름이 심볼릭 링크·폴더 등 일반 파일이 아니면 쓰지 않고 오류를 낸다.
+    - 같은 폴더에 새 임시 파일(`.<이름>.<pid>.<uuid>.tmp`, 배타 생성 `wx`)을 쓰고 대상 이름으로 바꾼다(rename). rename은 폴더 항목을 바꾸므로 대상이 하드 링크여도 링크된 원래 파일 내용은 바뀌지 않는다. 실패하면 임시 파일을 지우고 오류를 다시 던진다.
+    - 파일 이름은 영문·숫자·`-`·점 하나씩, `.png`/`.json`으로 끝나고 120자 이하만 받는다. 데이터는 비어 있지 않은 Buffer·Uint8Array·문자열만 받는다(바이트 그대로 씀).
+    - 잠금은 두지 않았다. 근거: 기본 설정이 `workers: 1`이고, 임시 파일 이름이 겹치지 않으며 rename이 원자적이라 동시에 써도 반쯤 쓴 파일은 남지 않는다(마지막 쓰기가 남음, 미검증).
+    - 한계: Node에는 폴더 핸들 기준 rename이 없어, 마지막 확인과 rename 사이에 폴더가 바뀌는 경합은 완전히 막지 못한다. 이 경우 임시 파일 경로도 함께 바뀌어 rename이 실패할 것으로 보지만 미검증이다.
+  - F2·F9: 단위 테스트는 `env`를 항상 객체(`{}`·`{PMI_UPDATE_CAPTURES:"1"}`)로 넘긴다. 인자를 생략했을 때 `process.env`를 읽는 동작은 별도 테스트가 값을 바꿨다가 `finally`에서 원래대로 되돌린다.
+  - F3·F10: 기록 캡처 갱신 방법을 아래로 정정한다(위 줄의 `Remove-Item` 방식은 원래 값이 있었으면 지워 버린다). PowerShell: `$old = $env:PMI_UPDATE_CAPTURES; try { $env:PMI_UPDATE_CAPTURES = "1"; npm run test:e2e } finally { if ($null -eq $old) { Remove-Item Env:PMI_UPDATE_CAPTURES -ErrorAction SilentlyContinue } else { $env:PMI_UPDATE_CAPTURES = $old } }`. POSIX 셸은 `PMI_UPDATE_CAPTURES=1 npm run test:e2e`(그 명령에만 적용).
+  - F4·F5·F11(검증 범위): 새 테스트는 `saveCapture` 실제 쓰기까지 본다(기본 실행에서 같은 이름 기록 파일 바이트 보존, 하드 링크·심볼릭 링크·폴더 대상, `captureDir` 뒤 폴더를 링크로 바꿔치기). 실제 브라우저 스크린샷을 거친 보존 확인은 단위 테스트 범위 밖이라 미검증이다(전체 E2E 뒤 `git status`로 운영 세션 확인).
+  - F7: 전체 E2E 뒤 추적 파일 보존과 테스트 통과는 여전히 미확인이다(이 세션 미실행).
+  - 테스트: `e2e-capture-dir.test.mjs` 6개 → 10개(위 '새 테스트 함수: 6개' 목록을 정정).
+    - 새 5개: `LM41e captureMode and captureDir read process.env when no env is given (restored afterwards)`, `LM41e saveCapture in a default run writes the scratch file and leaves the same-named record file byte for byte`, `LM41e saveCapture with PMI_UPDATE_CAPTURES=1 replaces the record file (explicit update) without temp files`, `LM41e saveCapture never writes through a hard or symbolic link at the target name (review F1)`, `LM41e saveCapture re-checks the folder: swapped for a link into the record folder after captureDir, it refuses (review F1/F4)`.
+    - 지움 1개: `LM41e captureDir keeps existing capture files …`(captureDir만 불러 보존 검증이 약했다, F5). 위 `saveCapture in a default run …`이 대신한다.
+    - 이름 바꿔 넓힘 2개: 이름 검사 → `LM41e captureDir and saveCapture reject bad names, foreign folders and empty or non-byte data`, 스펙 정적 검사 → `LM41e every e2e spec writes captures only through captureDir/saveCapture and the scratch folder is Git-ignored`(스크린샷 `path:`·`writeFile`·`mkdir` 없음 확인 추가).
+    - 디렉터리 링크를 만들 수 없으면 최대 2개가 건너뛰고, 파일 심볼릭 링크 권한이 없으면 링크 테스트 안의 심볼릭 링크 부분만 진단 메시지를 남기고 넘어간다. 실행 결과: AIWS 실측값은 완료 기록 참조.
+- 교차 검수 2차 FAIL 반영(자동 수정 2/3, F12~F21). 위 1차 반영 설명 중 바뀐 것은 아래가 맞다.
+  - F12·F18(정적 검사 범위): 1차의 "스크린샷 `path:` 없음" 검사는 `draft-room.spec.mjs` 120·121행의 정상 저장(`screenshot({ path: testInfo.outputPath(...) })`, Playwright 테스트별 결과 폴더 `web/test-results/`)까지 막아 실패할 코드였다. 이제 캡처 스펙 안의 `screenshot({ … path … })`는 `path`가 `testInfo`·`info`·`test.info()`의 `outputPath(`로 시작하면 허용하고, 그 밖의 경로만 막는다. 위 "스크린샷은 `path` 없이"는 '기록 캡처 13개 세트의 저장은 `path` 없이'로 읽는다.
+  - F13·F19(실패 시 정리): 1차 코드는 임시 파일 쓰기(`writeFileSync(temp, …, "wx")`)가 정리용 `try` 밖이라, 만든 뒤 쓰다 실패하면 반쯤 쓴 임시 파일이 남을 수 있었다. 이제 배타 생성(`openSync(temp, "wx")`)부터 쓰기·닫기·재확인·rename까지 한 `try` 안이고, 이번 호출이 임시 파일을 실제로 만들었을 때만(`created`) 지운다. 배타 생성 실패(`EEXIST`)면 아무 파일도 지우지 않는다.
+  - F15·F16·F20(경합 범위와 시험): `saveCapture`에 테스트 전용 네 번째 인자 `hooks`(`write(fd, data)` 대체, `stage("written"|"checked")` 호출)를 더했다. 스펙은 이 인자를 쓰지 않는다.
+    - 보장 범위: 임시 파일은 확인한 실제 폴더에만 있다. 쓰기 뒤(재확인 전)에 폴더가 링크로 바뀌면 재확인이 거부한다. 재확인 뒤·rename 직전에 바뀌면 rename이 링크 너머에서 임시 파일을 찾지 못해 실패하므로 링크 너머 파일은 바뀌지 않는다. 두 경우 모두 임시 파일은 옮겨진 원래 폴더에 남는다(링크로는 닿지 않아 정리 못 함, 테스트가 이 동작을 단언).
+    - 동시 쓰기: `workers: 1`은 별도 E2E 프로세스끼리는 직렬화하지 않는다(1차 근거 정정). 같은 이름을 두 곳에서 써도 각자 다른 임시 파일과 원자적 rename이라 마지막 rename이 완전한 바이트로 남고 임시 파일은 남지 않는다. 잠금은 여전히 두지 않았다. 같은 프로세스 안 끼어들기로만 시험했고 실제 두 프로세스 동시 실행은 미검증이다.
+    - 강제 종료: 생성과 rename 사이에 프로세스가 죽으면 `.<이름>.<pid>.<uuid>.tmp`가 남는다(정리하지 않음, 미검증). 기록 갱신 모드였다면 `docs/captures/` 아래 추적 안 된 파일로 `git status`에 보인다.
+  - F14·F21: 1차 답변 끝의 '다시 쓰인 46개를 유지/복원' 판단 요청은 틀렸다. 2026-12-20 운영 세션이 이미 `git restore -- docs/captures`로 되돌렸다(위 LM41 운영 기록). 그 요청은 철회한다. 기록 캡처를 새 화면으로 갱신할지는 별도 후속 작업이다.
+  - F17: 전체 E2E 통과, 실제 브라우저 캡처를 거친 보존, 강제 종료 시 정리는 여전히 미확인이다.
+  - 테스트: `e2e-capture-dir.test.mjs` 10개 → 13개. 새 3개: `LM41e saveCapture removes only its own temporary file when the write fails part-way and keeps the target (review F13/F15/F19)`, `LM41e saveCapture mid-write folder swap: swapped after the write or right before the rename, the record file is not replaced (review F16/F20)`, `LM41e saveCapture: two writers of the same name interleaved leave one complete file and no temporary files (review F16)`. 정적 검사 테스트는 F12 범위로 고쳤다(이름 그대로). 디렉터리 링크를 만들 수 없으면 최대 3개가 건너뛴다. 실행 결과: AIWS 실측값은 완료 기록 참조.
+- 교차 검수 3차 FAIL 반영(자동 수정 3/4, F22~F28). 위 2차 설명 중 바뀐 것은 아래가 맞다.
+  - F22·F27(정정): 2차의 "임시 파일은 확인한 실제 폴더에만 있다"는 틀렸다. 첫 확인과 임시 파일 생성(`openSync(temp, "wx")`, 문자열 경로) 사이에 폴더가 링크로 바뀌면 임시 파일은 링크 대상(예: `docs/captures/…`)에 생긴다. `wx`는 파일 이름만 배타적으로 만들고 상위 폴더를 고정하지 않는다.
+  - 보강: 생성 직후(쓰기 전) 폴더를 다시 확인하고, 연 파일과 '확인한 실제 폴더' 안 같은 이름 항목의 장치·inode(`fstat`/`lstat`, bigint)를 비교한다.
+    - 아직 링크면 재확인이 거부하고, 임시 파일을 링크 너머에서 지운다(기록 폴더에 남지 않음).
+    - 이미 원래대로 되돌려졌으면 "created outside the checked folder and may remain there"로 거부한다. 대상에는 쓰지 않지만, 링크 대상에 생긴 빈 임시 파일 1개는 더 이상 찾을 수 없어 남는다(남은 한계). 기본 실행에서도 그 파일이 `docs/captures/` 아래 추적 안 된 `.tmp`로 `git status`에 보일 수 있다.
+    - 이 비교 뒤의 교체는 2차 설명대로(재확인 거부 또는 rename ENOENT) 처리되고, 임시 파일은 옮겨진 원래 폴더에 남는다.
+    - 비교와 생성 사이의 극히 짧은 간격·실제 다른 프로세스의 교체는 미검증이다. 폴더 핸들 기준 생성이 Node에 없어 완전 차단은 아니다.
+  - F23·F26: `hooks.stage`에 `"before-open"`·`"created"` 시점을 더하고 두 번째 인자로 임시 파일 경로를 준다. 생성 직전 교체(되돌림 없음/생성 뒤 되돌림)를 시험하고 기록 폴더의 임시 파일 수까지 단언한다.
+  - F24·F28: 같은 임시 이름을 다른 작성자가 먼저 만든 경우(`EEXIST`)를 직접 시험한다. 그 파일은 지우지 않고 대상도 그대로다.
+  - F25: 전체 E2E 통과, 실제 두 프로세스 동시 실행, 브라우저 캡처를 거친 보존은 여전히 미확인이다.
+  - 테스트: 13개 → 15개. 새 2개: `LM41e saveCapture: an exclusive-create clash (EEXIST) removes nothing and leaves the target (review F24/F28)`, `LM41e saveCapture folder swap just before the create: refused, and a swap put back after the create is detected (review F22/F23/F26)`. 디렉터리 링크를 만들 수 없으면 최대 4개가 건너뛴다. 실행 결과: AIWS 실측값은 완료 기록 참조.

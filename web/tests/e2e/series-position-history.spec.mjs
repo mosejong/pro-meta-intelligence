@@ -1,12 +1,12 @@
 import { test, expect } from "@playwright/test";
-import { fileURLToPath } from "node:url";
 import { enterDraftWorkspace, showPanel } from "./studio-panels.mjs";
+import { captureDir, saveCapture } from "./capture-dir.mjs";
 
 // Per-game recorded roles of a Fearless series: captured when a game is finished, read-only in the multi-game
 // recap, kept across autosave/reload, restored by "edit previous game" only when recorded, never in share links.
 const root = "/pro-meta-intelligence/";
 const ROLES = ["TOP", "JUNGLE", "MID", "BOTTOM", "SUPPORT"];
-const captures = new URL("../../../docs/captures/2026-11-30-series-positions/", import.meta.url);
+const captures = captureDir("2026-11-30-series-positions");
 const progress = page => page.locator(".draft-turn-progress");
 const recap = page => page.locator("details.draft-series-recap");
 const board = (page, side) => page.getByLabel(`${side} 포지션 배정`, { exact: true });
@@ -55,7 +55,7 @@ test("finished game roles are kept read-only per set, survive reload, come back 
   await expect(roles).toContainText("직접 배정한 역할 6/10");
   await expect(roles).toContainText("부분 배정");
   await roles.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-1-recap.png`, captures)) });
+  saveCapture(captures, `${testInfo.project.name}-1-recap.png`, await page.screenshot());
   const recordedText = await roles.innerText();
 
   // Autosave → reload: the record is still there.

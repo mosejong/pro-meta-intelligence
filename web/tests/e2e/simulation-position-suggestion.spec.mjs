@@ -1,13 +1,13 @@
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import { enterDraftWorkspace } from "./studio-panels.mjs";
+import { captureDir, saveCapture } from "./capture-dir.mjs";
 
 // P3 entry gap, revised by LM28: the draft board fills every line with a marked AI recommendation as soon as a pick is
 // confirmed, and the simulation input uses the same roles, so "가정 시뮬레이션 준비" opens a ready role table without
 // asking again (the earlier one-click "제안 N개 그대로 쓰기" offer is gone).
 const root = "/pro-meta-intelligence/";
-const captures = new URL("../../../docs/captures/2026-11-29-position-suggestion/", import.meta.url);
+const captures = captureDir("2026-11-29-position-suggestion");
 const ROLES = ["TOP", "JUNGLE", "MID", "BOTTOM", "SUPPORT"];
 // Standard order for a BLUE-first set: [side, kind] per turn.
 const ORDER = ["BB", "RB", "BB", "RB", "BB", "RB", "BP", "RP", "RP", "BP", "BP", "RP", "RB", "BB", "RB", "BB", "RP", "BP", "BP", "RP"];
@@ -80,7 +80,7 @@ test("a finished draft's AI-recommended positions are already the simulation inp
   await expect(ready.getByRole("button", { name: /그대로 쓰기/ })).toHaveCount(0);
   await expect(ready.getByRole("status").filter({ hasText: "입력 준비 완료" })).toBeVisible();
   await ready.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-1-offered.png`, captures)) });
+  saveCapture(captures, `${testInfo.project.name}-1-offered.png`, await page.screenshot());
   // A user change is an ordinary assignment: the moved lines lose the AI mark, the swap follows the existing role move.
   const top = ready.locator(`.simulation-readiness-team.red li[data-role="TOP"] select`);
   const jungle = ready.locator(`.simulation-readiness-team.red li[data-role="JUNGLE"] select`);
@@ -91,5 +91,5 @@ test("a finished draft's AI-recommended positions are already the simulation inp
   await expect(ready.locator(`.simulation-readiness-team.red li[data-role="TOP"]`)).not.toHaveAttribute("data-ai-recommended", "true");
   await expect(ready.getByRole("status").filter({ hasText: "입력 준비 완료" })).toBeVisible();
   await ready.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-2-applied.png`, captures)) });
+  saveCapture(captures, `${testInfo.project.name}-2-applied.png`, await page.screenshot());
 });

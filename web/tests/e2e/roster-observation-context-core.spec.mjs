@@ -1,10 +1,9 @@
 import { test, expect } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import { enterDraftForReview } from "./enter-draft-review.mjs";
 import { showPanel } from "./studio-panels.mjs";
+import { captureDir, saveCapture } from "./capture-dir.mjs";
 
-const captures = new URL("../../../docs/captures/2026-11-28-roster-context/", import.meta.url);
+const captures = captureDir("2026-11-28-roster-context");
 
 // Vertical flow: mixed current/season lineup → explicit "관측 문맥 준비" → save practice (bundle v3) →
 // different lineup → load → re-verified preparation resumed; then the not-restored path when the
@@ -58,8 +57,7 @@ test("prepared roster observation context is saved with a practice and resumed o
   expect(key).toMatch(/^[a-f0-9]{64}$/);
   const asOf = await card.locator("time").getAttribute("datetime");
   await card.scrollIntoViewIfNeeded();
-  await mkdir(captures, { recursive: true });
-  await observation.screenshot({ path: fileURLToPath(new URL(`prepared-${testInfo.project.name}.png`, captures)) });
+  saveCapture(captures, `prepared-${testInfo.project.name}.png`, await observation.screenshot());
 
   // A→B→A withdraws the preparation.
   const redJungle = redSelects.nth(1);
@@ -107,7 +105,7 @@ test("prepared roster observation context is saved with a practice and resumed o
   await expect(redJungle).toHaveValue(jungleValue);
   await expect(nuguriSlot).toHaveValue(nuguri.id);
   await card.scrollIntoViewIfNeeded();
-  await observation.screenshot({ path: fileURLToPath(new URL(`restored-${testInfo.project.name}.png`, captures)) });
+  saveCapture(captures, `restored-${testInfo.project.name}.png`, await observation.screenshot());
 
   // Not-restored path: only sources.retrieved_at changed (same catalog_id/cutoff, season refs still verify).
   await redJungle.selectOption(otherValue);
@@ -125,5 +123,5 @@ test("prepared roster observation context is saved with a practice and resumed o
   await expect(redJungle).toHaveValue(jungleValue);
   await expect(status).toContainText("준비된 관측 문맥 없음");
   await expect(observation.locator(".roster-observation-card")).toHaveCount(0);
-  await observation.screenshot({ path: fileURLToPath(new URL(`not-restored-${testInfo.project.name}.png`, captures)) });
+  saveCapture(captures, `not-restored-${testInfo.project.name}.png`, await observation.screenshot());
 });

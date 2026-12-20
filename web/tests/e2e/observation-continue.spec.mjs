@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
-import { fileURLToPath } from "node:url";
 import { enterDraftWorkspace, showPanel } from "./studio-panels.mjs";
 import { clearReadinessRoles } from "./readiness-roles.mjs";
+import { captureDir, saveCapture } from "./capture-dir.mjs";
 
 const root = "/pro-meta-intelligence/";
 const ROLES = ["TOP", "JUNGLE", "MID", "BOTTOM", "SUPPORT"];
@@ -17,7 +17,7 @@ async function openDetails(locator) {
 }
 
 
-const captures = new URL("../../../docs/captures/2026-11-30-observation-continue/", import.meta.url);
+const captures = captureDir("2026-11-30-observation-continue");
 
 async function draftTurns(page, count) {
   for (let i = 0; i < count; i += 1) {
@@ -69,7 +69,7 @@ test("READY → one keyboard move to the missing roles, then to the explicit con
   for (const side of ["blue", "red"]) for (const role of ROLES) rosterBefore[`${side}.${role}`] = await rosterSlot(page, side, role).inputValue();
   await expect(observation.locator(".roster-observation-card")).not.toContainText("실험 입력이 아닙니다");
   await continueButton(observation).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-1-ready.png`, captures)) });
+  saveCapture(captures, `${testInfo.project.name}-1-ready.png`, await page.screenshot());
 
   // Move 1: roles are missing → the first role select of the readiness panel gets focus. Nothing else happens.
   await continueButton(observation).focus();
@@ -83,7 +83,7 @@ test("READY → one keyboard move to the missing roles, then to the explicit con
   for (const side of ["blue", "red"]) for (const role of ROLES) await expect(roleSlot(page, side, role)).toHaveValue("");
   await expect(ready.getByRole("checkbox", { name: "혼합 명단을 참고용으로 가상 경기에 사용" })).not.toBeChecked();
   await expect(panel(page).locator(".experiment-replay-result")).toHaveCount(0);
-  await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-2-roles.png`, captures)) });
+  saveCapture(captures, `${testInfo.project.name}-2-roles.png`, await page.screenshot());
   for (const side of ["blue", "red"]) for (const [i, role] of ROLES.entries()) await roleSlot(page, side, role).selectOption({ index: i + 1 });
 
   // Move 2: roles complete → focus lands on the existing confirmation checkbox, still unticked.
@@ -105,7 +105,7 @@ test("READY → one keyboard move to the missing roles, then to the explicit con
   await runButton.focus();
   await page.keyboard.press("Enter");
   await expect(panel(page).locator(".experiment-replay-result .experiment-replay-identity")).toContainText("실행 #1");
-  await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-3-run.png`, captures)) });
+  saveCapture(captures, `${testInfo.project.name}-3-run.png`, await page.screenshot());
 
   // Moving again later does not touch the run, the confirmation or the roles.
   const roles = {};

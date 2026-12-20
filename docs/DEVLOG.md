@@ -2,6 +2,17 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-21 · LM41e E2E 실행이 추적 캡처를 덮어쓰는 문제 정리(AIWS #312)
+
+- 상태: 구현 끝, 검수 대기. 전체 E2E 뒤 작업 트리가 깨끗한지는 운영 세션이 확인한다.
+- 원인: E2E 스펙 13개가 `docs/captures/<이름>/`에 직접 스크린샷(과 solo-journey 관측 JSON)을 썼다. 다시 쓴 46개는 PNG 44개 + JSON 2개다(검수 1차 정정, 처음 기록 "PNG 46개"는 틀림).
+- 고친 것: 새 `web/tests/e2e/capture-dir.mjs`. `captureDir`는 기본 Git 무시 폴더 `web/test-results-captures/<이름>/`, `PMI_UPDATE_CAPTURES=1`일 때만 `docs/captures/<이름>/`를 고른다. 다른 값·잘못된 이름·링크로 빠지는 폴더는 오류. 모든 PNG·JSON은 `saveCapture`로 쓴다(폴더 재확인, 링크·폴더 대상 거부, 임시 파일 + rename, 실패 시 임시 파일 삭제). 스펙 13개는 폴더 상수와 저장 호출을 바꿨다. 기존 캡처 파일은 지우지 않는다.
+- 기록 갱신(PowerShell): `$old = $env:PMI_UPDATE_CAPTURES; try { $env:PMI_UPDATE_CAPTURES = "1"; npm run test:e2e } finally { if ($null -eq $old) { Remove-Item Env:PMI_UPDATE_CAPTURES -ErrorAction SilentlyContinue } else { $env:PMI_UPDATE_CAPTURES = $old } }`.
+- 검수 2차 반영: 배타 생성부터 rename까지 한 `try`에서 처리하고 이번 호출이 만든 임시 파일만 지운다. 정적 검사는 `testInfo.outputPath()` 저장(`draft-room`)을 허용한다. 쓰기 중간 폴더 교체·같은 이름 동시 쓰기를 테스트 전용 `hooks`로 시험한다. 강제 종료 때 남는 임시 파일은 정리하지 않는다(미검증).
+- 검수 3차 반영: 첫 확인과 임시 파일 생성 사이 폴더 교체를 생성 직후 재확인·장치/inode 비교로 감지해 쓰지 않는다. 교체가 이미 되돌려졌으면 링크 대상에 빈 `.tmp` 1개가 남을 수 있다(남은 한계). `EEXIST` 분기를 직접 시험한다.
+- 테스트: 새 `web/tests/e2e-capture-dir.test.mjs`(15개, package.json `test` 끝, 검수 1차에서 10개, 2차에서 13개, 3차에서 15개). 실행 결과: AIWS 실측값은 완료 기록 참조(이 세션 미실행). 실제 브라우저 스크린샷을 거친 보존은 미검증.
+- 본문: `DEVELOPMENT_LOG.md` 끝의 'LM41e' 항목.
+
 ## 2026-12-21 · LM41c 드래프트 방 E2E 실패 수정(AIWS #310)
 
 - 상태: 구현 끝, 검수 대기. E2E 재실행은 운영 세션.

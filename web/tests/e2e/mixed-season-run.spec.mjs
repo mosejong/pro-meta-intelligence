@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
-import { fileURLToPath } from "node:url";
 import { enterDraftWorkspace, showPanel } from "./studio-panels.mjs";
+import { captureDir, saveCapture } from "./capture-dir.mjs";
 
 const root = "/pro-meta-intelligence/";
 const ROLES = ["TOP", "JUNGLE", "MID", "BOTTOM", "SUPPORT"];
@@ -15,7 +15,7 @@ async function openDetails(locator) {
   if ((await locator.getAttribute("open")) === null) await locator.locator("> summary").click();
 }
 
-const captures = new URL("../../../docs/captures/2026-11-29-mixed-season-run/", import.meta.url);
+const captures = captureDir("2026-11-29-mixed-season-run");
 
 /** Mixed lineup (2022 Nuguri in BLUE TOP), prepared observation context, roles assigned. */
 async function mixedReady(page) {
@@ -69,7 +69,7 @@ test("mixed CURRENT/SEASON lineup: explicit confirmation → run A → same-snap
   await expect(ready).toContainText("실제 승률은 계산하지 않고");
   await expect(ready.getByRole("button", { name: "입력 JSON 저장", exact: true })).toBeDisabled();
   await mixedView.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-1-ready.png`, captures)) });
+  saveCapture(captures, `${testInfo.project.name}-1-ready.png`, await page.screenshot());
 
   // Run A, watch to the end, keep it.
   await expect(runButton).toBeEnabled();
@@ -95,7 +95,7 @@ test("mixed CURRENT/SEASON lineup: explicit confirmation → run A → same-snap
   await expect(compare.locator(".experiment-comparison-result")).toContainText("가정 1개 변경");
   await expect(compare.getByTestId("experiment-comparison-outcome")).toBeVisible();
   await compare.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-2-ab.png`, captures)) });
+  saveCapture(captures, `${testInfo.project.name}-2-ab.png`, await page.screenshot());
   // Multi-seed batch works on the same comparable mixed A/B, but its summary text is not offered (Codex 79a0963 #3).
   const batch = compare.locator("section.experiment-batch");
   await batch.getByRole("button", { name: "여러 재현 번호로 실행", exact: true }).click();

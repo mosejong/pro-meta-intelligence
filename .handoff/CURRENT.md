@@ -1,7 +1,17 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-21(LM41c) · 브랜치 `dev/launch`
-- 방금 한 작업: LM41c — 드래프트 방 E2E 실패 수정(AIWS #310, `docs/DEVELOPMENT_LOG.md` 끝의 LM41c 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-21(LM41e) · 브랜치 `dev/launch`
+- 방금 한 작업: LM41e — E2E 실행이 추적 캡처를 덮어쓰는 문제 정리(AIWS #312, `docs/DEVELOPMENT_LOG.md` 끝의 LM41e 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+  - 새 `web/tests/e2e/capture-dir.mjs` `captureDir(name)`: 기본은 Git 무시 `web/test-results-captures/<이름>/`, `PMI_UPDATE_CAPTURES=1`일 때만 `docs/captures/<이름>/`. 없음·빈 값·`0`은 기본, 그 밖의 값은 오류. 이름은 `YYYY-MM-DD-단어`(80자 이하). 루트·이름 폴더가 링크·정션으로 다른 곳을 가리키면 오류(쓰지 않음). 삭제 코드 없음.
+  - `docs/captures/`에 쓰던 스펙 13개는 폴더 상수를 `captureDir("<기존 이름>")`로, 저장을 `saveCapture(folder, "<파일>", await page.screenshot())`로 바꿨다(이 13개 세트 저장에는 스크린샷 `path`·`writeFile`·`mkdir` 없음. `draft-room`의 `testInfo.outputPath()` 저장 2곳은 Playwright 결과 폴더라 그대로 허용). 단언·파일 이름 그대로.
+  - 검수 3차 FAIL 반영: 2차의 "임시 파일은 확인한 폴더에만 생김"은 틀렸다(첫 확인과 생성 사이 교체 가능). 생성 직후 폴더를 재확인하고 연 파일과 실제 폴더 항목의 장치·inode를 비교해, 다르면 쓰지 않고 오류를 낸다. 교체가 이미 되돌려졌으면 링크 대상(`docs/captures/` 포함)에 빈 `.tmp` 1개가 남을 수 있다(남은 한계, 오류 문구에 표시). `EEXIST` 분기는 직접 시험한다.
+  - 검수 2차 FAIL 반영: 배타 생성부터 rename까지 한 `try` 안에서 처리하고, 이번 호출이 만든 임시 파일만 지운다. 쓰기 뒤·rename 직전 폴더 교체와 같은 이름 동시 쓰기를 테스트 전용 `hooks` 인자로 시험한다(교체 시 기록 파일 불변, 임시 파일은 옮겨진 원래 폴더에 남음). `workers: 1`은 별도 프로세스끼리는 직렬화하지 않는다(1차 근거 정정). 강제 종료 때 남는 임시 파일 정리는 안 함(미검증). 1차 답변의 '46개 유지/복원' 판단 요청은 철회(운영 세션이 이미 복원).
+  - 검수 1차 FAIL 반영: `saveCapture`가 쓰기 직전·rename 직전에 폴더를 다시 확인하고, 대상이 링크·폴더면 거부하고, 임시 파일(`wx`) + rename으로 쓴다(하드 링크 대상 원본 불변). 실패하면 임시 파일을 지운다. 잠금 없음(workers 1, 원자적 rename). 확인과 rename 사이 폴더 교체 경합은 완전 차단 아님(미검증).
+  - 정정: 다시 쓴 46개는 PNG 44개 + JSON 2개다(목록 파일 확인, 처음 'PNG 46개'는 틀림). 46개 모두 바꾼 스펙의 폴더에 있다.
+  - 테스트: 새 `web/tests/e2e-capture-dir.test.mjs`(15개, package.json `test` 끝, 임시 폴더만 씀, `env`는 객체로 넘기고 `process.env` 기본값 테스트는 finally에서 복원). 디렉터리 링크를 못 만드는 환경이면 최대 4개 건너뜀. 실행 결과: AIWS 실측값은 완료 기록 참조. 이 세션 미실행.
+  - 미확인: 전체 E2E 통과와 그 뒤 `git status` 깨끗함, 실제 브라우저 스크린샷을 거친 보존.
+  - 다음 할 일: 운영 세션이 기본 `npm run test:e2e` 뒤 `docs/captures/` 변경이 없는지 확인한다. 기록 갱신이 필요할 때만 PowerShell `$old = $env:PMI_UPDATE_CAPTURES; try { $env:PMI_UPDATE_CAPTURES = "1"; npm run test:e2e } finally { if ($null -eq $old) { Remove-Item Env:PMI_UPDATE_CAPTURES -ErrorAction SilentlyContinue } else { $env:PMI_UPDATE_CAPTURES = $old } }`로 돌린다.
+- 이전 작업: LM41c — 드래프트 방 E2E 실패 수정(AIWS #310, `docs/DEVELOPMENT_LOG.md` 끝의 LM41c 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
   - 판정: 테스트가 낡음(테스트 대상 설정). 앱 결함 아님. 기본 빌드에는 방 주소(`VITE_DRAFT_ROOM_ENDPOINT`)가 없어 '준비 중' 안내만 보이는 것이 의도다(`rendered-html.test.mjs` 단언). `draft-room.spec.mjs`는 전용 설정 `playwright.room.config.mjs`(`test:room:e2e`) 대상인데, 기본 설정이 같이 모았다.
   - 고친 것: `playwright.config.mjs` `testIgnore: "draft-room.spec.mjs"`, `playwright.room.config.mjs` `testIgnore: []`, 새 `web/tests/e2e-config-split.test.mjs`(1개, package.json `test` 끝). 스펙 본문·제품 코드는 그대로다.
   - 실행 결과: AIWS 실측값은 완료 기록 참조. 이 세션 미실행이라 통과는 미확인이다.

@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
-import { fileURLToPath } from "node:url";
 import { enterDraftWorkspace, showPanel } from "./studio-panels.mjs";
+import { captureDir, saveCapture } from "./capture-dir.mjs";
 
 const root = "/pro-meta-intelligence/";
 const ROLES = ["TOP", "JUNGLE", "MID", "BOTTOM", "SUPPORT"];
@@ -15,7 +15,7 @@ async function openDetails(locator) {
   if ((await locator.getAttribute("open")) === null) await locator.locator("> summary").click();
 }
 
-const captures = new URL("../../../docs/captures/2026-11-30-mixed-result-copy/", import.meta.url);
+const captures = captureDir("2026-11-30-mixed-result-copy");
 
 /** Mixed lineup (2022 Nuguri in BLUE TOP), prepared observation context, roles assigned. */
 async function mixedReady(page) {
@@ -95,7 +95,7 @@ test("a finished mixed run copies its full frozen context; seek back hides it; l
   // The other mixed blocks are unchanged in this task.
   await expect(panel(page).locator(".experiment-mixed-unsupported").first()).toContainText("가정값 링크를 만들지 않습니다");
   await share.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-1-copied.png`, captures)) });
+  saveCapture(captures, `${testInfo.project.name}-1-copied.png`, await page.screenshot());
 
   // Seek back: the outcome is hidden again, so is the copy (status cleared, button disabled).
   await slider.focus(); await slider.press("Home");
@@ -128,5 +128,5 @@ test("clipboard refused: the same full mixed text is offered for manual copy", a
   expect(value).toContain("시즌 선수 Nuguri (2022 시즌");
   expect((value.match(/^- (탑|정글|미드|바텀|서포터): /gm) ?? []).length).toBe(10);
   await manual.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-2-manual.png`, captures)) });
+  saveCapture(captures, `${testInfo.project.name}-2-manual.png`, await page.screenshot());
 });

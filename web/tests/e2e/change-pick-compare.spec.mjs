@@ -1,12 +1,12 @@
 import { test, expect } from "@playwright/test";
-import { fileURLToPath } from "node:url";
 import { enterDraftForReview } from "./enter-draft-review.mjs";
 import { enterDraftWorkspace, showPanel } from "./studio-panels.mjs";
+import { captureDir, saveCapture } from "./capture-dir.mjs";
 
 // "이 픽 바꾸기" → complete the later turns → compare with the original (원안) right away, without fixing a general A.
 // The original is frozen at change start; opening the comparison changes nothing; adopt / go back still work.
 const root = "/pro-meta-intelligence/";
-const captures = new URL("../../../docs/captures/2026-11-30-change-pick-compare/", import.meta.url);
+const captures = captureDir("2026-11-30-change-pick-compare");
 const ROLES = ["TOP", "JUNGLE", "MID", "BOTTOM", "SUPPORT"];
 const progress = page => page.locator(".draft-turn-progress");
 const solo = page => page.getByRole("region", { name: "혼자 밴픽 연습", exact: true });
@@ -104,7 +104,7 @@ test("첫 사용자: 결과 → 픽 변경 → 후속 차례 완주 → 원안�
   // No ranking, win rate or score: the rows only carry existing observations.
   for (const text of await rows.allInnerTexts()) expect(text).not.toMatch(/승률|점수|우세|유리/);
   await compare(page).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-1-compare.png`, captures)), fullPage: false });
+  saveCapture(captures, `${testInfo.project.name}-1-compare.png`, await page.screenshot({ fullPage: false }));
 
   // Go back: original board, result and explicit positions return; the comparison ends.
   await compare(page).getByRole("button", { name: "원래 밴픽으로 돌아가기" }).click();

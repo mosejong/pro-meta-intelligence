@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
-import { fileURLToPath } from "node:url";
 import { enterDraftWorkspace, showPanel } from "./studio-panels.mjs";
+import { captureDir, saveCapture } from "./capture-dir.mjs";
 
 const root = "/pro-meta-intelligence/";
 const ROLES = ["TOP", "JUNGLE", "MID", "BOTTOM", "SUPPORT"];
@@ -45,7 +45,7 @@ async function readyInput(page) {
   await expect(readiness(page).getByRole("status").filter({ hasText: "입력 준비 완료" })).toBeVisible();
 }
 
-const captures = new URL("../../../docs/captures/2026-11-29-run-fixed-input/", import.meta.url);
+const captures = captureDir("2026-11-29-run-fixed-input");
 
 test("a run's fixed input shows its ten players and data basis, and keeps them after the roster changes", async ({ page }, testInfo) => {
   test.setTimeout(150_000);
@@ -73,7 +73,7 @@ test("a run's fixed input shows its ten players and data basis, and keeps them a
   await expect(view.locator(".experiment-fixed-input-basis")).toContainText("자료 기준 시각");
   await expect(view).toContainText("실제 승률을 계산하지 않습니다");
   await view.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-fixed-input.png`, captures)) });
+  saveCapture(captures, `${testInfo.project.name}-fixed-input.png`, await page.screenshot());
   // Opening/closing changes nothing about the run.
   await fixed.locator("> summary").click();
   await fixed.locator("> summary").click();

@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { enterDraftForReview } from "./enter-draft-review.mjs";
-import { fileURLToPath } from "node:url";
+import { captureDir, saveCapture } from "./capture-dir.mjs";
 
 const root = "/pro-meta-intelligence/";
 const solo = page => page.getByRole("region", { name: "혼자 밴픽 연습", exact: true });
@@ -52,7 +52,7 @@ async function start(page, side) {
 const offer = page => solo(page).getByRole("group", { name: "자동 상대 연습 이어가기", exact: true });
 const resume = page => offer(page).getByRole("button", { name: "내 진영으로 자동 상대 연습 이어가기", exact: true });
 const autoToggle = page => solo(page).getByRole("checkbox", { name: "상대 자동 밴픽", exact: true });
-const captures = new URL("../../../docs/captures/2026-11-30-solo-resume/", import.meta.url);
+const captures = captureDir("2026-11-30-solo-resume");
 async function reload(page) {
   await page.reload();
   await enterDraftForReview(page);
@@ -75,7 +75,7 @@ for (const side of ["BLUE", "RED"]) {
     await page.waitForTimeout(1500);
     await expect(progress(page)).toHaveAttribute("value", String(done));
     await offer(page).scrollIntoViewIfNeeded();
-    await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-${side.toLowerCase()}-1-offer.png`, captures)) });
+    saveCapture(captures, `${testInfo.project.name}-${side.toLowerCase()}-1-offer.png`, await page.screenshot());
     await resume(page).focus();
     await page.keyboard.press("Enter");
     await expect(autoToggle(page)).toBeChecked();

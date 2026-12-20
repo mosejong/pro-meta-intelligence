@@ -1,9 +1,9 @@
 import { test, expect } from "@playwright/test";
 import { enterDraftForReview } from "./enter-draft-review.mjs";
 import { enterDraftWorkspace } from "./studio-panels.mjs";
-import { fileURLToPath } from "node:url";
+import { captureDir, saveCapture } from "./capture-dir.mjs";
 
-const joinCaptures = new URL("../../../docs/captures/2026-11-28-join-recovery/", import.meta.url);
+const joinCaptures = captureDir("2026-11-28-join-recovery");
 
 // Parent runner supplies a real room endpoint through VITE_DRAFT_ROOM_ENDPOINT
 // and serves the existing application. These tests never fake room broadcasts.
@@ -264,7 +264,7 @@ test("a red join whose response is lost after the server took the seat recovers 
     await expect(room(other)).toContainText("방에 참여하지 못했습니다");
     expect(await other.evaluate(id => sessionStorage.getItem("draft-room:" + id), roomId)).toBeNull();
     // The same browser retries in place and gets the same red seat back.
-    await red.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-1-lost-join.png`, joinCaptures)) });
+    saveCapture(joinCaptures, `${testInfo.project.name}-1-lost-join.png`, await red.screenshot());
     await room(red).getByRole("button", { name: "다시 참여 시도", exact: true }).click();
     await expect(room(red)).toContainText("레드");
     await expect(room(red)).toContainText("밴픽 진행 중");
@@ -277,6 +277,6 @@ test("a red join whose response is lost after the server took the seat recovers 
     await pick(red);
     await expect(progress(blue)).toHaveAttribute("value", "2");
     await room(red).scrollIntoViewIfNeeded();
-    await red.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-2-recovered.png`, joinCaptures)) });
+    saveCapture(joinCaptures, `${testInfo.project.name}-2-recovered.png`, await red.screenshot());
   } finally { await Promise.all([blueContext.close(), redContext.close(), otherContext.close()]); }
 });

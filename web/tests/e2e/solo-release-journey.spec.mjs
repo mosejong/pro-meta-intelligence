@@ -1,16 +1,16 @@
 import { test, expect } from "@playwright/test";
-import { writeFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import { showPanel } from "./studio-panels.mjs";
 import { loadProTeamsIfCustom } from "./pro-teams.mjs";
+import { captureDir, saveCapture } from "./capture-dir.mjs";
 
 // Release acceptance: ONE connected Korean solo-practice journey in a fresh, isolated browser context (automated,
 // desktop and mobile width; not a real device or a person). Team choice → CURRENT roster check + one slot change →
 // back to the draft → observed-candidate staging + explicit confirm → solo set complete → explicit positions for
 // both teams → result → change a pick → finish the later turns → original vs changed comparison → adopt / go back.
-// Observations (fallbacks, confirm visibility after staging) are written next to the captures.
+// Observations (fallbacks, confirm visibility after staging) are written next to the captures
+// (LM41e: Git-ignored scratch folder by default, the tracked record folder only with PMI_UPDATE_CAPTURES=1).
 const root = "/pro-meta-intelligence/";
-const out = new URL("../../../docs/captures/2026-12-01-solo-journey/", import.meta.url);
+const out = captureDir("2026-12-01-solo-journey");
 const ROLES = ["TOP", "JUNGLE", "MID", "BOTTOM", "SUPPORT"];
 const progress = page => page.locator(".draft-turn-progress");
 const value = async page => Number(await progress(page).getAttribute("value"));
@@ -92,7 +92,7 @@ test("한국어 개인 연습 출시 여정: 팀 → 로스터 → 관측 후보
   test.setTimeout(300_000);
   const log = [];
   const errors = []; page.on("pageerror", e => errors.push(e.message));
-  const shot = name => page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-${name}.png`, out)) });
+  const shot = async name => saveCapture(out, `${testInfo.project.name}-${name}.png`, await page.screenshot());
 
   // 1) Team choice (fresh context: no saved work).
   await page.goto(root);
@@ -175,7 +175,7 @@ test("한국어 개인 연습 출시 여정: 팀 → 로스터 → 관측 후보
     log.push({ step: "end", action: "restore" });
   }
   const hidden = log.filter(item => item.step === "stage" && item.source === "OBSERVED_LIST" && !item.confirmInViewportAfterStaging);
-  await writeFile(fileURLToPath(new URL(`${testInfo.project.name}-observations.json`, out)), JSON.stringify({ project: testInfo.project.name, viewport: page.viewportSize(), log }, null, 2) + "\n");
+  saveCapture(out, `${testInfo.project.name}-observations.json`, JSON.stringify({ project: testInfo.project.name, viewport: page.viewportSize(), log }, null, 2) + "\n");
   expect(hidden, "confirm visible after every observed-list staging").toEqual([]);
   expect(errors).toEqual([]);
 });

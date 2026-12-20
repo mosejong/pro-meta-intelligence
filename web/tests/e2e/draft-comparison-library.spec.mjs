@@ -1,11 +1,11 @@
 import { test, expect } from "@playwright/test";
-import { fileURLToPath } from "node:url";
 import { enterDraftWorkspace, showPanel } from "./studio-panels.mjs";
+import { captureDir, saveCapture } from "./capture-dir.mjs";
 
 // Draft A/B comparison kept on this device under a name → reload → reopened read-only (same replay as the JSON
 // file). Opening must not change the current draft, roster, roles or baseline A.
 const ROLES = ["TOP", "JUNGLE", "MID", "BOTTOM", "SUPPORT"];
-const captures = new URL("../../../docs/captures/2026-11-29-comparison-library/", import.meta.url);
+const captures = captureDir("2026-11-29-comparison-library");
 
 test("name a finished A/B comparison, reload, and reopen it read-only without touching the current work", async ({ page }, testInfo) => {
   test.setTimeout(150_000);
@@ -79,7 +79,7 @@ test("name a finished A/B comparison, reload, and reopen it read-only without to
   await expect(replay.getByRole("status").first()).toContainText("읽기 전용");
   await expect(replay.locator('[data-role-diff="changed"]').first()).toBeVisible();
   await replay.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: fileURLToPath(new URL(`${testInfo.project.name}-reopened.png`, captures)) });
+  saveCapture(captures, `${testInfo.project.name}-reopened.png`, await page.screenshot());
   // Nothing in the studio changed.
   await expect(comparison).toContainText("기준 A가 없습니다");
   await expect(page.locator(".draft-turn-progress")).toHaveAttribute("value", progressBefore);
