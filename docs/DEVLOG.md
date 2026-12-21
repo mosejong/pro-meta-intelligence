@@ -2,6 +2,10 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-21 · LM41g 커밋 뒤 실제 다크모드 E2E 재확인(운영 세션)
+
+- 실행: `npm run build:pages` 뒤 `dark-mode-contrast`·`dark-mode-contrast-sampler` 2개 파일을 2번(11:35, 이어서 1번 더), 실행 전 여유 메모리 6.9GiB·Hub 작업 0, 기록 환경 변수 없이 기본 실행.
+- 결과(실측): 두 번 모두 31개 통과·0개 실패·31개 건너뜀(32.9초·32.6초). 로그 `build/e2e-20261221d/run.log`·`run2.log`(Git 무시). LM41f 판정 비교와 LM41g 사전 확인 모두 실패 없음. 실행 뒤 작업 트리 깨끗함.
 ## 2026-12-21 · LM41g LM41f 새 시험의 시간 의존 실패 정리(AIWS #317)
 
 - 상태: 구현 끝, 검수·운영 세션 재실행 대기.
