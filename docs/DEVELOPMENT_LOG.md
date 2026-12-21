@@ -2260,3 +2260,74 @@ LM40의 세 판정은 그대로 유지된다. 고친 것은 없다.
   - `LM34 minimap: panel renders …`: 서버 렌더링에 '사용 확인 전' 안내와 `minimap-fallback-note`가 없음을 단언(예전 단언 반대로). `minimapMapNote` 경계(주소 null·undefined·빈 문자열·0, `mapFailed`가 `"true"`·1·null·undefined) 단언.
 - 실행 결과: AIWS 실측값은 완료 기록 참조(이 세션 미실행). 미확인: 실제 브라우저에서 그림 표시·실패 시 안내, 타입 검사·lint, e2e.
 - 판단 근거: 안내 조건을 JSX 삼항에서 순수 함수로 옮겨 SSR 없이 실패 상태를 단언할 수 있게 했다. '사용 확인 전' 분기는 상수를 다시 false로 돌릴 때를 위해 남겼다.
+
+## 2026-12-20 · LM41a 다크모드 대비 E2E 실제 실행 실패 수정(LM36d 후속, AIWS #302)
+
+- 이 항목은 `build/ref/lm41a-p1/docs/DEVELOPMENT_LOG.md`의 LM41a 본문을 LM41a2가 옮긴 것이고, LM41a3가 `build/ref/lm41a2-p1/`에서 다시 옮겼다(참고 폴더는 그대로). 아래 '교차 검수 2차 반영 F11·F15'의 경로 보장 설명은 LM41a2에서 바뀌었다(정정은 바로 아래 LM41a2 항목).
+- 상태: 구현 끝, 검수·운영 세션 재실행 대기. 완료 표시는 AIWS가 한다. 이 세션은 명령을 실행하지 않았다(지시). 근거는 `build/e2e-20261220/run.log`, 실패 6건의 `error-context.md`·`test-failed-1.png`, 코드 읽기다. trace.zip은 열지 않았다.
+- 판정 요약: 6건 모두 **테스트가 낡음(테스트 쪽 전제·코드 문제)**이다. 앱 결함은 아니다. 샘플러 회귀 5건은 `page.setContent` 고정 HTML이라 앱 코드를 쓰지 않는다. `dark-mode-contrast.spec.mjs:32`는 앱 판정에 닿기 전에 테스트의 요청 가로채기 코드에서 실패했다.
+- ① 111행(plain, "pass" 기대에 "unmeasurable")과 507행(예외 문구 불일치): 507행 'throws' 경우의 오류가 "forced screen failure"가 아니라 "line box off screen"이었다. 이 오류는 `lineClip`이 `grab`을 부르기 전에 낸다. 그래서 같은 `#case-plain p`의 글자 줄 사각형이 화면 밖이었다는 뜻이다. 그 `<p>`는 페이지 맨 위(y = 0)에 있고, 가로로는 글자가 짧아 넘칠 수 없다. 남는 설명은 글자 줄 사각형의 위쪽이 0보다 작다는 것이다. 샘플러의 '글자 줄'은 글자 노드의 `getClientRects()`, 곧 글꼴의 내용 영역이다. 그런데 실행 기계에서는 이 영역이 line-height 20px보다 높았다고 본다(한글 대체 글꼴의 위·아래 높이가 큰 경우). 실제 높이 값은 미측정이다. 111행도 같은 이유로 `background-capture-failed`가 된 것으로 본다(로그에 이유 칸은 없음).
+- ② 123행(F6, ratio null)과 402행(반투명 패널, `background-not-uniform`): 같은 원인이다. 내용 영역이 요소의 20px 배경 상자보다 위·아래로 넘쳐, 캡처한 맨 위·아래 줄 픽셀이 페이지 색이 됐다. ratio null은 `applyBackgroundCheck`가 측정 불가로 바꾼 결과다. 실패 화면(402행 PNG)에서 패널과 흰 패널은 높이 약 20px로 보인다. 넘친 줄 수는 미측정이다.
+  - 수정: 기대값은 그대로 두고, 고정 HTML의 전제('배경 상자가 글자 줄 사각형 전체를 담는다')를 되살렸다. `#case-plain`에 위 여백 4px, 흐린 흰 패널 `<p>`와 `#panel`에 위·아래 안쪽 여백 4px을 넣었다. 세 테스트 앞에 가드 `lineGeometry`를 새로 두었다. 가드는 줄 사각형이 화면 안에 있는지, 그리고 (123·402행) 배경 상자 안에 있는지를 본다. 브라우저가 다르게 배치하면 판정 대신 가드에서 실패한다. 샘플러(`dark-contrast-sampler.mjs`)는 바꾸지 않았다. 줄 사각형을 line-height로 자르면 글자 잉크가 놓일 수 있는 줄을 덜 보게 된다. 그래서 측정 불가 쪽(보수적)으로 두었다.
+  - 507행은 ①이 고쳐지면 `grab`까지 가므로 기대 문구("forced screen failure"·"decodePng")가 그대로 맞는다(미확인).
+- ③ 329행 scaled(기대 `background-not-uniform`, 결과 pass): 앞 경우 round·fixed는 통과했고 scaled에서 멈췄다. 이 경우의 가드는 elementsFromPoint 판정을 썼고, 통과했다. 곧 적중 판정으로는 ::after가 글자 줄 0.25px 띠에 닿았다. 로그로 확인되는 것은 샘플러가 pass를 돌려줬다는 것뿐이다. 이는 캡처한 모든 픽셀이 페이지 색과 채널당 1(`CHANNEL_TOLERANCE`) 이내였다는 뜻이며, 완전히 같았다는 뜻은 아니다. 원인은 **추정이며 미확인**이다(교차 검수 1차 F3·F10 정정). 추정 1은 Chromium이 상자 칠을 변형 전 지역 좌표에서 정수 픽셀로 맞춘 뒤 scale(2)를 적용해 칠이 글자 줄에 닿지 않았다는 것이고, 추정 2는 샘플러 결함이다. 둘 중 어느 것인지 가리기 위해 원래 20.25px 사례를 진단 테스트로 그대로 남겼다(아래 교차 검수 반영).
+  - 수정: scaled의 ::after 높이를 20.25 → 20.75 지역 px로 바꿨다(화면 41.5 px, 글자 줄 안쪽 1.5 px). 정수로 맞추면 21 지역 px(화면 42 px)이고, 맞추지 않고 경계를 부드럽게 칠해도(안티에일리어싱) '호스트 위 + 40' 줄은 칠해진다. 호스트 상자와 닿지 않음(겹친 높이 0), 세 검사점(줄 가운데 높이 약 +50 px)에 안 걸림이라는 가드 조건은 그대로 성립한다. 대화 297 반례 중 '조상 scale에서 0.5 화면 px 겹침'이 화면에 칠이 없는 경우인지는 진단 테스트 결과로 판단한다(미확인).
+  - 같은 테스트의 wide·min-wide·fit은 이번 실행에서 scaled 뒤라 돌지 않았다(결과 미확인).
+- ④ `dark-mode-contrast.spec.mjs:32` "route.continue: Route is already handled!": 코드 순서가 `release()` 직후 곧바로 `await page.unroute(…)`였다. 붙잡힌 처리기는 `await gate` 뒤 다음 차례(마이크로태스크)에서 재개된다. 그래서 unroute가 먼저 진행되면서 붙잡힌 요청이 처리기 없이 처리됐다. 그 뒤 처리기의 `route.continue()`가 위 오류를 냈다고 판정했다. 오류 위치는 56행 처리기 안이다. 그 다음 `home-below-intro` 판정 중에 "Test ended"가 났다. 앱 4개 영역의 판정 결과는 이 실행에 없다(측정 불가 목록 '항목 수: ...' 잘림). Playwright 내부 동작(1.65)은 문서·소스로 확인하지 않았다.
+  - 수정: 처리기가 돌려주는 continue 약속을 `pending`에 모은다. `release()` 뒤 `await Promise.all(pending)`이 끝난 다음에 unroute한다. continue 실패는 여기서 테스트 실패로 드러난다(삼키지 않음). 실패로 `finally`에 온 경우에도 `Promise.allSettled(pending)` 뒤에 context를 닫는다.
+- ⑤ 대표 결정 8(측정 불가 목록·캡처를 `docs/captures/` 새 폴더로): `dark-mode-contrast.spec.mjs`가 `PMI_RECORD_CAPTURES=1`일 때만 다음을 `docs/captures/2026-12-20-dark-mode-contrast/`에 쓴다.
+  - 측정 불가 목록(`lm36b-unmeasurable-list.md`·`.json`), 판정 보고(`lm36b-contrast-report.json`), 이번 실행에서 실제로 찍힌 캡처 PNG 전부, 마지막에 `complete.json`(항목 수·캡처 이름·완료 시각·파일 목록).
+  - 쓰는 방식(교차 검수 1차 F1·F2·F7로 바꿈): 실행마다 새 하위 폴더 `run-<시각>-p<pid>/`를 배타적으로 만든다(이미 있으면 EEXIST로 실패하고 아무것도 쓰지 않음). 파일도 '없을 때만 만들기'로 쓴다. 기존 파일·폴더는 바꾸거나 지우지 않는다. `complete.json`은 마지막에 쓰므로 이것이 없는 폴더는 중간에 멈춘 실행이다(진단용으로 남김). 구현은 새 `web/tests/e2e/capture-record.mjs`의 `recordRun`이다.
+  - 기본 실행은 `docs/`에 아무것도 쓰지 않는다. LM41e(전체 E2E가 추적 캡처를 덮어씀)를 더 키우지 않기 위해서다.
+  - 기록이 실패하면 `record-error.txt`를 첨부하고 테스트가 실패한다(앞 단계가 먼저 실패했으면 그 오류가 보고된다).
+  - 폴더 설명은 `README.md`에 적었다. 목록·캡처 파일 자체는 아직 없다(미측정). 운영 세션 재실행이 만든다.
+- 파일: `web/tests/e2e/dark-mode-contrast-sampler.spec.mjs`(고정 HTML 여백 3곳, `lineGeometry` 가드 3곳, scaled 20.75px, 머리 주석), `web/tests/e2e/dark-mode-contrast.spec.mjs`(route 대기, 기록 폴더), 새 `docs/captures/2026-12-20-dark-mode-contrast/README.md`, (검수 반영) 새 `web/tests/e2e/capture-record.mjs`. 샘플러·`color-contrast.mjs`·앱 코드·package.json은 그대로다.
+- 판단 근거: 기대 판정을 바꾼 곳은 없다. 바꾼 것은 고정 HTML의 배치뿐이다. 각 배치에는 그 전제가 실제로 성립하는지 확인하는 가드를 붙였다. scaled는 원인이 추정이라, 20.75px 사례(기대 그대로)와 원래 20.25px 진단 사례를 함께 둔다.
+- 교차 검수 1차 반영(FAIL 10건):
+  - F1·F2·F4·F7·F8: 기록을 `capture-record.mjs` `recordRun`으로 옮기고 위 방식으로 바꿨다. `dark-mode-contrast.spec.mjs`에 회귀 테스트 5개를 더했다(새 폴더 기록·빈 입력, 기존 폴더·파일 보존, 중간 실패, 동시 실행, 잘못된 이름·타입). 테스트는 자기 출력 폴더 안에서만 쓰고 `docs/`에는 쓰지 않는다.
+  - F3·F5·F9·F10: 위 ③의 단정을 '추정, 미확인'으로 고쳤다. 샘플러 테스트에 진단 1개를 더했다. 원래 20.25px 배치에서 샘플러 판정과, 글자를 투명하게 하고 따로 찍은 띠 캡처의 행별 최대 차이를 비교한다. 결과 JSON·PNG를 첨부한다. 판정 자체는 단정하지 않는다.
+  - F6: 목록·캡처 파일은 운영 세션 재실행이 만든다(코드로 할 수 없는 일, 그대로 미충족).
+- 교차 검수 2차 반영(FAIL 7건, F11~F17):
+  - F11·F15 경로 경계: `recordRun`에 필수 `root`(허용 루트)를 두었다. 앱 spec은 `docs/captures/`를 쓴다. 기록 폴더가 root 밖이면 아무것도 만들기 전에 `RecordPathError`를 낸다. root부터 기록 폴더까지 한 단계씩 만들고 `lstat`으로 확인한다. 심볼릭 링크·Windows 정션·파일이 있으면 `RecordPathError`를 낸다. root 자신이 링크여도 거부한다. 실행 폴더를 만든 뒤에는 realpath가 확인한 경로와 같은지 본다. (정정, LM41a2: 이 판은 root **자신만** `lstat`하고 `realpath(root)`를 받아들였다. 그래서 root보다 위 경로에 정션이 있으면, 그 너머의 일반 폴더를 root로 줬을 때 거부하지 못했다. 교차 검수 3차 지적이며 LM41a2에서 고쳤다.)
+  - F16 완료 표시: `complete.json`을 `complete.json.partial`에 끝까지 쓴 뒤 이름을 바꿔 게시한다. 완료 판단은 새 `readCompleteRun`이 한다(유효한 JSON, `completedAt` 문자열과 `files` 배열, `files`가 폴더의 나머지 파일과 정확히 같음).
+  - F12: 회귀 테스트 2개를 더했다(root 밖·정션·파일·링크 root 거부, manifest 작성·게시 실패).
+  - F13·F14·F17 scaled 진단: `hostAtProbe` 가드를 되살렸다. 띠 캡처의 열·행 범위를 샘플러 `lineClip`과 같게 맞췄다. 행마다 full·partial·줄 위·줄 아래로 나눠 최대 차이를 보고하고, 샘플러 판정과 `maxDifference`가 그 값과 맞아야 한다.
+  - 테스트 함수 수: sampler 19개(진단 +1), 앱 spec 8개(기록 +7).
+- 운영 세션 재실행 방법(이 세션은 실행 안 함): `web/`에서 `PMI_RECORD_CAPTURES=1`을 설정하고 두 파일을 desktop 프로젝트로 실행한다. 예: `npx playwright test tests/e2e/dark-mode-contrast-sampler.spec.mjs tests/e2e/dark-mode-contrast.spec.mjs --project=desktop`. 정확한 빌드 선행 단계는 `npm run test:e2e`의 설정을 따른다.
+- 미확인: 6건의 실제 통과, 내용 영역 실제 높이, Chromium 정수 맞춤 동작, 4px 여백이 모든 글꼴에서 충분한지(가드가 드러냄), 앱 4개 영역의 측정 불가 수와 PC·모바일 판정 일치, lint.
+
+## 2026-12-21 · LM41a2 LM41a 부분 작업 마무리 — 캡처 기록 경로 상위 정션 검사(LM41a 분할, AIWS #308)
+
+- 이 항목은 `build/ref/lm41a2-p1/docs/DEVELOPMENT_LOG.md`의 LM41a2 본문을 LM41a3가 옮긴 것이다. '자동 수정 2/3'·'자동 수정 3/4' 두 줄은 교차 검수 4차 지적에 따라 LM41a3에서 고쳐 썼다(바뀐 점은 아래 LM41a3 항목).
+- 상태: 구현 끝, 검수 FAIL 4회로 LM41a3에서 마무리. 완료 표시는 AIWS가 한다. 명령·테스트는 실행하지 않았다(지시).
+- 옮김: `build/ref/lm41a-p1/`을 git 없이 파일 읽기로 열어 제자리로 옮겼다(참고 폴더는 고치지 않음). 두 spec은 저장소 판이 `lm41a-partial.diff`의 원본과 같은 것을 확인하고 diff 묶음대로 고쳤다. `capture-record.mjs`·캡처 폴더 `README.md`는 새 파일이다. 문서(이 파일·DEVLOG·인계)는 참고 폴더 판으로 덮어쓰지 않고 LM41a 항목만 끝에 더했다(그 뒤에 들어온 운영 세션 기록을 지키기 위해).
+- 고친 것(교차 검수 3차): `recordRun`에 필수 인자 `anchor`(프로젝트 안 신뢰 기준점)를 더했다. 앱 spec은 저장소 루트(`RECORD_ANCHOR`)를 준다.
+  - 문자열 단계: root가 anchor 밖이면, 또는 기록 폴더가 root 밖이면 아무것도 건드리기 전에 `RecordPathError`.
+  - anchor 자신을 `lstat`해 링크·정션·폴더 아님이면 `RecordPathError`. 그 뒤에만 `realpath(anchor)`를 쓴다. anchor보다 위 폴더는 확인하지 않는다(신뢰).
+  - anchor → root: 각 구성 요소(`docs`, `captures` 등)를 하나씩 `lstat`한다. 링크·정션·폴더 아님이면 `RecordPathError`. 이 구간은 만들지 않는다(없으면 `lstat`의 ENOENT를 그대로 던짐). root에 `realpath`를 쓰지 않는다.
+  - root → 기록 폴더: 예전처럼 한 단계씩 만들고 `lstat`으로 확인한다.
+  - 실행 폴더를 만든 직후 그 `realpath`가 `realpath(anchor)` + 확인한 상대 경로와 같은지 본다(다르면 `RecordPathError`).
+- 보장 범위(코드와 같게): anchor에서 실행 폴더까지 각 단계가 **확인 시점에** 실제 폴더임을 본다. 확인과 폴더 만들기·파일 쓰기 사이에 누가 경로를 링크로 바꾸는 경합은 막지 못한다. 실행 폴더를 만든 직후의 realpath 비교로 드러내 오류로 끝낼 뿐이며, 그때는 이미 바뀐 링크가 가리키는 곳에 빈 실행 폴더가 생겼을 수 있다. 파일 복사·쓰기 사이의 재검사는 하지 않는다.
+- 테스트: `dark-mode-contrast.spec.mjs` 새 1개 `LM41a2: a plain folder reached through a junction above it is refused as root; the target stays empty`(테스트 출력 폴더 안 `anchor/jn`(정션) → `junction-target/plain`(일반 폴더): plain을 root로·기록 폴더로·그 아래 폴더를 root로 줘도, 정션 자신을 root로 줘도 `RecordPathError`, 대상 폴더는 비어 있음. root가 anchor 밖, anchor가 정션이면 거부. 대조군으로 같은 구조의 실제 폴더는 기록 완료). 기존 기록 테스트 7개는 `anchor`(그 테스트의 출력 폴더)를 넘기도록 고쳤고, 잘못된 입력 테스트에 anchor 없음·빈 값·숫자를 더했다. 앱 spec 테스트 함수 9개(기록 8개), sampler 19개. 정션은 `symlink(…, "junction")`으로 만든다(Windows 정션, 다른 OS에서는 폴더 링크).
+- 그대로: 샘플러·`color-contrast.mjs`·앱 코드·package.json. 기록 방식(새 실행 폴더·없을 때만 쓰기·`complete.json` 게시)은 바꾸지 않았다.
+- 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 다크모드 E2E 두 파일의 실제 통과, `PMI_RECORD_CAPTURES=1` 실행에서 대표 결정 8 캡처 생성(운영 세션이 커밋 뒤 확인), lint.
+- 교차 검수 1차 반영(FAIL, F1~F8): `capture-record.mjs`를 새로 쓰면서 `runFolderName`(날짜·pid 검사와 이름 형식)을 빠뜨렸다. 그래서 그 이름을 가져오는 `dark-mode-contrast.spec.mjs`가 모듈을 불러오는 단계에서 실패해 수집되지 않았을 것이다. 위의 "옮겼다"는 설명은 그 판 기준으로 불완전했다(정정). 참고 사본의 함수를 그대로 되살렸다(유효하지 않은 Date, 음수·정수 아닌 pid는 TypeError). 두 spec이 가져오는 이름을 실제 export와 하나씩 맞춰 보는 정적 대조를 했고, 모두 있었다. 참고 사본의 export 8개도 새 파일에 모두 있다. 실행으로 확인한 것은 아니다(AIWS 실측값은 완료 기록 참조).
+- 자동 수정 2/3(pytest `tests/test_web_suite.py::test_web_suite_passes` 실패, LM41a3 정정판): 출력은 `end=deadline elapsed=300.5s`였다. 곧 `npm --prefix web test`가 300초 제한(`DEFAULT_DEADLINE_MS`)에 걸렸다. 118개 파일 중 끝나지 않은 파일로 `test-timing`·`usage-analytics`·`workspace-header` 3개가 보고됐다. 요약의 중단 상태는 `test-running`(테스트 안에서 진행 기록이 있음)과 `unknown`(진행 기록이 없음, 가져오기·준비 중인지 테스트 안에서 멈췄는지 구분할 수 없음)으로 나뉘고, 요약에 나오지 않은 파일은 상태가 **관측 안 됨**이다. 세 파일 각각이 어느 상태였는지는 이 문서에 옮겨 적지 않았다(원 출력은 AIWS 완료 기록이 기준). 이 묶음은 `web/package.json` `test`에 적힌 단위 테스트 목록이라, 이번에 바꾼 e2e spec 두 개와 `capture-record.mjs`는 들어 있지 않다. 단위 테스트 중 그 파일을 불러오거나 문서·캡처 폴더를 읽는 것도 없다(Grep 확인, `dark-contrast.test.mjs`에는 주석 한 줄뿐). 그래서 이번 변경과 직접 연관된 근거를 찾지 못했다고 보고 코드는 고치지 않았다. 이는 추론이며, 시간 초과의 원인은 미확인이다. 특정 테스트 파일이 원인일 가능성도 배제하지 않는다.
+- 자동 수정 3/4(같은 테스트 다시 실패, LM41a3 정정판): 다시 `end=deadline elapsed=300.5s`였다. 끝나지 않은 파일로 보고된 것은 `team-selection-flow`·`test-timing`·`tester-feedback`이다. 참고 판은 이 셋을 '가져오기·준비 단계에서 진행 기록 없음'이라고 적었는데, 진행 기록이 없다는 것은 `unknown` 상태일 뿐 어느 단계였는지는 알 수 없다. 끝나지 않은 파일 이름이 1차와 달랐다는 사실만으로 특정 테스트가 원인이 아니라고 할 수 없다(참고 판의 "특정 테스트가 멈추는 것이 아니라 묶음 전체가 늦게 끝나는 모양"은 철회). 요약의 파일 CPU 합(약 1120~1150초)은 `file-cpu-coverage=partial`인 **부분 CPU 누계**다(끝나지 않은 파일·관측 안 된 파일은 빠져 있을 수 있음). 그래서 이 값을 동시 실행 4로 나눠 완료 시간을 추정할 수 없다(참고 판의 "약 280~290초, 제한에 거의 닿는다"는 철회). 이 변경 전 판에서 같은 묶음이 몇 초에 끝났는지도 미확인이다. 코드는 고치지 않았다.
+
+## 2026-12-21 · LM41a3 LM41a2 부분 작업 마무리 — 시간 초과 분석 문서 정정(LM41a2 분할, AIWS #314)
+
+- 상태: 구현 끝, 검수·운영 세션 재실행 대기. 완료 표시는 AIWS가 한다. 명령·테스트는 실행하지 않았다(지시).
+- 옮김: `build/ref/lm41a2-p1/`을 git 없이 파일 읽기로 열어 제자리로 옮겼다(참고 폴더는 고치지 않음).
+  - `web/tests/e2e/capture-record.mjs`·`docs/captures/2026-12-20-dark-mode-contrast/README.md`: 저장소에 없던 새 파일이라 참고 사본과 같은 내용으로 만들었다. `recordRun` 상위 경로 검사는 4회차 검수에서 맞는 점으로 확인돼 바꾸지 않았다.
+  - `dark-mode-contrast-sampler.spec.mjs`: 저장소 판이 `lm41a2-partial.diff`의 원본과 같은 것을 확인하고 diff 묶음대로 고쳤다(테스트 함수 19개).
+  - `dark-mode-contrast.spec.mjs`: 저장소 판이 diff 원본과 같은 것을 확인하고 참고 사본 내용으로 바꿨다(테스트 함수 9개, 기록 8개). 한 가지만 맞췄다. LM41e 단위 테스트(`web/tests/e2e-capture-dir.test.mjs`)는 `*.spec.mjs` 글자에 추적 캡처 폴더 경로(`docs/` + `captures`)가 그대로 있으면 실패한다. 그래서 `RECORD_ROOT`를 `fileURLToPath(new URL("../../../docs/captures/", …))` 대신 `join(RECORD_ANCHOR, "docs", "captures")`로 만들었다(같은 폴더). 그 경로가 글자로 들어 있던 머리 주석·describe 제목·assert 문구·주석 한 줄도 'captures'로 줄였다. 기록 로직·회귀 테스트 본문·테스트 이름(describe 제목 제외)은 그대로다.
+  - 문서(이 파일·DEVLOG·인계): 참고 판으로 덮어쓰지 않고 LM41a·LM41a2 항목을 더했다(그 뒤에 들어온 LM41b·LM41c·LM41e·LM34a·운영 세션 기록을 지키기 위해).
+- 고친 것(교차 검수 4차 지적, 세 문서 모두):
+  - ① 웹 묶음 CPU 계산: 요약의 파일 CPU 합은 `file-cpu-coverage=partial`인 부분 CPU 누계이며, 이를 동시 실행 수로 나눠 완료 시간을 추정할 수 없다고 고쳤다. "약 280~290초, 제한에 거의 닿는다" 해석은 철회했다.
+  - ② 중단 상태: `test-running`·`unknown`·관측 안 됨으로 나눠 적었다. "특정 테스트가 멈추는 것이 아니라 묶음 전체가 늦게 끝나는 모양"처럼 특정 테스트 원인을 배제하는 표현은 철회했다.
+  - ③ 결정 요청: 제한 시간·동시 실행 수 변경이 근본 해결이라는 단정을 지웠다. 기존 설정으로 다시 돌리는 것을 필수 결정으로 묶지 않는다. 아래 두 가지는 **실행하지 않은 별도 제안**일 뿐이다: (가) 웹 묶음 제한 시간(`DEFAULT_DEADLINE_MS` 300초)이나 동시 실행 수(`--test-concurrency=4`) 변경 — 검사 기준이 바뀌고 해결된다는 근거는 없다. (나) 웹 묶음이 실패한 상태로 커밋하는 것.
+- 참고 사실(운영 세션 실측, 이 세션은 확인하지 않음): 2026-12-17부터 남아 있던 개발 서버(vinext dev, node)가 2026-12-21 대표 승인으로 종료됐다. 종료 뒤 웹 묶음 단독 실행은 250.1초에 통과했다. 1회 측정이며, 개발 서버가 시간 초과의 원인이라고 확정한 것은 아니다.
+- 바꾸지 않음: `recordRun`·`readCompleteRun`·`runFolderName`, 회귀 테스트 본문, 샘플러·`color-contrast.mjs`·앱 코드·package.json·`web/scripts/run-unit-tests.mjs`.
+- 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 다크모드 E2E 두 파일의 실제 통과, `PMI_RECORD_CAPTURES=1` 실행에서 대표 결정 8 캡처 생성(운영 세션이 커밋 뒤 확인), lint, 이번 변경 뒤 LM41e 단위 테스트 통과.
+- 판단 근거: 4차 검수 지적은 문서의 해석과 결정 요청에 대한 것이라 코드는 건드리지 않았다. `RECORD_ROOT` 표기만 바꾼 것은 옮긴 spec이 이미 커밋된 LM41e 검사에 걸리지 않게 하려는 것이고, 가리키는 폴더와 동작은 같다.

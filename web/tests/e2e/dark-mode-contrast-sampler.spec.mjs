@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { CHANNEL_TOLERANCE, PAGE_COLOR, VERDICT, contrastRatio, paintTextOnChain } from "../color-contrast.mjs";
+import { CHANNEL_TOLERANCE, PAGE_COLOR, VERDICT, contrastRatio, paintTextOnChain, parseColor } from "../color-contrast.mjs";
+import { decodePng } from "../png-pixels.mjs";
 import { checkRegion, markdownList } from "./dark-contrast-sampler.mjs";
 
 // LM36b regressions for dark-contrast-sampler.mjs on fixed HTML (page.setContent; the app is not used):
@@ -15,16 +16,22 @@ import { checkRegion, markdownList } from "./dark-contrast-sampler.mjs";
 // LM36d 교차 검수 1차: a currentColor border under the text (F1), paint in the strip a scaled form field would lose
 // (F2) and an injected restore failure (F4) each have a regression test.
 // Viewport-independent, so it runs in the desktop project only (skipped once per test in mobile-width).
+// LM41a (2026-12-20 real run): the "line box" the sampler captures is the text node's client rect, i.e. the font's
+// content area, which on the run machine is taller than the 20px line-height (a text at y = 0 got "line box off
+// screen"; a 20px-high background did not cover the captured rows). The fixture premise "the background box holds the
+// whole line box" is restored with 4px of padding (#case-plain top, the faded panel, #panel), and each of those tests
+// now has a guard that fails if a browser lays the line box outside it, instead of changing the expected verdicts.
 const FIXTURE = `<!doctype html><html><head><meta charset="utf-8"><style>
   html { background: ${PAGE_COLOR}; }
   body { margin: 0; background: transparent; color: #ececea; font: 16px/20px sans-serif; }
   section { margin: 0 0 24px; }
   p { margin: 0; }
+  #case-plain { padding-top: 4px; }
   #pseudo-box { position: relative; }
   #pseudo-box::before { content: ""; position: absolute; inset: 0; background: linear-gradient(#fff, #000); z-index: -1; }
 </style></head><body>
   <section id="case-plain"><p>평범한 글자</p></section>
-  <section id="case-fade"><p style="opacity: 0.6; background: #fff; color: #000">흐린 흰 패널 위 검은 글자</p></section>
+  <section id="case-fade"><p style="opacity: 0.6; background: #fff; color: #000; padding: 4px 0">흐린 흰 패널 위 검은 글자</p></section>
   <section id="case-lines" style="position: relative; width: 200px">
     <canvas width="200" height="16" style="position: absolute; left: 0; top: 22px; width: 200px; height: 16px"></canvas>
     <p id="lines-text" style="position: relative; z-index: 1; width: 200px">첫 줄은 빈 바탕 위에 있고 둘째 줄 밑에만 그림이 깔려 있는 긴 글자입니다 셋째 줄까지 이어집니다</p>
@@ -47,6 +54,24 @@ const judgeScope = async (page, id, scope, extra = {}) => {
   const { report } = await checkRegion(page, { view, id, region: region(scope), sink, capture: okCapture, ...extra });
   return { report, sink, verdicts: verdicts(report) };
 };
+/**
+ * LM41a guard: the line boxes (client rects of the own text nodes of `text`, as the sampler reads them) — how many,
+ * whether all lie fully on screen, and whether all lie inside the border box of `box` (null when no box is given).
+ */
+const lineGeometry = (page, text, box = null) => page.evaluate(([textSelector, boxSelector]) => {
+  const el = document.querySelector(textSelector);
+  const lines = [...el.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim()).flatMap((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+  });
+  const outer = boxSelector ? document.querySelector(boxSelector).getBoundingClientRect() : null;
+  return {
+    lines: lines.length,
+    onScreen: lines.every((r) => r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight),
+    inside: outer ? lines.every((r) => r.left >= outer.left && r.top >= outer.top && r.right <= outer.right && r.bottom <= outer.bottom) : null,
+  };
+}, [text, box]);
 
 /**
  * Browser side: replace the LM36d case (style sheet `css`, a section with `html` at the end of <body>), then move
@@ -109,6 +134,8 @@ test.describe("LM36b contrast sampler regressions", () => {
   });
 
   test("plain text on the page colour passes with a chain up to <html>, and its hidden-text capture is uniform", async ({ page }) => {
+    // LM41a guard: the whole line box is on screen (without the 4px top padding its top was above y = 0).
+    expect(await lineGeometry(page, "#case-plain p")).toMatchObject({ lines: 1, onScreen: true });
     const { report, sink } = await judgeScope(page, "plain", "#case-plain");
     expect(report.verdict).toBe(VERDICT.PASS);
     expect(report.items).toHaveLength(1);
@@ -121,6 +148,8 @@ test.describe("LM36b contrast sampler regressions", () => {
   });
 
   test("opacity fades the white panel and the black text together (F6)", async ({ page }) => {
+    // LM41a guard: every captured row lies on the faded white panel (its border box, padding included).
+    expect(await lineGeometry(page, "#case-fade p", "#case-fade p")).toMatchObject({ lines: 1, onScreen: true, inside: true });
     const { report } = await judgeScope(page, "fade", "#case-fade");
     const [item] = report.items;
     // The text colour is not pre-faded; the opacity is in the chain.
@@ -330,7 +359,14 @@ test.describe("LM36b contrast sampler regressions", () => {
     // 검수 2차 F8–F14 and the conversation-297 review. Each ::after reaches 0.3–0.5px past its host into the line:
     //   round  — host 20.6px high, ::after height 21px (text line top at host top + 20.6);
     //   fixed  — the same with position: fixed inside a `contain: layout` host (its containing block);
-    //   scaled — host scale(2), ::after 20.25 local px (40.5 viewport px; text line top at host top + 40);
+    //   scaled — host scale(2), ::after 20.75 local px (41.5 viewport px; text line top at host top + 40). LM41a: the
+    //            LM36d value 20.25 local px (reach 0.5 viewport px) came out "pass" in the 2026-12-20 real run. What is
+    //            known: the sampler returned pass, i.e. every captured pixel was within CHANNEL_TOLERANCE (1) of the
+    //            page colour — not necessarily identical. The cause (paint snapped in local px before the scale, or a
+    //            sampler defect) is a guess, not confirmed (원인 추정, 미확인); the 20.25 case is kept unchanged in the
+    //            "LM41a diagnosis" test below, which checks the sampler against an independent capture. 20.75 local px
+    //            reaches 1.5 viewport px, so row "host top + 40" should be painted whether the paint is snapped or
+    //            anti-aliased; it is still a scaled-host overflow outside the host box and the sampled points;
     //   wide / min-wide — host 200.6px wide, ::after width / min-width 201px (text beside the host, line left at
     //            host left + 200.7, 0.3px under the ::after).
     // fit is the control: a ::after inside the host → passes.
@@ -342,7 +378,7 @@ test.describe("LM36b contrast sampler regressions", () => {
       #bound-host.fixed { contain: layout; }
       #bound-host.fixed::after { position: fixed; }
       #bound-host.scaled { transform: scale(2); transform-origin: 0 0; }
-      #bound-host.scaled::after { height: 20.25px; }
+      #bound-host.scaled::after { height: 20.75px; }
       #bound-host.wide, #bound-host.min-wide { width: 200.6px; }
       #bound-host.wide::after { width: 201px; }
       #bound-host.min-wide::after { min-width: 201px; }
@@ -366,6 +402,81 @@ test.describe("LM36b contrast sampler regressions", () => {
     const fit = await page.evaluate(PLACE, { css, html: html("fit"), host: "#bound-host", text: "#bound-text", edge: "top", at: { from: "top", offset: 20.6 } });
     expect(fit.hostAtProbe).toBe(false);
     expect((await judgeScope(page, "bound-fit", "#bound-text")).verdicts).toEqual([[VERDICT.PASS, null]]);
+  });
+
+  test("LM41a diagnosis: the original LM36d scaled case (20.25 local px) — the sampler agrees with an independent capture", async ({ page }, testInfo) => {
+    // 교차 검수 1차 F5/F9, 2차 F13/F14/F17: the 2026-12-20 run gave "pass" for this case. Why is NOT asserted here
+    // (the cause is only a guess); this test keeps the original geometry (with all three LM36d guards, hostAtProbe
+    // included) and checks the sampler against a capture of its own: the text is made transparent and a strip is
+    // captured with page.screenshot (device scale) over the columns the sampler's lineClip takes (floor(left) …
+    // ceil(right)) and from 3 CSS px above floor(top) to 3 CSS px below ceil(bottom). Each device-pixel row's largest
+    // channel difference from the page colour is reported, with the row's class:
+    //   sampler — inside floor(top) … ceil(bottom), the rows lineClip captures (partly covered edge rows included);
+    //   full    — sampler rows lying wholly inside the line box; partial — sampler rows that are not;
+    //   above   — rows that end at or above the line top (the ::after must show there: paint exists and is seen).
+    // The sampler's verdict must follow the same rows: largest difference over the sampler rows > CHANNEL_TOLERANCE
+    // ⇔ "background-not-uniform", otherwise "pass"; its own maxDifference must equal that largest difference. The
+    // rows, the verdict and the PNG are attached for the 대표.
+    const css = `
+      #bound-host { position: relative; width: 200px; height: 20px; transform: scale(2); transform-origin: 0 0; }
+      #bound-host::after { content: ""; position: absolute; inset: 0 160px 0 0; background: #fff; height: 20.25px; }
+    `;
+    const g = await page.evaluate(PLACE, {
+      css, html: '<div id="bound-host"></div><p id="bound-text">경계 바로 밖 글자</p>',
+      host: "#bound-host", text: "#bound-text", edge: "top", at: { from: "top", offset: 40 },
+    });
+    expect(g.touchesHost).toBe(false);
+    expect(g.hostAtProbe).toBe(true);
+    expect(g.hostAtPoints).toBe(0);
+    const { report } = await judgeScope(page, "bound-scaled-lm36d", "#bound-text");
+    const [item] = report.items;
+
+    const strip = await page.evaluate(() => {
+      const text = document.querySelector("#bound-text");
+      text.style.color = "transparent";
+      text.style.textShadow = "none";
+      const range = document.createRange();
+      range.selectNodeContents(text.firstChild);
+      const [line] = range.getClientRects();
+      const x = Math.floor(line.left);
+      const top = Math.floor(line.top);
+      const bottom = Math.ceil(line.bottom);
+      return {
+        line: { left: line.left, top: line.top, right: line.right, bottom: line.bottom },
+        sampler: { top, bottom },
+        clip: { x, y: top - 3, width: Math.ceil(line.right) - x, height: bottom - top + 6 },
+        dpr: window.devicePixelRatio,
+      };
+    });
+    const png = await page.screenshot({ clip: strip.clip, scale: "device", animations: "disabled" });
+    const image = decodePng(png);
+    const pageColor = parseColor(PAGE_COLOR);
+    const rows = [];
+    for (let row = 0; row < image.height; row += 1) {
+      let max = 0;
+      for (let col = 0; col < image.width; col += 1) {
+        const i = (row * image.width + col) * 4;
+        max = Math.max(max, Math.abs(image.data[i] - pageColor.r), Math.abs(image.data[i + 1] - pageColor.g),
+          Math.abs(image.data[i + 2] - pageColor.b), 255 - image.data[i + 3]);
+      }
+      const top = strip.clip.y + row / strip.dpr;
+      const bottom = strip.clip.y + (row + 1) / strip.dpr;
+      const sampler = top >= strip.sampler.top && bottom <= strip.sampler.bottom;
+      const full = sampler && top >= strip.line.top && bottom <= strip.line.bottom;
+      const kind = sampler ? (full ? "full" : "partial") : bottom <= strip.line.top ? "above" : "below";
+      rows.push({ row, top, bottom, kind, max });
+    }
+    const maxOf = (...kinds) => Math.max(0, ...rows.filter((r) => kinds.includes(r.kind)).map((r) => r.max));
+    const summary = { samplerMax: maxOf("full", "partial"), fullMax: maxOf("full"), partialMax: maxOf("partial"), aboveMax: maxOf("above") };
+    const diagnosis = { guard: g, verdict: item.verdict, reason: item.reason, uniformity: item.uniformity ?? null, strip, summary, rows };
+    await testInfo.attach("lm41a-scaled-diagnosis.json", { body: `${JSON.stringify(diagnosis, null, 2)}\n`, contentType: "application/json" });
+    await testInfo.attach("lm41a-scaled-strip.png", { body: png, contentType: "image/png" });
+
+    expect(rows.some((r) => r.kind === "full" || r.kind === "partial"), "the strip holds the sampler's rows").toBe(true);
+    expect(summary.aboveMax, "the ::after is painted above the line").toBeGreaterThan(CHANNEL_TOLERANCE);
+    const expected = summary.samplerMax > CHANNEL_TOLERANCE ? [VERDICT.UNMEASURABLE, "background-not-uniform"] : [VERDICT.PASS, null];
+    expect([item.verdict, item.reason], JSON.stringify(summary)).toEqual(expected);
+    expect(item.uniformity?.maxDifference, "the sampler saw the same largest difference").toBe(summary.samplerMax);
   });
 
   test("LM36d: a ::after enlarged by its own zoom, and a ::before float overflowing to the left, are background-not-uniform", async ({ page }) => {
@@ -411,7 +522,7 @@ test.describe("LM36b contrast sampler regressions", () => {
       const style = document.createElement("style");
       style.textContent = `
         #case-tolerance { position: relative; width: 600px; height: 120px; }
-        #panel { opacity: 0.6; background: rgba(255, 255, 255, 0.07); width: 300px; }
+        #panel { opacity: 0.6; background: rgba(255, 255, 255, 0.07); width: 300px; padding: 4px 0; }
         #patch-text { position: absolute; left: 0; top: 60px; margin: 0; white-space: nowrap; }
         #patch-host { position: absolute; left: 0; top: 0; width: 0; height: 0; }
         #patch-host::after { content: ""; position: absolute; width: 4px; height: 4px; left: var(--x); top: var(--y); background: var(--patch); }
@@ -422,6 +533,8 @@ test.describe("LM36b contrast sampler regressions", () => {
       section.innerHTML = '<div id="panel"><p id="panel-text">반투명 패널 위 글자</p></div><div id="patch-host"></div><p id="patch-text">한 픽셀 차이 조각 위 글자</p>';
       document.body.append(section);
     });
+    // LM41a guard: the line box lies inside the panel (padding included), so every captured pixel is panel colour.
+    expect(await lineGeometry(page, "#panel-text", "#panel")).toMatchObject({ lines: 1, onScreen: true, inside: true });
     const panel = await judgeScope(page, "tolerance-panel", "#panel");
     const [item] = panel.report.items;
     expect([item.verdict, item.reason]).toEqual([VERDICT.PASS, null]);

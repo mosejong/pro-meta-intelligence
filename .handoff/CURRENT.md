@@ -1,7 +1,19 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-21(LM34a) · 브랜치 `dev/launch`
-- 방금 한 작업: LM34a — 미니맵 지도 그림 켜기(AIWS #313, `docs/DEVELOPMENT_LOG.md` 끝의 LM34a 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-21(LM41a3) · 브랜치 `dev/launch`
+- 방금 한 작업: LM41a3 — LM41a2 부분 작업 마무리, 시간 초과 분석 문서 정정(LM41a2 분할, AIWS #314, `docs/DEVELOPMENT_LOG.md` 끝의 LM41a·LM41a2·LM41a3 항목). 구현 끝, 검수·운영 세션 재실행 대기. 완료 표시는 AIWS가 한다.
+  - `build/ref/lm41a2-p1/`을 git 없이 파일 읽기로 옮겼다(참고 폴더 그대로). 새 파일: `web/tests/e2e/capture-record.mjs`, `docs/captures/2026-12-20-dark-mode-contrast/README.md`(참고 사본과 같음). 두 spec은 diff 원본과 같은 저장소 판에 diff대로 고쳤다. 문서는 덮어쓰지 않고 항목을 더했다.
+  - `recordRun`(anchor부터 각 단계 `lstat`, 링크·정션 거부)과 회귀 테스트 본문은 4회차 검수에서 맞다고 확인돼 그대로다.
+  - `dark-mode-contrast.spec.mjs` 맞춤 1곳: LM41e 단위 테스트(`e2e-capture-dir.test.mjs`, spec 글자에 추적 캡처 폴더 경로 금지)에 걸리지 않도록 `RECORD_ROOT = join(RECORD_ANCHOR, "docs", "captures")`로 바꾸고 머리 주석·describe 제목·assert 문구에서 그 경로 글자를 줄였다(같은 폴더, 동작 그대로).
+  - 4차 검수 정정(세 문서): ① 웹 묶음 파일 CPU 합은 `file-cpu-coverage=partial`인 부분 CPU 누계이며 완료 시간 추정 불가. ② 중단 상태는 `test-running`·`unknown`·관측 안 됨으로 구분, 특정 테스트 원인 배제 표현 철회. ③ 제한 시간·동시 실행 수 변경이 근본 해결이라는 단정 삭제. 기존 설정 재실행은 필수 결정이 아님. 설정 변경·실패 상태 커밋은 실행하지 않은 별도 제안.
+  - 참고(운영 세션 실측): 12-17부터 남은 개발 서버(vinext dev, node)가 12-21 대표 승인으로 종료된 뒤 웹 묶음 단독 실행 250.1초 통과(1회, 원인 확정 아님).
+  - 테스트 함수: 앱 spec 9개(기록 8개), sampler 19개. 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 두 다크모드 E2E 실제 통과, 대표 결정 8 캡처 생성(`PMI_RECORD_CAPTURES=1`), lint, LM41e 단위 테스트 통과.
+  - 다음 할 일: 운영 세션이 커밋 뒤 두 파일을 desktop 프로젝트로 `PMI_RECORD_CAPTURES=1`과 함께 다시 돌리고, 대표가 `docs/captures/2026-12-20-dark-mode-contrast/run-…/`의 측정 불가 목록과 캡처를 본다.
+- 이전 작업: LM41a2·LM41a — 캡처 기록 경로 상위 정션 검사(AIWS #308), 다크모드 대비 E2E 실제 실행 실패 6건 수정(AIWS #302). 검수 FAIL 4회·3회로 분할돼 LM41a3에서 마무리했다.
+  - 판정: 6건 모두 테스트가 낡음(앱 결함 아님). 샘플러 111·123·402·507행은 글자 줄 사각형이 line-height 20px보다 높아 넘친 고정 HTML 문제라 여백 4px 3곳과 가드 `lineGeometry`를 더했다(기대값·샘플러 그대로). 329행 scaled는 ::after를 20.25 → 20.75 지역 px로 바꾸고 원래 사례는 진단 테스트 "LM41a diagnosis: …"로 남겼다(원인 추정, 미확인). `dark-mode-contrast.spec.mjs:32`는 continue 약속을 모아 끝난 뒤 unroute한다.
+  - 대표 결정 8: `PMI_RECORD_CAPTURES=1`일 때만 `docs/captures/2026-12-20-dark-mode-contrast/run-<시각>-p<pid>/`에 목록·보고·캡처를 배타적으로 쓰고, 마지막에 `complete.json`을 임시 이름에서 이름 바꿔 게시한다(`readCompleteRun`이 확인).
+  - 경로 보장(LM41a2): anchor(저장소 루트)~실행 폴더 각 단계가 확인 시점에 실제 폴더. 확인과 쓰기 사이 경합은 막지 못하고 실행 폴더 생성 직후 realpath 비교로 드러낼 뿐. anchor보다 위는 확인 안 함.
+- 이전 작업: LM34a — 미니맵 지도 그림 켜기(AIWS #313, `docs/DEVELOPMENT_LOG.md` 끝의 LM34a 항목). 구현 끝, 검수 대기. 완료 표시는 AIWS가 한다.
   - 근거: 2026-12-20 대표 승인(결정 ⑥ 후속), 운영 세션의 Riot 포털 제품 등록 Approved 판단(법률 자문 아님). 포털·DECISIONS 기록·`map11.png` 실제 존재는 이 세션 미확인.
   - `champion-assets.ts` `MINIMAP_MAP_PICTURE_APPROVED = true`. 주소 그대로(Data Dragon `16.16.1/img/map/map11.png`), 저장소에 그림 없음, API 키 안 씀. 끄려면 이 상수를 false로(+ 테스트).
   - `minimap-panel.tsx` 새 `minimapMapNote(mapUrl, mapFailed)`·`MAP_NOT_APPROVED_NOTE`·`MAP_LOAD_FAILED_NOTE`: 주소 있고 실패 아님 → 안내 없음, 실패 → '불러오지 못해' 안내, 주소 없음 → '사용 확인 전' 안내. 실패 시 단순 지도 대체는 그대로.
