@@ -2,6 +2,12 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-21 · LM41f 커밋 뒤 실제 다크모드 E2E 재확인(운영 세션)
+
+- 실행: `npm run build:pages` 뒤 `dark-mode-contrast`·`dark-mode-contrast-sampler` 2개 파일, 2026-12-21 11:05, 실행 전 여유 메모리 6.9GiB·Hub 작업 0. 기록 환경 변수 없이 기본 실행.
+- 결과(실측): 30개 통과, 1개 실패, 31개 건너뜀, 35.6초. 로그 `build/e2e-20261221c/run.log`(Git 무시).
+- LM41f 확인: 12-21 오전 실패했던 `dark-mode-contrast.spec.mjs:52`(PC·모바일 판정 비교)가 통과했다.
+- 새 실패: LM41f가 더한 `dark-mode-contrast-sampler.spec.mjs:853` [desktop]의 사전 확인 `smoothGuard`(850행, 기대 0·실제 28). LM41f 시험 3개만 desktop에서 3번씩 다시 돌리면 9개 모두 통과(8.6초) — 함께 돌 때만 나는 시간 의존 실패로 본다(추정). 후속 LM41g로 등록.
 ## 2026-12-21 · LM41f 다크모드 대비 E2E의 PC·모바일 판정 불일치 정리(AIWS #316)
 
 - 상태: 구현 끝, 검수·운영 세션 재실행 대기.
