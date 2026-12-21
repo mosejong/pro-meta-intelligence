@@ -1,7 +1,13 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-21(LM41f) · 브랜치 `dev/launch`
-- 방금 한 작업: LM41f — 다크모드 대비 E2E의 PC·모바일 판정 불일치 정리(AIWS #316, `docs/DEVELOPMENT_LOG.md` 끝의 LM41f 항목). 구현 끝, 검수·운영 세션 재실행 대기. 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-21(LM41g) · 브랜치 `dev/launch`
+- 방금 한 작업: LM41g — LM41f 새 시험의 시간 의존 실패 정리(AIWS #317, `docs/DEVELOPMENT_LOG.md` 끝의 LM41g 항목). 구현 끝, 검수·운영 세션 재실행 대기. 완료 표시는 AIWS가 한다.
+  - 고친 것(`web/tests/e2e/dark-mode-contrast-sampler.spec.mjs`의 `smoothGuard`만): 부드러운 스크롤이 끝날 때까지(문단 중심이 화면 중심 1px 이내, 100ms 간격 두 번 같은 `scrollY`, 최대 10초) 기다린 뒤 순간 스크롤로 맨 위로 가서, 바로 0이고 `STAY_MS`(300ms) 동안 25ms마다 주기적으로 관측한 위치가 모두 0인지 확인한다(관측 사이 순간까지 보장하지는 않음). 프레임 수에 기대지 않는다. 샘플러·판정·기대값은 그대로다.
+  - 코드 재확인: 샘플러가 직접 부르는 페이지 스크롤 4곳(`hitBlock` 2곳, `hideItemText`, `lineClip`)은 모두 `behavior: "instant"`다. 다른 스크롤 원인(focus·click 등)은 없다. 이것은 "측정 시작 때 진행 중인 스크롤이 없다"는 보장과 다르며, 그 보장은 미확인이다.
+  - 예외 후보: 영역 보고 뒤 첨부 캡처 `locator.screenshot`의 Playwright 스크롤(부드럽게 도는지 미확인). 정정(검수 1차): 위치 검사 `lineMovedDuringCapture`는 숨긴 글자 배경 캡처 전후에만 적용되고, 첨부 캡처에는 없다. 첨부 캡처가 일으킬 수 있는 스크롤과 다음 영역의 측정 시작 전체를 보호하는지는 미확인이다(처음 판의 "측정 불가로 남는다"는 철회). 확인은 후속 후보(나중 결정).
+  - 테스트: 새 함수 0개(sampler 22개 그대로). 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 실제 통과, 여러 시험을 함께 돌릴 때 재발 여부.
+  - 다음 할 일: 운영 세션이 커밋 뒤 `dark-mode-contrast.spec.mjs`·`dark-mode-contrast-sampler.spec.mjs`를 실제로 다시 돌린다.
+- 이전 작업: LM41f — 다크모드 대비 E2E의 PC·모바일 판정 불일치 정리(AIWS #316, `docs/DEVELOPMENT_LOG.md` 끝의 LM41f 항목). 구현 끝, 검수·운영 세션 재실행 대기. 완료 표시는 AIWS가 한다.
   - 판정(검수 1차 반영): 스크롤 경합 가설이다. 실제 항목별 원인과 앱 결함 여부는 미확인이다. 앱 `html { scroll-behavior: smooth }`(`globals.css` 5행) 때문에 샘플러의 `scrollIntoView`·`scrollBy`가 부드럽게 움직였다. 그래서 가림 판정과 clip이 움직이기 전이나 도중의 줄 사각형으로 읽힐 수 있었다. 항목별 이유와 `firstMismatch`는 `trace.zip` 안에만 있어 미확인이다. 측정 불가 PNG는 글자가 보이는 요소 캡처라 원인을 보여 주지 않는다. 모바일 아래 메뉴, 화면 폭에 따른 줄 배치도 남은 후보다.
   - 고친 것(`web/tests/e2e/dark-contrast-sampler.mjs`만): 스크롤 4곳(`hitBlock` 2곳, `hideItemText`, `lineClip`)을 모두 `behavior: "instant"`로 바꿨다. 새 `lineMovedDuringCapture`는 캡처 뒤 줄 사각형·스크롤 위치가 자를 때와 다르면 `background-capture-failed`(`line box moved during capture (…)`)로 둔다. 캡처 전후 위치 차이만 검출하며, 도중에 움직였다 돌아온 경우는 잡지 못한다. 기대값, `compareViewVerdicts` 단언, 앱 spec, 대표 결정 8은 그대로다.
   - 테스트: `dark-mode-contrast-sampler.spec.mjs` 새 3개(19 → 22개, desktop만). 내용은 smooth 고정 HTML 통과(여백 `calc(100vh - 60px)`로 정정), 캡처 뒤 위치가 바뀌면 측정 불가, 화면 밖 여러 줄 대상의 가림 판정·캡처 통과다. 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 실제 통과, 앱 spec PC·모바일 일치.

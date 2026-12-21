@@ -23,6 +23,7 @@ import { checkRegion, markdownList } from "./dark-contrast-sampler.mjs";
 // now has a guard that fails if a browser lays the line box outside it, instead of changing the expected verdicts.
 // LM41f: three tests at the end (SMOOTH_FIXTURE, OFFSCREEN_FIXTURE) — scrolling under html { scroll-behavior: smooth }
 // (capture, and hit test of an off-screen multi-line target) and a page found moved after the capture.
+// LM41g: smoothGuard waits for the smooth scroll to end before the instant scroll to the top (no frame counting).
 const FIXTURE = `<!doctype html><html><head><meta charset="utf-8"><style>
   html { background: ${PAGE_COLOR}; }
   body { margin: 0; background: transparent; color: #ececea; font: 16px/20px sans-serif; }
@@ -832,7 +833,16 @@ test.describe("LM36b contrast sampler regressions", () => {
     <section id="case-smooth"><p>부드럽게 움직이는 화면 아래 글자</p></section>
     <div id="bright" style="height: 1200px; background: #ffffff"></div>
   </body></html>`;
-  /** Guard: smooth scrolling really animates here (nothing moves synchronously), then back to the top instantly. */
+  /**
+   * Guard: smooth scrolling really animates here (nothing moves synchronously), then back to the top instantly.
+   * LM41g (2026-12-21 real run, desktop, with the other spec files: scrollY 28 two frames after the instant
+   * scrollTo): an instant scroll issued while the smooth one is still running did not reliably win within a fixed
+   * number of frames under load. So the guard no longer races the animation: it waits (by time, not frames) until
+   * the smooth scroll has ended at its target, then scrolls to the top instantly and checks that the position,
+   * observed every 25ms for STAY_MS of wall-clock time, is always 0 (periodic observation: moments between two reads
+   * are not covered). Only this precondition changed; the sampler and the tests' expectations did not.
+   */
+  const STAY_MS = 300;
   const smoothGuard = async (page) => {
     const seen = await page.evaluate(() => {
       const p = document.querySelector("#case-smooth p");
@@ -842,12 +852,29 @@ test.describe("LM36b contrast sampler regressions", () => {
     });
     expect(seen, "smooth scrolling animates in this browser").toEqual({ behavior: "smooth", before: 0, immediately: 0 });
     await expect.poll(() => page.evaluate(() => window.scrollY), { message: "the smooth scroll started" }).toBeGreaterThan(0);
-    // An instant scroll ends the running smooth one; two frames later the page must still be at the top.
-    const settled = await page.evaluate(() => new Promise((resolve) => {
+    // Ended = the paragraph is centred (within 1px) and scrollY reads the same twice 100ms apart.
+    await expect.poll(() => page.evaluate(() => new Promise((resolve) => {
+      const first = window.scrollY;
+      setTimeout(() => {
+        const r = document.querySelector("#case-smooth p").getBoundingClientRect();
+        const centred = Math.abs((r.top + r.bottom) / 2 - window.innerHeight / 2) <= 1;
+        resolve(centred && window.scrollY === first && first > 0);
+      }, 100);
+    })), { message: "the smooth scroll ended at its target", timeout: 10_000 }).toBe(true);
+    // No animation is running now: the instant scroll lands at 0 at once, and every read in STAY_MS (every 25ms) is 0.
+    const settled = await page.evaluate((stayMs) => new Promise((resolve) => {
       window.scrollTo({ top: 0, behavior: "instant" });
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve(window.scrollY)));
-    }));
-    expect(settled).toBe(0);
+      const now = window.scrollY;
+      const values = new Set([now]);
+      const start = performance.now();
+      const tick = () => {
+        values.add(window.scrollY);
+        if (performance.now() - start < stayMs) setTimeout(tick, 25);
+        else resolve({ now, values: [...values] });
+      };
+      setTimeout(tick, 25);
+    }), STAY_MS);
+    expect(settled, "back at the top instantly and kept there").toEqual({ now: 0, values: [0] });
   };
 
   test("LM41f: with html scroll-behavior smooth the hidden-text capture waits for no animation and passes plain text", async ({ page }) => {
