@@ -9,6 +9,15 @@ import { enterDraftWorkspace } from "./studio-panels.mjs";
 const root = "/pro-meta-intelligence/";
 const CORE = /\/feed\/current\.json(\?.*)?$/;
 const COMPANIONS = /\/feed\/(collection-status|current-creator|history-status|decision-outcomes|ai-validation|schedule|schedule-changes)\.json(\?.*)?$/;
+// LM41d: LM24's build switch (VITE_SCHEDULE_ENABLED, default off, `schedule-launch.ts`) stops the two
+// schedule requests (`radar-dashboard.tsx` `SCHEDULE_ENABLED && guard(loadScheduleAndChanges…)`), so the
+// default build asks for 5 companions, not 7. The build and this run must use the same switch value
+// (same rule as rendered-html.test.mjs / schedule-launch.test.mjs).
+const SCHEDULE_ON = process.env.VITE_SCHEDULE_ENABLED?.trim().toLowerCase() === "true";
+const ALWAYS_COMPANIONS = ["ai-validation", "collection-status", "current-creator", "decision-outcomes", "history-status"];
+const SCHEDULE_COMPANIONS = ["schedule", "schedule-changes"];
+const EXPECTED_COMPANIONS = [...ALWAYS_COMPANIONS, ...(SCHEDULE_ON ? SCHEDULE_COMPANIONS : [])].sort();
+const companionName = (url) => COMPANIONS.exec(new URL(url).pathname)?.[1] ?? null;
 const feed = JSON.parse(readFileSync(new URL("../../public/feed/current.json", import.meta.url), "utf8"));
 const withPatch = (patch_id) => JSON.stringify({ ...feed, patch_id });
 const json = (body) => ({ status: 200, contentType: "application/json", body });
@@ -34,10 +43,12 @@ function trackErrors(page) {
 test("slow companion files do not block the draft once the core feed is verified", async ({ page }) => {
   const errors = trackErrors(page);
   const gate = deferred();
-  let companionRequests = 0;
+  const requested = [];
+  let answered = 0;
   await page.route(COMPANIONS, async (route) => {
-    companionRequests += 1;
+    requested.push(companionName(route.request().url()));
     await gate.promise;
+    answered += 1;
     await route.continue().catch(() => undefined);
   });
   await page.goto(root);
@@ -50,7 +61,10 @@ test("slow companion files do not block the draft once the core feed is verified
   await confirm(page).click();
   await expect(progress(page)).toHaveAttribute("value", "1");
   // Companions were requested in parallel and are all still pending while the draft is usable.
-  expect(companionRequests).toBeGreaterThanOrEqual(7);
+  // Every companion of this build was requested, none is answered, and the draft still moved.
+  // (A set, as before `>=`: a repeated read of the same file is not what this test is about.)
+  expect([...new Set(requested)].sort()).toEqual(EXPECTED_COMPANIONS);
+  expect(answered).toBe(0);
   gate.release();
   expect(errors).toEqual([]);
 });

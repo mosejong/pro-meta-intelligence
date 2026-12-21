@@ -55,7 +55,7 @@ export function GuestClubPanel({ basis, index, rosters, blueTeamId, redTeamId, d
       const club: GuestClub = { id: crypto.randomUUID(), revision: 1, name: name.trim(), headCoach: head.trim(), assistantCoach: assistant.trim(), baseTeamId: teamId, basis: structuredClone(basis), slots: structuredClone(rosters[teamId]), seasonSlots: structuredClone(seasonLineups[teamId] ?? emptySeasonSlots()), createdAt: now, updatedAt: now };
       const check = applyGuestClub(club, teamId, rosters, basis, index, seasonCatalog, seasonLineups);
       if (!check[teamId]) throw new Error("선수 구성을 확인해 주세요.");
-      const next = await withClubWriteLock(() => saveGuestClub(window.localStorage, club));
+      const next = await withClubWriteLock(storage => saveGuestClub(storage, club));
       setClubs(next.clubs); setFailure(false); setStatus("이 기기에 구단을 저장했습니다.");
     } catch (e) { error(e); } finally { setBusy(false); }
   }
@@ -71,10 +71,10 @@ export function GuestClubPanel({ basis, index, rosters, blueTeamId, redTeamId, d
     try {
       const club = storedUnchanged();
       if (pending.kind === "DELETE") {
-        const next = await withClubWriteLock(() => {
-          const fresh = parseClubLibrary(window.localStorage.getItem(CLUB_STORAGE_KEY)).clubs.find(c => c.id === club.id);
+        const next = await withClubWriteLock(storage => {
+          const fresh = parseClubLibrary(storage.getItem(CLUB_STORAGE_KEY)).clubs.find(c => c.id === club.id);
           if (!fresh || JSON.stringify(fresh) !== JSON.stringify(club)) throw new Error("구단 정보가 바뀌어 삭제하지 않았습니다.");
-          return deleteGuestClub(window.localStorage, club.id);
+          return deleteGuestClub(storage, club.id);
         });
         setClubs(next.clubs); setStatus("저장된 구단을 삭제했습니다. 현재 로스터는 유지합니다.");
       } else {

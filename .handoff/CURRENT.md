@@ -1,7 +1,14 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-21(LM41a3) · 브랜치 `dev/launch`
-- 방금 한 작업: LM41a3 — LM41a2 부분 작업 마무리, 시간 초과 분석 문서 정정(LM41a2 분할, AIWS #314, `docs/DEVELOPMENT_LOG.md` 끝의 LM41a·LM41a2·LM41a3 항목). 구현 끝, 검수·운영 세션 재실행 대기. 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-21(LM41d2) · 브랜치 `dev/launch`
+- 방금 한 작업: LM41d2 — LM41d 부분 작업 마무리, 클럽 동시 저장의 남은 의도 처리(LM41d 분할, AIWS #315, `docs/DEVELOPMENT_LOG.md` 끝의 LM41d·LM41d2 항목). 구현 끝, 검수·운영 세션 E2E 재실행 대기. 완료 표시는 AIWS가 한다.
+  - `build/ref/lm41d-p1/`을 git 없이 파일 읽기로 제자리에 다시 적용했다(참고 폴더 그대로). 코드 `web/app/guest-club.ts`·`guest-club-panel.tsx`, 테스트 `web/tests/guest-club.test.mjs`·`e2e/guest-club.spec.mjs`·`e2e/publication-reliability.spec.mjs`. 문서는 덮어쓰지 않고 항목을 더했다.
+  - 유지(검수 1~4회차 인정): 일정 스위치에 맞춘 부속 파일 이름 집합 단언(꺼짐 5개·켜짐 7개), 3초 뒤 불일치 시 저장 거부, 손상 기록 내용 검사, 쓰기 직전 재비교, 실제 IndexedDB 중단 주입, 두 탭 진단.
+  - 고친 것: `withClubWriteLock` 1단계. 기록에 `next`가 남았을 때 탭에 `next`가 보이면(최대 3초 기다림) `{ raw: next }`로 정리하고 계속, 끝내 `raw`가 보이면 `CLUB_INTENT_HELD`로 **보류**(기록·localStorage 쓰기 없음, `action` 실행 안 함, 편집 목록·의도 보존), 둘 다 아니면 `CLUB_NOT_CAUGHT_UP`. 안내 문구 `UNDO_FAILED`·`CONFLICT_KEPT`·`DONE_FAILED`를 이에 맞게 고침. "어떤 검사로도 막을 수 없다"는 "현재 구현에서 자동 판별 불가하므로 보류"로 정정.
+  - 한계: 쓰이지 않은 의도가 남으면 그 브라우저의 구단 저장·삭제가 계속 보류된다(해제 경로 없음, 나중 결정). 의도도 기록 변화도 없는 잠금 밖 편집은 받지 못한 탭이 덮을 수 있다(자동 판별 불가, LM41d와 같음). 기록 없이 쓴 값이 남으면 계속 거부(LM41d와 같음).
+  - 테스트: 새 함수 0개. `guest-club.test.mjs` LM41d 6개 중 3개 고쳐 씀(1개 이름 `LM41d2 a leftover intent is kept …`로 바뀜, `stale tab` 분기는 보류·편집 목록 보존·기록 보존). E2E 새 테스트 이름 바뀜, (a)는 보류 단언. 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 실제 통과·타입 검사·lint.
+  - 다음 할 일: 운영 세션이 커밋 뒤 `guest-club.spec.mjs`·`publication-reliability.spec.mjs`를 PC·모바일 폭으로 다시 돌린다(완료 기준, 두 탭 테스트는 `--repeat-each` 권장).
+- 이전 작업: LM41a3 — LM41a2 부분 작업 마무리, 시간 초과 분석 문서 정정(LM41a2 분할, AIWS #314, `docs/DEVELOPMENT_LOG.md` 끝의 LM41a·LM41a2·LM41a3 항목). 구현 끝, 검수·운영 세션 재실행 대기. 완료 표시는 AIWS가 한다.
   - `build/ref/lm41a2-p1/`을 git 없이 파일 읽기로 옮겼다(참고 폴더 그대로). 새 파일: `web/tests/e2e/capture-record.mjs`, `docs/captures/2026-12-20-dark-mode-contrast/README.md`(참고 사본과 같음). 두 spec은 diff 원본과 같은 저장소 판에 diff대로 고쳤다. 문서는 덮어쓰지 않고 항목을 더했다.
   - `recordRun`(anchor부터 각 단계 `lstat`, 링크·정션 거부)과 회귀 테스트 본문은 4회차 검수에서 맞다고 확인돼 그대로다.
   - `dark-mode-contrast.spec.mjs` 맞춤 1곳: LM41e 단위 테스트(`e2e-capture-dir.test.mjs`, spec 글자에 추적 캡처 폴더 경로 금지)에 걸리지 않도록 `RECORD_ROOT = join(RECORD_ANCHOR, "docs", "captures")`로 바꾸고 머리 주석·describe 제목·assert 문구에서 그 경로 글자를 줄였다(같은 폴더, 동작 그대로).
