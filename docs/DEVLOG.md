@@ -2,6 +2,13 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-21 · LM41a3·LM41d2 커밋 뒤 실제 E2E 재확인(운영 세션)
+
+- 실행: `npm run build:pages` 뒤 `npx playwright test` 4개 파일(`dark-mode-contrast`·`dark-mode-contrast-sampler`·`guest-club`·`publication-reliability`), 2026-12-21 10:35~10:38, 실행 전 여유 메모리 6.9GiB·Hub 작업 0. 기록 환경 변수(`PMI_RECORD_CAPTURES`·`PMI_UPDATE_CAPTURES`) 없이 기본 실행.
+- 결과(실측): 49개 통과, 1개 실패, 28개 건너뜀, 2.1분. 로그 `build/e2e-20261221b/run.log`(Git 무시).
+- LM41d2 확인: `guest-club.spec.mjs`·`publication-reliability.spec.mjs`는 PC·모바일 모두 실패 없음(남은 의도 보류 E2E 포함).
+- LM41a3 확인: `dark-mode-contrast-sampler.spec.mjs`는 실패 없음. `dark-mode-contrast.spec.mjs:52` [desktop]이 'PC and mobile verdicts differ'로 실패(대비 미달 0건, PC 통과·모바일 측정 불가 3건). LM41a3은 문서 정정이라 이 실패의 원인이 아니며, 12-20 실행의 같은 테스트는 route 순서 오류로 이 단언까지 가지 못했다. 후속 LM41f로 등록.
+- 측정 불가 캡처는 기본 실행이라 Playwright 결과 폴더에만 생겼다(대표 결정 8 기록 폴더 쓰기는 이번에 실행하지 않음). 실행 뒤 작업 트리 깨끗함.
 ## 2026-12-21 · LM41d2 LM41d 부분 작업 마무리 — 클럽 동시 저장의 남은 의도 처리(LM41d 분할, AIWS #315)
 
 - 상태: 구현 끝, 검수·운영 세션 E2E 재실행 대기.
