@@ -21,6 +21,8 @@ import { checkRegion, markdownList } from "./dark-contrast-sampler.mjs";
 // screen"; a 20px-high background did not cover the captured rows). The fixture premise "the background box holds the
 // whole line box" is restored with 4px of padding (#case-plain top, the faded panel, #panel), and each of those tests
 // now has a guard that fails if a browser lays the line box outside it, instead of changing the expected verdicts.
+// LM41f: three tests at the end (SMOOTH_FIXTURE, OFFSCREEN_FIXTURE) — scrolling under html { scroll-behavior: smooth }
+// (capture, and hit test of an off-screen multi-line target) and a page found moved after the capture.
 const FIXTURE = `<!doctype html><html><head><meta charset="utf-8"><style>
   html { background: ${PAGE_COLOR}; }
   body { margin: 0; background: transparent; color: #ececea; font: 16px/20px sans-serif; }
@@ -810,5 +812,135 @@ test.describe("LM36b contrast sampler regressions", () => {
     expect(md).toContain("항목 수: 2");
     // An entry stopped before its capture is shown as such, not as a file.
     expect(markdownList([{ ...sink.unmeasurable[1], captureStatus: "pending", regionCaptureStatus: "pending" }])).toContain("캡처 전에 중단됨");
+  });
+
+  // LM41f (2026-12-21 real run: only mobile marked the boundary paragraph and the '모의 밴픽으로' button unmeasurable):
+  // the app has html { scroll-behavior: smooth } (globals.css), so the sampler's scrollIntoView/scrollBy animated and
+  // could read geometry and cut clips while the page still moved (scroll-race hypothesis; the real per-item cause of
+  // that run is unconfirmed, 미확인). Here the text is on screen at sampling time but below the
+  // centre (so the check scrolls), and a white block lies right under it: a clip cut before the scroll ends shows the
+  // white block (background-not-uniform). Both views of the app spec use the same sampler. The spacer is
+  // calc(100vh - 60px) so the line (top ≈ 100vh - 56px, bottom ≈ 100vh - 36px) is on screen and its centre is more
+  // than 100px below the viewport centre for any viewport taller than about 300px (검수 1차 F1: a fixed 460px put it
+  // above the centre of the 1000px desktop viewport); the geometry guard below checks this on the real page.
+  const SMOOTH_FIXTURE = `<!doctype html><html><head><meta charset="utf-8"><style>
+    html { background: ${PAGE_COLOR}; scroll-behavior: smooth; }
+    body { margin: 0; background: transparent; color: #ececea; font: 16px/20px sans-serif; }
+    p { margin: 0; padding: 4px 0; }
+  </style></head><body>
+    <div style="height: calc(100vh - 60px)"></div>
+    <section id="case-smooth"><p>부드럽게 움직이는 화면 아래 글자</p></section>
+    <div id="bright" style="height: 1200px; background: #ffffff"></div>
+  </body></html>`;
+  /** Guard: smooth scrolling really animates here (nothing moves synchronously), then back to the top instantly. */
+  const smoothGuard = async (page) => {
+    const seen = await page.evaluate(() => {
+      const p = document.querySelector("#case-smooth p");
+      const before = window.scrollY;
+      p.scrollIntoView({ block: "center" });
+      return { behavior: getComputedStyle(document.documentElement).scrollBehavior, before, immediately: window.scrollY };
+    });
+    expect(seen, "smooth scrolling animates in this browser").toEqual({ behavior: "smooth", before: 0, immediately: 0 });
+    await expect.poll(() => page.evaluate(() => window.scrollY), { message: "the smooth scroll started" }).toBeGreaterThan(0);
+    // An instant scroll ends the running smooth one; two frames later the page must still be at the top.
+    const settled = await page.evaluate(() => new Promise((resolve) => {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve(window.scrollY)));
+    }));
+    expect(settled).toBe(0);
+  };
+
+  test("LM41f: with html scroll-behavior smooth the hidden-text capture waits for no animation and passes plain text", async ({ page }) => {
+    await page.setContent(SMOOTH_FIXTURE);
+    await smoothGuard(page);
+    // Guard: the line is fully on screen (so sampling measures it) and its centre is below the viewport centre
+    // (so the check has to scroll), and the white block starts right below the paragraph.
+    const geometry = await page.evaluate(() => {
+      const p = document.querySelector("#case-smooth p");
+      const range = document.createRange();
+      range.selectNodeContents(p.firstChild);
+      const [line] = range.getClientRects();
+      return { top: line.top, bottom: line.bottom, inside: line.top >= p.getBoundingClientRect().top && line.bottom <= p.getBoundingClientRect().bottom, bright: document.querySelector("#bright").getBoundingClientRect().top, paragraphBottom: p.getBoundingClientRect().bottom, height: window.innerHeight };
+    });
+    expect(geometry.bottom).toBeLessThanOrEqual(geometry.height);
+    expect((geometry.top + geometry.bottom) / 2).toBeGreaterThan(geometry.height / 2 + 100);
+    expect(geometry.inside).toBe(true);
+    expect(geometry.bright).toBe(geometry.paragraphBottom);
+    const { report, sink } = await judgeScope(page, "smooth", "#case-smooth");
+    expect(verdicts(report)).toEqual([[VERDICT.PASS, null]]);
+    expect(report.items[0].uniformity).toMatchObject({ uniform: true, lines: 1, mismatched: 0, error: null });
+    expect(sink.unmeasurable).toEqual([]);
+    // The check did scroll (instantly) to centre the line.
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  });
+
+  test("LM41f: a page that moves between cutting the clip and the capture is background-capture-failed, never pass or not-uniform", async ({ page }) => {
+    await page.setContent(SMOOTH_FIXTURE);
+    const styleOf = () => page.evaluate(() => ({
+      style: document.querySelector("#case-smooth p").getAttribute("style"),
+      hidden: document.querySelectorAll("[data-lm36d-hide]").length,
+      sheet: Boolean(document.getElementById("lm36d-hide-style")),
+    }));
+    const before = await styleOf();
+    let grabs = 0;
+    // The capture runs after the page scrolled 7px (as a smooth scroll still running would): the pixels are from
+    // another place, so they must not decide the verdict.
+    const grab = async (clip) => {
+      grabs += 1;
+      await page.evaluate(() => window.scrollBy({ top: 7, behavior: "instant" }));
+      return page.screenshot({ clip, animations: "disabled", caret: "hide", scale: "device" });
+    };
+    const { report, sink } = await judgeScope(page, "moved", "#case-smooth", { grab });
+    expect(grabs).toBe(1);
+    expect(verdicts(report)).toEqual([[VERDICT.UNMEASURABLE, "background-capture-failed"]]);
+    expect(report.items[0].uniformity).toMatchObject({ uniform: null, lines: 0 });
+    expect(report.items[0].uniformity.error).toMatch(/^line box moved during capture \(.*scrollY.*\)$/);
+    expect(sink.unmeasurable[0]).toMatchObject({ reason: "background-capture-failed", error: report.items[0].uniformity.error });
+    // Restored byte-for-byte, helper attribute and sheet gone.
+    expect(await styleOf()).toEqual(before);
+    // Control: the same page with the default capture passes.
+    expect((await judgeScope(page, "still", "#case-smooth")).verdicts).toEqual([[VERDICT.PASS, null]]);
+  });
+
+  // 검수 1차 F2/F4/F8: the hit test in sampleRegion (hitBlock) scrolls too. Here the target starts below the viewport
+  // and has four lines 50vh apart (line-height 50vh, paragraph 200vh tall): centring the paragraph leaves the first
+  // and the last line off screen, so hitBlock also takes its per-line scrollBy path, and so does the hidden-text
+  // capture (lineClip). With an animated scroll the geometry would be read before the page moved (the line still
+  // off screen → text-point-off-screen); with instant scrolls every line is on screen when read and passes.
+  const OFFSCREEN_FIXTURE = `<!doctype html><html><head><meta charset="utf-8"><style>
+    html { background: ${PAGE_COLOR}; scroll-behavior: smooth; }
+    body { margin: 0; background: transparent; color: #ececea; font: 16px/50vh sans-serif; }
+    p { margin: 0; }
+  </style></head><body>
+    <div style="height: calc(100vh + 200px)"></div>
+    <section id="case-far"><p>첫째 줄<br>둘째 줄<br>셋째 줄<br>넷째 줄</p></section>
+    <div style="height: 100vh"></div>
+  </body></html>`;
+
+  test("LM41f: with html scroll-behavior smooth an off-screen multi-line target is hit-tested and captured after instant scrolls and passes", async ({ page }) => {
+    await page.setContent(OFFSCREEN_FIXTURE);
+    // Guard: smooth scrolling is in effect, the page is at the top, and all four lines start below the viewport.
+    const start = await page.evaluate(() => {
+      const p = document.querySelector("#case-far p");
+      const lines = [];
+      for (const node of p.childNodes) {
+        if (node.nodeType !== Node.TEXT_NODE) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        lines.push(...[...range.getClientRects()].map((box) => ({ top: box.top, bottom: box.bottom })));
+      }
+      return { behavior: getComputedStyle(document.documentElement).scrollBehavior, scrollY: window.scrollY, lines, height: window.innerHeight, paragraph: p.getBoundingClientRect().height };
+    });
+    expect(start.behavior).toBe("smooth");
+    expect(start.scrollY).toBe(0);
+    expect(start.lines).toHaveLength(4);
+    for (const line of start.lines) expect(line.top).toBeGreaterThan(start.height);
+    // Taller than the viewport, so centring the paragraph cannot bring every line on screen (per-line scrollBy path).
+    expect(start.paragraph).toBeGreaterThan(start.height);
+    const { report, sink } = await judgeScope(page, "far", "#case-far");
+    expect(verdicts(report)).toEqual([[VERDICT.PASS, null]]);
+    expect(report.items[0].uniformity).toMatchObject({ uniform: true, lines: 4, mismatched: 0, error: null });
+    expect(sink.unmeasurable).toEqual([]);
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(start.height);
   });
 });

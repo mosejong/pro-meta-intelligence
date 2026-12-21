@@ -2,6 +2,14 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-21 · LM41f 다크모드 대비 E2E의 PC·모바일 판정 불일치 정리(AIWS #316)
+
+- 상태: 구현 끝, 검수·운영 세션 재실행 대기.
+- 판정: 스크롤 경합 가설이다. 실제 항목별 원인과 앱 결함 여부는 미확인이다(재실행 전, 항목별 이유는 `trace.zip` 안이라 확보하지 못함). 앱의 `html { scroll-behavior: smooth }`(`globals.css` 5행) 때문에 샘플러의 `scrollIntoView`·`scrollBy`가 부드럽게 움직였다. 그래서 가림 판정과 캡처 사각형이 스크롤이 끝나기 전 위치로 읽힐 수 있었다. 모바일 아래 메뉴, 화면 폭에 따른 줄 배치 같은 다른 후보도 배제하지 않았다.
+- 고친 것(`web/tests/e2e/dark-contrast-sampler.mjs`): 샘플러의 스크롤 4곳(가림 판정 `hitBlock` 2곳, 캡처 `hideItemText`·`lineClip`)을 모두 `behavior: "instant"`로 바꿨다. 캡처 뒤에는 글자 줄 사각형과 스크롤 위치를 다시 읽는다. 자를 때와 하나라도 다르면 `background-capture-failed`(`line box moved during capture (…)`)로 두고, 통과나 균일하지 않음으로 세지 않는다. 이 검사는 캡처 전후 위치 차이만 검출하며, 도중에 움직였다 돌아온 경우는 잡지 못한다. 기대값과 PC·모바일 비교 단언, 대표 결정 8은 그대로다. 앱 코드는 바꾸지 않았다.
+- 테스트: `dark-mode-contrast-sampler.spec.mjs`에 새 함수 3개를 더했다(19 → 22개, desktop에서만 실행). 검수 1차 지적으로 smooth 고정 HTML의 여백을 화면 높이 기준(`calc(100vh - 60px)`)으로 고쳤고, 화면 밖 여러 줄 대상 사례를 더했다. 실행 결과: AIWS 실측값은 완료 기록 참조.
+- 본문: `DEVELOPMENT_LOG.md` 끝의 'LM41f' 항목.
+
 ## 2026-12-21 · LM41a3·LM41d2 커밋 뒤 실제 E2E 재확인(운영 세션)
 
 - 실행: `npm run build:pages` 뒤 `npx playwright test` 4개 파일(`dark-mode-contrast`·`dark-mode-contrast-sampler`·`guest-club`·`publication-reliability`), 2026-12-21 10:35~10:38, 실행 전 여유 메모리 6.9GiB·Hub 작업 0. 기록 환경 변수(`PMI_RECORD_CAPTURES`·`PMI_UPDATE_CAPTURES`) 없이 기본 실행.

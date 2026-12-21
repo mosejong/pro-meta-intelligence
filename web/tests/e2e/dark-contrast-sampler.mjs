@@ -37,7 +37,14 @@ import { decodePng } from "../png-pixels.mjs";
 //      shrunk). Every captured pixel must be within CHANNEL_TOLERANCE (1 per channel, the 8-bit rounding of a
 //      float background; see color-contrast.mjs and its unit test) of the computed background. One pixel that
 //      differs → "background-not-uniform"; a capture that fails, cannot be decoded, a line box off screen, or
-//      text that could not be hidden → "background-capture-failed". Neither is a pass. The page is restored
+//      text that could not be hidden → "background-capture-failed". Neither is a pass. LM41f: every scroll the
+//      sampler makes (hit test in sampleRegion and hidden-text capture) is instant (under the app's html
+//      { scroll-behavior: smooth } a plain call animated, so geometry was read and clips were cut while the page
+//      still moved). That this caused the PC/mobile split of the 2026-12-21 run is a hypothesis from the code; the
+//      real per-item cause is unconfirmed (미확인) until a rerun. And
+//      after each capture the line box and scroll position must equal those the clip was cut from, else
+//      "background-capture-failed" (line box moved during capture). This compares before and after only: a page
+//      that moves during the capture and comes back to the same place is not detected. The page is restored
 //      (style attributes byte-for-byte as before, helper style sheet removed) after each item; a restore that
 //      fails ends checkRegion with "capture-restore-failed" recorded, because later items would be measured on a
 //      changed page.
@@ -283,7 +290,9 @@ export async function sampleRegion(page, scope) {
       };
       /** Box overlap, then three points, on every line box; the first reason found wins. */
       const hitBlock = (el, kind, owners, cut) => {
-        el.scrollIntoView({ block: "center", inline: "nearest" });
+        // LM41f: "instant" — under html { scroll-behavior: smooth } a plain call animates, the geometry below is read
+        // before the target arrived, and an off-screen line came out text-point-off-screen.
+        el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
         const count = rectsOf(el, kind).length;
         if (count === 0) return "not-on-top-at-text-point";
         for (let index = 0; index < count; index += 1) {
@@ -292,7 +301,11 @@ export async function sampleRegion(page, scope) {
           const outY = rect.top < 0 || rect.bottom > window.innerHeight;
           const outX = rect.left < 0 || rect.right > window.innerWidth;
           if (outX || outY) {
-            window.scrollBy(outX ? rect.left + rect.width / 2 - window.innerWidth / 2 : 0, outY ? rect.top + rect.height / 2 - window.innerHeight / 2 : 0);
+            window.scrollBy({
+              left: outX ? rect.left + rect.width / 2 - window.innerWidth / 2 : 0,
+              top: outY ? rect.top + rect.height / 2 - window.innerHeight / 2 : 0,
+              behavior: "instant",
+            });
             rect = rectsOf(el, kind)[index];
             if (!rect) return "not-on-top-at-text-point";
           }
@@ -474,12 +487,17 @@ async function hideItemText(page, index, kind) {
       const s = getComputedStyle(node);
       if (values.some(([name, value]) => s.getPropertyValue(name) !== value)) return { error: "a descendant's text colour changed" };
     }
-    el.scrollIntoView({ block: "center", inline: "nearest" });
+    // LM41f: "instant" — the app sets html { scroll-behavior: smooth } (globals.css), so a plain scrollIntoView
+    // animated and the clip below was cut from a line box that was still moving.
+    el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
     return { lines: linesOf(el, itemKind).length };
   }, { itemAttr: ITEM, hideAttr: HIDE, styleId: HIDE_STYLE_ID, index, kind });
 }
 
-/** Scroll line `line` on screen and return the device-pixel-covering clip { x, y, width, height } or { error }. */
+/**
+ * Scroll line `line` on screen (instantly, LM41f) and return { clip, placed } — the device-pixel-covering clip
+ * { x, y, width, height } and the line box and scroll position it was cut from — or { error }.
+ */
 async function lineClip(page, index, kind, line) {
   return page.evaluate(({ itemAttr, index: at, kind: itemKind, line: which }) => {
     const linesOf = window.__lm36dLines;
@@ -492,7 +510,11 @@ async function lineClip(page, index, kind, line) {
     const outY = rect.top < 0 || rect.bottom > window.innerHeight;
     const outX = rect.left < 0 || rect.right > window.innerWidth;
     if (outX || outY) {
-      window.scrollBy(outX ? (rect.left + rect.right) / 2 - window.innerWidth / 2 : 0, outY ? (rect.top + rect.bottom) / 2 - window.innerHeight / 2 : 0);
+      window.scrollBy({
+        left: outX ? (rect.left + rect.right) / 2 - window.innerWidth / 2 : 0,
+        top: outY ? (rect.top + rect.bottom) / 2 - window.innerHeight / 2 : 0,
+        behavior: "instant",
+      });
       rect = boxes()[which];
       if (!rect) return { error: "line box not found" };
     }
@@ -500,8 +522,26 @@ async function lineClip(page, index, kind, line) {
     // Every pixel the line box touches, partly covered edge pixels included (nothing grown, nothing dropped).
     const x = Math.floor(rect.left);
     const y = Math.floor(rect.top);
-    return { clip: { x, y, width: Math.ceil(rect.right) - x, height: Math.ceil(rect.bottom) - y } };
+    const placed = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, scrollX: window.scrollX, scrollY: window.scrollY };
+    return { clip: { x, y, width: Math.ceil(rect.right) - x, height: Math.ceil(rect.bottom) - y }, placed };
   }, { itemAttr: ITEM, index, kind, line });
+}
+
+/**
+ * LM41f: after the capture, the same line box and scroll position again, compared exactly with `placed` (from
+ * lineClip). Returns null when nothing moved, otherwise the error text (the caller reports background-capture-failed:
+ * the pixels may belong to another place on the page, so they never decide a pass or a not-uniform).
+ */
+async function lineMovedDuringCapture(page, index, kind, line, placed) {
+  return page.evaluate(({ itemAttr, index: at, kind: itemKind, line: which, placed: before }) => {
+    const linesOf = window.__lm36dLines;
+    const el = document.querySelector(`[${itemAttr}="${at}"]`);
+    const rect = typeof linesOf === "function" && el ? (linesOf(el, itemKind) ?? [])[which] : undefined;
+    if (!rect) return "line box not found after capture";
+    const now = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, scrollX: window.scrollX, scrollY: window.scrollY };
+    const moved = Object.keys(before).filter((name) => now[name] !== before[name]);
+    return moved.length > 0 ? `line box moved during capture (${moved.join(", ")})` : null;
+  }, { itemAttr: ITEM, index, kind, line, placed });
 }
 
 /**
@@ -550,7 +590,10 @@ export async function captureUniformity(page, { index, kind, expected, grab = sc
     for (let line = 0; line < prepared.lines; line += 1) {
       const at = await lineClip(page, index, kind, line);
       if (at.error) { result.error = at.error; return result; }
-      const image = decodePng(await grab(at.clip));
+      const bytes = await grab(at.clip);
+      const moved = await lineMovedDuringCapture(page, index, kind, line, at.placed);
+      if (moved) { result.error = moved; return result; }
+      const image = decodePng(bytes);
       const check = backgroundUniformity(image, expected);
       if (!check) { result.error = "capture or computed background not usable"; return result; }
       result.lines += 1;

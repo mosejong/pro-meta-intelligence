@@ -1,7 +1,13 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-21(LM41d2) · 브랜치 `dev/launch`
-- 방금 한 작업: LM41d2 — LM41d 부분 작업 마무리, 클럽 동시 저장의 남은 의도 처리(LM41d 분할, AIWS #315, `docs/DEVELOPMENT_LOG.md` 끝의 LM41d·LM41d2 항목). 구현 끝, 검수·운영 세션 E2E 재실행 대기. 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-21(LM41f) · 브랜치 `dev/launch`
+- 방금 한 작업: LM41f — 다크모드 대비 E2E의 PC·모바일 판정 불일치 정리(AIWS #316, `docs/DEVELOPMENT_LOG.md` 끝의 LM41f 항목). 구현 끝, 검수·운영 세션 재실행 대기. 완료 표시는 AIWS가 한다.
+  - 판정(검수 1차 반영): 스크롤 경합 가설이다. 실제 항목별 원인과 앱 결함 여부는 미확인이다. 앱 `html { scroll-behavior: smooth }`(`globals.css` 5행) 때문에 샘플러의 `scrollIntoView`·`scrollBy`가 부드럽게 움직였다. 그래서 가림 판정과 clip이 움직이기 전이나 도중의 줄 사각형으로 읽힐 수 있었다. 항목별 이유와 `firstMismatch`는 `trace.zip` 안에만 있어 미확인이다. 측정 불가 PNG는 글자가 보이는 요소 캡처라 원인을 보여 주지 않는다. 모바일 아래 메뉴, 화면 폭에 따른 줄 배치도 남은 후보다.
+  - 고친 것(`web/tests/e2e/dark-contrast-sampler.mjs`만): 스크롤 4곳(`hitBlock` 2곳, `hideItemText`, `lineClip`)을 모두 `behavior: "instant"`로 바꿨다. 새 `lineMovedDuringCapture`는 캡처 뒤 줄 사각형·스크롤 위치가 자를 때와 다르면 `background-capture-failed`(`line box moved during capture (…)`)로 둔다. 캡처 전후 위치 차이만 검출하며, 도중에 움직였다 돌아온 경우는 잡지 못한다. 기대값, `compareViewVerdicts` 단언, 앱 spec, 대표 결정 8은 그대로다.
+  - 테스트: `dark-mode-contrast-sampler.spec.mjs` 새 3개(19 → 22개, desktop만). 내용은 smooth 고정 HTML 통과(여백 `calc(100vh - 60px)`로 정정), 캡처 뒤 위치가 바뀌면 측정 불가, 화면 밖 여러 줄 대상의 가림 판정·캡처 통과다. 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 실제 통과, 앱 spec PC·모바일 일치.
+  - 남은 한계: 원인이 스크롤이 아니면 같은 단언이 다시 실패할 수 있다. 그때는 보고 JSON의 `uniformity.error`·`firstMismatch`로 다시 판정한다(단언은 낮추지 않음).
+  - 다음 할 일: 운영 세션이 커밋 뒤 `dark-mode-contrast.spec.mjs`·`dark-mode-contrast-sampler.spec.mjs`를 실제로 다시 돌린다.
+- 이전 작업: LM41d2 — LM41d 부분 작업 마무리, 클럽 동시 저장의 남은 의도 처리(LM41d 분할, AIWS #315, `docs/DEVELOPMENT_LOG.md` 끝의 LM41d·LM41d2 항목). 구현 끝, 검수·운영 세션 E2E 재실행 대기. 완료 표시는 AIWS가 한다.
   - `build/ref/lm41d-p1/`을 git 없이 파일 읽기로 제자리에 다시 적용했다(참고 폴더 그대로). 코드 `web/app/guest-club.ts`·`guest-club-panel.tsx`, 테스트 `web/tests/guest-club.test.mjs`·`e2e/guest-club.spec.mjs`·`e2e/publication-reliability.spec.mjs`. 문서는 덮어쓰지 않고 항목을 더했다.
   - 유지(검수 1~4회차 인정): 일정 스위치에 맞춘 부속 파일 이름 집합 단언(꺼짐 5개·켜짐 7개), 3초 뒤 불일치 시 저장 거부, 손상 기록 내용 검사, 쓰기 직전 재비교, 실제 IndexedDB 중단 주입, 두 탭 진단.
   - 고친 것: `withClubWriteLock` 1단계. 기록에 `next`가 남았을 때 탭에 `next`가 보이면(최대 3초 기다림) `{ raw: next }`로 정리하고 계속, 끝내 `raw`가 보이면 `CLUB_INTENT_HELD`로 **보류**(기록·localStorage 쓰기 없음, `action` 실행 안 함, 편집 목록·의도 보존), 둘 다 아니면 `CLUB_NOT_CAUGHT_UP`. 안내 문구 `UNDO_FAILED`·`CONFLICT_KEPT`·`DONE_FAILED`를 이에 맞게 고침. "어떤 검사로도 막을 수 없다"는 "현재 구현에서 자동 판별 불가하므로 보류"로 정정.

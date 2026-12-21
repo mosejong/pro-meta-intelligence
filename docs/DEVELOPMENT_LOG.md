@@ -2380,3 +2380,32 @@ LM40의 세 판정은 그대로 유지된다. 고친 것은 없다.
   - `guest-club.spec.mjs` 새 E2E 이름을 `… a leftover intent with the old text is held and with the new text is kept after reload …`로 바꾸고, (a) 경우를 '보류 안내·목록 1개·localStorage·기록 그대로'로 바꿨다(보류 판정에 3초 대기가 있어 안내 단언 제한 시간 15초). (b)는 (a) 뒤 상태가 바뀌지 않으므로 처음 저장 글 위에서 진행한다.
 - 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 단위·E2E 실제 통과, 타입 검사·lint. 운영 세션이 커밋 뒤 `guest-club.spec.mjs`·`publication-reliability.spec.mjs`를 PC·모바일 폭으로 다시 돌린다(완료 기준). 두 탭 테스트는 경합에 달려 있으니 `--repeat-each`로 여러 번 돌린다.
 - 판단 근거: 지적이 '`raw`가 보이면 보류'를 요구하므로, 기다림은 `next`만 기준으로 하고 `raw`는 기다림이 끝난 뒤 보류 사유를 고르는 데만 쓴다. 보류 오류를 `CLUB_NOT_CAUGHT_UP`과 다른 문구로 둔 것은 사용자가 '다른 탭 확인'이 필요함을 알게 하고, 테스트가 두 경우를 구분하게 하려는 것이다.
+
+## 2026-12-21 · LM41f 다크모드 대비 E2E의 PC·모바일 판정 불일치 정리(AIWS #316)
+
+- 상태: 구현 끝, 검수·운영 세션 재실행 대기. 완료 표시는 AIWS가 한다. 명령·테스트는 실행하지 않았다(지시).
+- 확인한 자료(파일 읽기만): `build/e2e-20261221b/run.log`, 실패 테스트 결과 폴더의 PNG(`mobile-details-nav-unmeasurable-0`·`mobile-boundary-unmeasurable-0/1`·`pc-boundary-unmeasurable-0`·`mobile-details-nav`·`pc-details-nav`·`test-failed-2`).
+  - 측정 불가 목록·보고 JSON은 첨부 본문이라 `trace.zip` 안에만 있다. 이 세션은 압축을 풀 수 없어 항목별 이유(`background-not-uniform`/`background-capture-failed`)와 `firstMismatch` 좌표는 **미확인**이다.
+  - 로그의 불일치 3건은 `boundary` p(첫 줄 '이 에이전트는 …'), `details-nav` 영역, 그 안의 '모의 밴픽으로' 버튼이다. 모두 PC 통과·모바일 측정 불가다. '검증 경계'(b)는 PC·모바일 모두 측정 불가라 불일치가 아니다.
+  - 측정 불가 캡처 PNG는 `attachCapture`(요소 스크린샷, 글자 보임)라서 글자를 숨긴 균일성 캡처가 아니다. 그래서 '둥근 테두리 안 글자'로 보이는 것은 원인을 보여 주지 않는다.
+- 원인 판단(검수 1차 F3·F9 반영해 정정): **스크롤 경합 가설**이다. 실제 항목별 원인은 미확인이고, 앱 결함 여부도 미확인이다. 앱 코드에서는 결함을 찾지 못했다. 샘플러에서는 아래 경합 경로를 코드로 확인해 고쳤다.
+  - 앱 `globals.css` 5행이 `html { scroll-behavior: smooth }`다. Playwright 설정·테스트 컨텍스트에는 `reducedMotion`이 없다. `draft-studio.css` 236행의 `scroll-behavior: auto`는 `prefers-reduced-motion: reduce`일 때 `main` 안 요소에만 걸리고, 스크롤하는 `html`에는 걸리지 않는다.
+  - 가림 판정(`sampleRegion` 안 `hitBlock`)의 `scrollIntoView`·`scrollBy`도 같았다(검수 1차 F2). 화면 밖 줄은 아직 옮겨지기 전 위치에서 읽혀 `text-point-off-screen` 같은 측정 불가가 될 수 있었다. 이 단계에서 측정 불가가 되면 뒤의 캡처는 이를 되돌리지 못한다.
+  - 샘플러 `hideItemText`의 `el.scrollIntoView({ block: "center" })`와 `lineClip`의 `window.scrollBy(x, y)`는 behavior를 주지 않아 CSS를 따라 **부드럽게** 스크롤한다. 그런데 `lineClip`은 호출 직후(아직 움직이기 전이나 도중) 줄 사각형을 읽어 clip을 자르고, `page.screenshot`은 그 뒤에 찍는다. 그 사이 화면이 움직이면 같은 clip에 다른 자리(버튼 테두리, 다음 줄, 옆 상자 등)가 찍혀 `background-not-uniform`이 된다.
+  - PC·모바일이 갈린 이유(추정): 가운데로 옮기는 거리가 화면 크기(1440×1000 / 390×844)와 배치에 따라 다르다. 그래서 각 항목을 잴 때 스크롤이 생기는지, 얼마나 움직이는지가 화면마다 다르다. 같은 줄에서 '모의 밴픽으로' 버튼(앞 항목)은 측정 불가이고 '선택한 두 팀 분석' 링크(뒤 항목, 이미 가운데로 옮겨진 뒤)는 통과했다. 이 결과는 위 설명과 맞지만, 항목별 이유와 좌표는 미확인이다.
+  - 남은 후보(가능성을 낮게 봤지만 배제하지 않음): 모바일 고정 아래 메뉴(`app-navigation.css` 173행, 그림자 `0 -6px 25px`). `test-failed-2.png`에서 '검증 경계' 아래에 의견 보내기·하단 고지가 더 있어 p를 가운데로 옮길 수 있다. 그래서 아래 메뉴·그림자와 겹칠 가능성은 낮다고 봤다(확정 아님, 배제하지 않음). 줄 사각형이 line-height보다 높은 문제(LM41a)도 배제하지 않는다. 화면 폭에 따라 줄바꿈과 상자 배치가 달라 모바일에서만 나타날 수 있기 때문이다(검수 1차 F3). 둘 다 남은 후보이고, 재실행의 항목별 이유로 가린다.
+- 고친 것(`web/tests/e2e/dark-contrast-sampler.mjs`만, 앱 코드 그대로):
+  - `sampleRegion` 안 `hitBlock`(검수 1차 F2·F8): `scrollIntoView`와 줄별 `scrollBy`에 `behavior: "instant"`. 이로써 샘플러의 스크롤 4곳이 모두 즉시 이동이다.
+  - `hideItemText`: `scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" })`.
+  - `lineClip`: `window.scrollBy({ left, top, behavior: "instant" })`. clip과 함께 자른 시점의 줄 사각형·`scrollX`·`scrollY`(`placed`)를 돌려준다.
+  - 새 `lineMovedDuringCapture`: 캡처 직후 같은 줄 사각형과 스크롤 위치를 다시 읽어 `placed`와 정확히 비교한다. 하나라도 다르거나 줄을 못 찾으면 오류 문구를 돌려준다. `captureUniformity`는 그 오류를 `uniformity.error`로 두고 `uniform: null`이 되어 `background-capture-failed`다. 그 픽셀로는 통과도 '균일하지 않음'도 정하지 않는다. 판정을 느슨하게 하는 경로는 없다. 이 검사는 **캡처 전후 위치 차이**만 검출한다. 캡처 도중 움직였다가 같은 자리로 돌아온 경우는 잡지 못한다(검수 1차 F6).
+  - 머리 주석의 보장 3에 LM41f 내용을 더했다.
+- 그대로: 대비 기준 4.5:1, 허용 오차 1, `compareViewVerdicts` 단언과 `dark-mode-contrast.spec.mjs` 본문, 대표 결정 8(`PMI_RECORD_CAPTURES=1`일 때만 기록 폴더에 씀), 측정 불가 목록 형식.
+- 테스트(`dark-mode-contrast-sampler.spec.mjs`, 새 함수 3개, 19 → 22개, desktop만 실행·mobile-width에서는 기존처럼 건너뜀):
+  - `LM41f: with html scroll-behavior smooth the hidden-text capture waits for no animation and passes plain text`: 새 고정 HTML `SMOOTH_FIXTURE`(`html { scroll-behavior: smooth }`, 화면 가운데보다 100px 넘게 아래 있는 글자, 바로 아래 흰 상자). 검수 1차 F1·F7: 처음의 고정 460px 여백은 desktop 1000px 화면에서 글자를 가운데보다 위에 두어 가드·스크롤 단언과 모순됐다. 그래서 여백을 `calc(100vh - 60px)`로 바꿨다(줄 위 ≈ 100vh−56px, 아래 ≈ 100vh−36px, 높이 약 300px 넘는 화면이면 가운데보다 100px 넘게 아래). 가드 3가지를 둔다. ① 이 브라우저에서 smooth가 정말 비동기로 움직이는지 확인하고 instant로 맨 위로 되돌린다. ② 줄이 화면 안이고 가운데보다 아래에 있다. ③ 흰 상자가 p 바로 아래서 시작한다. 그 뒤 통과·`uniform: true`, 그리고 검사가 실제로 스크롤했는지를 단언한다. 고치기 전 코드라면 clip에 흰 상자가 찍혀 `background-not-uniform`이 될 배치다(고치기 전 코드로는 실행하지 않음, 미확인).
+  - `LM41f: a page that moves between cutting the clip and the capture is background-capture-failed, never pass or not-uniform`: 캡처 직전 7px 스크롤하는 `grab`을 넣어 `background-capture-failed`, 오류 `line box moved during capture (… scrollY …)`, 목록 항목, style 바이트 복원, 그리고 같은 페이지 기본 캡처의 통과(대조)를 단언한다.
+  - `LM41f: with html scroll-behavior smooth an off-screen multi-line target is hit-tested and captured after instant scrolls and passes`(검수 1차 F4·F8): 새 고정 HTML `OFFSCREEN_FIXTURE`. smooth 페이지에서 네 줄짜리 p(`line-height: 50vh`, 높이 200vh)가 화면 아래 밖에서 시작한다. 가운데 정렬 뒤에도 첫 줄과 끝 줄이 화면 밖이라 `hitBlock`과 `lineClip`의 줄별 `scrollBy` 경로를 탄다. 가드는 smooth 적용, 시작 scrollY 0, 네 줄 모두 화면 아래 밖, p가 화면보다 높음이다. 통과, `uniform: true`·`lines: 4`, 측정 불가 0건, 스크롤이 화면 높이보다 많이 됐는지를 단언한다. 고치기 전 코드라면 `text-point-off-screen`이 될 배치다(고치기 전 코드로는 실행하지 않음, 미확인).
+- 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 새 테스트 실제 통과, Chrome의 `behavior: "instant"` 동작(사양에 있는 값), 앱 spec PC·모바일 판정 일치, lint, 실제 실패 3건의 항목별 측정 불가 이유와 픽셀 좌표(검수 1차 F5, 보고 JSON이 `trace.zip` 안에 있어 확보하지 못함).
+- 남은 한계: 이번 원인이 스크롤이 아니면(예: 모바일에서만 어떤 칠이 줄에 겹침), 고친 뒤에도 같은 단언이 실패할 수 있다. 그때는 보고 JSON(`lm36b-contrast-report.json`)의 항목별 `uniformity.error`·`firstMismatch` 좌표로 다시 판정한다. 기대값을 낮추거나 단언을 빼지 않는다.
+- 판단 근거: 스크롤만 instant로 바꾸면 다른 원인(중첩 스크롤 상자, 늦은 배치 변경)으로 움직일 때 다시 조용히 틀린 픽셀을 쓸 수 있다. 그래서 캡처 뒤 위치 재확인을 같이 두었다. 움직였으면 측정 불가로 남겨 통과로 새지 않게 했다.
+- 다음 할 일: 운영 세션이 커밋 뒤 `dark-mode-contrast.spec.mjs`·`dark-mode-contrast-sampler.spec.mjs`를 실제로 다시 돌린다(desktop 프로젝트, 필요하면 `PMI_RECORD_CAPTURES=1`).
