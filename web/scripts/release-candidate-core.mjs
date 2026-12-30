@@ -1,4 +1,4 @@
-// LM46: pure functions behind scripts/release-candidate.mjs. No file system,
+// LM46, LM47: pure functions behind scripts/release-candidate.mjs. No file system,
 // network, clock or process access here; everything arrives as an argument.
 import { createHash } from "node:crypto";
 
@@ -6,6 +6,11 @@ export const RECORD_SCHEMA = "pmi-release-candidate";
 export const RECORD_VERSION = 1;
 export const EXIT = Object.freeze({ OK: 0, DIFFERENT: 1, REFUSED: 2 });
 const LIST_LIMIT = 20;
+// Limits for reading an address. `TOTAL_MS` covers one pass over all files.
+export const MAX_CONCURRENCY = 4;
+export const MAX_REDIRECTS = 5;
+export const REQUEST_MS = 15_000;
+export const TOTAL_MS = 300_000;
 
 // Every VITE_ name the app reads (web/app). The test compares this list with
 // the source, so a new variable cannot be forgotten here.
@@ -194,15 +199,64 @@ export function compareFiles(before, after) {
   return { identical: added.length + missing.length + changed.length === 0, same, added, missing, changed };
 }
 
+export function parseBaseUrl(text) {
+  let url;
+  try {
+    url = new URL(text);
+  } catch {
+    refuse("기준 주소를 읽을 수 없습니다. 예: https://example.com/app/");
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") refuse("기준 주소는 http 또는 https만 됩니다.");
+  if (url.username || url.password) refuse("기준 주소에 사용자 이름이나 비밀번호를 넣을 수 없습니다.");
+  if (url.search || url.hash) refuse("기준 주소에 ?나 # 뒤 내용을 넣을 수 없습니다.");
+  return new URL(`${url.origin}${url.pathname}${url.pathname.endsWith("/") ? "" : "/"}`);
+}
+
+export function fileUrl(base, relativePath) {
+  const encoded = assertRelativePath(relativePath).split("/").map(encodeURIComponent).join("/");
+  return new URL(`${base.origin}${base.pathname}${encoded}`);
+}
+
+/** Where a redirect may go: the same protocol, host and port only. Returns { url } or { kind, detail }. */
+export function redirectTarget(base, current, location) {
+  let target;
+  try {
+    target = new URL(location, current);
+  } catch {
+    return { kind: "redirect-error", detail: "이동할 주소가 잘못됐습니다." };
+  }
+  // An origin is the protocol, host and port together.
+  if (target.origin !== base.origin || target.username || target.password) {
+    return { kind: "other-origin", detail: `${target.protocol}//${target.host}` };
+  }
+  return { url: target };
+}
+
+export const URL_RESULT_LABELS = Object.freeze({
+  ok: "일치",
+  mismatch: "내용 불일치",
+  "not-found": "404 없음",
+  "http-status": "다른 상태 코드",
+  timeout: "시간 초과",
+  "other-origin": "다른 주소로 이동(따라가지 않음)",
+  "redirect-error": "이동 오류",
+  "network-error": "연결 오류",
+});
+
+export const countKinds = (files) =>
+  Object.fromEntries(Object.keys(URL_RESULT_LABELS).map((kind) => [kind, files.filter((file) => file.kind === kind).length]));
+
 export const USAGE = [
   "사용법: node scripts/release-candidate.mjs <명령>",
   "  candidate                      Pages 빌드를 한 번 실행하고 후보를 기록",
   "  manifest <폴더>                빌드 없이 폴더를 기록",
   "  compare <JSON> <JSON 또는 폴더>",
+  "  verify-url <JSON> <기준 주소>  주소의 파일을 GET으로 읽어 후보와 대조",
+  "  rehearse-rollback <이전 후보 폴더> <새 후보 폴더>",
   "결과 JSON은 표준 출력으로 나옵니다. 저장하려면 명령 뒤에 > 새파일.json 을 붙이세요.",
 ].join("\n");
 
-const ARGUMENT_COUNT = Object.freeze({ candidate: 0, manifest: 1, compare: 2 });
+const ARGUMENT_COUNT = Object.freeze({ candidate: 0, manifest: 1, compare: 2, "verify-url": 2, "rehearse-rollback": 2 });
 
 export function parseCommandLine(argv) {
   const [command, ...args] = argv;
@@ -222,9 +276,45 @@ function listLines(title, items) {
   return lines;
 }
 
+const urlLine = (file) => `${file.path}: ${URL_RESULT_LABELS[file.kind]}${file.detail ? ` — ${file.detail}` : ""}`;
+
+function urlLines({ counts, files, totalTimedOut }) {
+  return [
+    Object.entries(URL_RESULT_LABELS).map(([kind, label]) => `${label} ${counts[kind]}`).join(" · "),
+    ...(totalTimedOut ? ["전체 시간 상한에 걸려 확인하지 못한 파일이 있습니다."] : []),
+    ...listLines("문제", files.filter((file) => file.kind !== "ok").map(urlLine)),
+  ];
+}
+
+function describeRehearsal(result) {
+  const lines = [];
+  if (!result.ok) lines.push("[실패] 되돌리기 연습에서 맞지 않는 것이 있습니다.");
+  else if (result.candidatesIdentical) lines.push("[의미 없음] 두 후보의 내용이 같아 되돌리기 연습의 의미가 없습니다. 폴더를 맞게 골랐는지 확인하세요.");
+  else lines.push("[성공] 이전 → 새 → 이전으로 바꾸는 동안 단계마다 모든 파일이 맞았습니다.");
+  for (const step of result.steps) {
+    const name = step.candidate === "previous" ? "이전 후보" : "새 후보";
+    const other = step.candidate === "previous" ? "새 후보" : "이전 후보";
+    lines.push(`${step.step}단계 ${name}: ${step.ok ? "일치" : "불일치"} · 파일 ${step.files.length}개 · ${other}에만 있는 파일 ${step.absent.length}개의 404 확인`);
+    if (step.ok) continue;
+    lines.push(...urlLines(step), ...listLines("404가 아님", step.absent.filter((file) => file.kind !== "not-found").map((file) => `${file.path}${file.httpStatus === null ? `: ${URL_RESULT_LABELS[file.kind]}` : `: 상태 코드 ${file.httpStatus}`}`)));
+  }
+  if (result.steps.length < 3) lines.push(`${result.steps.length}단계에서 멈췄습니다. 남은 단계는 하지 않았습니다.`);
+  if (!result.sourcesUnchanged) lines.push("연습하는 동안 후보 폴더의 내용이 바뀌었습니다.");
+  lines.push("이 컴퓨터 안의 임시 서버로 한 연습입니다. 실제 Pages 전환을 재현한 것이 아니며 실제 사이트는 바뀌지 않았습니다.");
+  return lines.join("\n");
+}
+
 /** Korean summary for people; the JSON result carries the full detail. */
 export function describeResult(result) {
   if (result.error) return `[중단] ${result.error.message}`;
+  if (result.command === "verify-url") {
+    return [
+      result.ok ? "[일치] 주소의 파일이 후보와 모두 같습니다." : "[불일치] 후보와 다르거나 확인하지 못한 파일이 있습니다.",
+      ...urlLines(result),
+      "후보에 없는데 주소에만 있는 파일은 이 방법으로 찾을 수 없습니다.",
+    ].join("\n");
+  }
+  if (result.command === "rehearse-rollback") return describeRehearsal(result);
   if (result.command === "compare") {
     const { same, added, missing, changed } = result.difference;
     return [

@@ -1,29 +1,41 @@
-// LM46: local release candidate tool. See docs/RELEASE_CANDIDATE.md.
+// LM46, LM47: local release candidate tool. See docs/RELEASE_CANDIDATE.md.
 // This code never creates, changes, moves or removes a file or folder: results
 // go to stdout (JSON) and stderr (Korean summary), and the user saves them.
 // Only `candidate` starts a program that does, the existing Pages build.
-// Git is only read. Exit: 0 ok, 1 different, 2 refused or failed.
+// Git is only read. The network is only used for GET requests: verify-url to
+// the given address, rehearse-rollback to its own server on 127.0.0.1.
+// Exit: 0 ok, 1 different, 2 refused, failed or interrupted.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { createServer, request as requestHttp } from "node:http";
+import { request as requestHttps } from "node:https";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   EXIT,
+  MAX_CONCURRENCY,
+  MAX_REDIRECTS,
+  REQUEST_MS,
   RefusalError,
+  TOTAL_MS,
   assertRelativePath,
   buildRecord,
   bundleHash,
   byCodeUnit,
   childBuildEnv,
   compareFiles,
+  countKinds,
   decodeSavedText,
   describeResult,
+  fileUrl,
   isCommit,
+  parseBaseUrl,
   parseCommandLine,
   parseRecord,
+  redirectTarget,
   refuse,
   toAsciiJson,
 } from "./release-candidate-core.mjs";
@@ -221,9 +233,246 @@ function commandCompare([first, second]) {
   };
 }
 
+// One GET that follows nothing. Never rejects: resolves to { kind, httpStatus, detail },
+// or to { location, httpStatus } for a redirect. The time limit covers the body too.
+function getOnce(url, file, { requestMs, signal }) {
+  return new Promise((resolve) => {
+    let done = false;
+    let request = null;
+    let timer = null;
+    const onAbort = () => finish({ kind: "timeout", httpStatus: null, detail: "전체 시간 상한" });
+    function finish(result) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort);
+      resolve(result);
+      request?.destroy(); // events after this reach finish() again and are ignored
+    }
+    const failed = (error) => finish({ kind: "network-error", httpStatus: null, detail: String(error?.code ?? "연결이 끊겼습니다.").slice(0, 60) });
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
+    timer = setTimeout(() => finish({ kind: "timeout", httpStatus: null, detail: `요청 하나의 상한 ${requestMs}ms` }), requestMs);
+    try {
+      request = (url.protocol === "https:" ? requestHttps : requestHttp)(url, {
+        method: "GET",
+        agent: false,
+        headers: { Accept: "*/*", "Accept-Encoding": "identity", "Cache-Control": "no-cache", "User-Agent": "static-file-check" },
+      });
+    } catch (error) {
+      failed(error);
+      return;
+    }
+    request.on("error", failed);
+    request.on("response", (response) => {
+      const httpStatus = response.statusCode;
+      response.on("error", failed);
+      if ([301, 302, 303, 307, 308].includes(httpStatus)) {
+        finish({ httpStatus, location: response.headers.location ?? null });
+        return;
+      }
+      if (httpStatus !== 200) {
+        finish({ kind: httpStatus === 404 ? "not-found" : "http-status", httpStatus, detail: `상태 코드 ${httpStatus}` });
+        return;
+      }
+      const mismatch = (detail) => finish({ kind: "mismatch", httpStatus, detail });
+      const encoding = response.headers["content-encoding"];
+      if (encoding && encoding.toLowerCase() !== "identity") {
+        mismatch("압축된 응답이라 원본과 비교할 수 없습니다.");
+        return;
+      }
+      const hash = createHash("sha256");
+      let size = 0;
+      response.on("data", (chunk) => {
+        if (done) return;
+        size += chunk.length;
+        if (size > file.size) mismatch(`크기가 후보(${file.size}바이트)보다 큽니다.`);
+        else hash.update(chunk);
+      });
+      response.on("end", () => {
+        if (done) return;
+        if (!response.complete) failed(null);
+        else if (size !== file.size) mismatch(`크기 ${size}바이트, 후보 ${file.size}바이트`);
+        else if (hash.digest("hex") !== file.sha256) mismatch("크기는 같고 해시가 다릅니다.");
+        else finish({ kind: "ok", httpStatus, detail: null });
+      });
+      response.on("close", () => failed(null));
+    });
+    request.end();
+  });
+}
+
+async function checkFile(base, file, limits) {
+  let url = fileUrl(base, file.path);
+  for (let redirects = 0; ; redirects += 1) {
+    const { location, ...result } = await getOnce(url, file, limits);
+    if (result.kind) return { path: file.path, ...result, redirects };
+    const next = location === null ? { kind: "redirect-error", detail: "이동할 주소가 없습니다." } : redirectTarget(base, url, location);
+    if (next.kind) return { path: file.path, kind: next.kind, httpStatus: result.httpStatus, detail: next.detail, redirects };
+    if (redirects === MAX_REDIRECTS) {
+      return { path: file.path, kind: "redirect-error", httpStatus: result.httpStatus, detail: `이동이 ${MAX_REDIRECTS}번을 넘었습니다.`, redirects };
+    }
+    url = next.url;
+  }
+}
+
+/** Reads every file from `base` and compares it, a few at a time. `stop` ends it early. */
+async function checkFiles(base, expected, { requestMs, totalMs, stop }) {
+  const total = new AbortController();
+  const timer = setTimeout(() => total.abort(), totalMs);
+  const signal = stop ? AbortSignal.any([total.signal, stop]) : total.signal;
+  const files = new Array(expected.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < files.length) {
+      const index = next;
+      next += 1;
+      // Once the signal has fired this answers "timeout" at once, without a request.
+      files[index] = await checkFile(base, expected[index], { requestMs, signal });
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(MAX_CONCURRENCY, files.length) }, worker));
+  } finally {
+    clearTimeout(timer);
+  }
+  return { totalTimedOut: total.signal.aborted && files.some((file) => file.kind === "timeout"), counts: countKinds(files), files };
+}
+
+async function commandVerifyUrl([recordFile, baseText], { requestMs, totalMs }) {
+  const base = parseBaseUrl(baseText);
+  const record = readRecord(recordFile);
+  const checked = await checkFiles(base, record.files, { requestMs, totalMs });
+  return {
+    command: "verify-url",
+    ok: checked.counts.ok === record.files.length,
+    baseUrl: base.href,
+    commit: record.commit,
+    bundleSha256: record.bundleSha256,
+    ...checked,
+  };
+}
+
+/** True when `child` is `parent` or lies below it. Compares the folders themselves, not how their names are spelled. */
+function isWithin(child, parent) {
+  const target = lstatSync(parent, { bigint: true });
+  let current = child;
+  for (;;) {
+    if (sameFolder(lstatSync(current, { bigint: true }), target)) return true;
+    const above = path.dirname(current);
+    if (above === current) return false;
+    current = above;
+  }
+}
+
+/** Bytes of the file a request names, or null when there is none. Names must match exactly, also on Windows. */
+function readPublished(folder, requestUrl) {
+  let relative;
+  try {
+    relative = assertRelativePath(decodeURIComponent(requestUrl.split("?")[0].slice(1)));
+  } catch {
+    return null;
+  }
+  let current = folder;
+  let info = checkFolder(folder, "후보 폴더");
+  for (const part of relative.split("/")) {
+    if (!info.isDirectory() || !readdirSync(current).includes(part)) return null;
+    current = path.join(current, part);
+    info = lstatSync(current, { bigint: true });
+    if (info.isSymbolicLink()) refuse(`후보 폴더 안에 링크가 있습니다: ${relative}`);
+  }
+  return info.isFile() ? readUnchanged(current, relative, info) : null;
+}
+
+/** Read-only server on a free port of 127.0.0.1. It serves whichever folder `live.folder` names, straight from the disk. */
+function startServer(live) {
+  const server = createServer((request, response) => {
+    let status = 200;
+    let bytes = null;
+    try {
+      if (request.method !== "GET") status = 405;
+      else {
+        bytes = readPublished(live.folder, request.url);
+        if (bytes === null) status = 404;
+      }
+    } catch {
+      status = 500; // a link or a file that changed while it was read; the check reports it
+    }
+    response.writeHead(status, { "Content-Type": "application/octet-stream", "Content-Length": bytes?.length ?? 0, "Cache-Control": "no-store" });
+    response.end(bytes ?? undefined);
+  });
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => resolve(server));
+  });
+}
+
+const closeServer = (server) =>
+  new Promise((resolve) => {
+    server.close(resolve);
+    server.closeAllConnections();
+  });
+
+// A signal the system does not know is only an unused event name.
+const STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"];
+
+// `afterSwitch` is for tests: it runs after the server got its folder, before the check.
+async function commandRehearse([previousFolder, newFolder], { requestMs, totalMs, afterSwitch }) {
+  const previous = { name: "previous", label: "이전 후보 폴더", folder: path.resolve(previousFolder) };
+  const next = { name: "new", label: "새 후보 폴더", folder: path.resolve(newFolder) };
+  for (const candidate of [previous, next]) checkFolder(candidate.folder, candidate.label);
+  if (isWithin(previous.folder, next.folder) || isWithin(next.folder, previous.folder)) refuse("이전 후보 폴더와 새 후보 폴더가 같거나 겹칩니다.");
+  for (const candidate of [previous, next]) candidate.files = scanCandidate(candidate.folder, candidate.label);
+
+  const steps = [];
+  const live = { folder: previous.folder };
+  const stop = new AbortController();
+  const onSignal = () => stop.abort();
+  let server = null;
+  for (const name of STOP_SIGNALS) process.on(name, onSignal);
+  try {
+    server = await startServer(live);
+    const base = parseBaseUrl(`http://127.0.0.1:${server.address().port}/`);
+    const limits = { requestMs, totalMs, stop: stop.signal };
+    for (const [current, other] of [[previous, next], [next, previous], [previous, next]]) {
+      const step = steps.length + 1;
+      live.folder = current.folder;
+      await afterSwitch?.({ step, origin: base.origin });
+      const names = new Set(current.files.map((file) => file.path));
+      const checked = await checkFiles(base, current.files, limits);
+      const absent = await checkFiles(base, other.files.filter((file) => !names.has(file.path)), limits);
+      if (stop.signal.aborted) refuse(`중단 신호를 받아 ${step}단계에서 멈추고 임시 서버를 닫았습니다. 후보 폴더는 바꾸지 않았습니다.`);
+      const ok = checked.counts.ok === checked.files.length && absent.counts["not-found"] === absent.files.length;
+      steps.push({ step, candidate: current.name, ok, ...checked, totalTimedOut: checked.totalTimedOut || absent.totalTimedOut, absent: absent.files });
+      if (!ok) break;
+    }
+  } finally {
+    if (server) await closeServer(server);
+    for (const name of STOP_SIGNALS) process.off(name, onSignal);
+  }
+
+  // Also finds files that were added meanwhile, which no request asks for.
+  const sourcesUnchanged = [previous, next].every((candidate) => bundleHash(scanFolder(candidate.folder, candidate.label)) === bundleHash(candidate.files));
+  const describe = ({ files }) => ({ fileCount: files.length, bundleSha256: bundleHash(files) });
+  return {
+    command: "rehearse-rollback",
+    ok: steps.length === 3 && steps.every((step) => step.ok) && sourcesUnchanged,
+    previous: describe(previous),
+    new: describe(next),
+    candidatesIdentical: compareFiles(previous.files, next.files).identical,
+    sourcesUnchanged,
+    steps,
+  };
+}
+
 // `overrides` exists for tests only; the command line always uses the defaults.
 export async function main(argv, overrides = {}) {
   const context = {
+    requestMs: REQUEST_MS,
+    totalMs: TOTAL_MS,
     webRoot: WEB_ROOT,
     repoRoot: REPOSITORY_ROOT,
     buildCommand: "npm run build:pages",
@@ -238,7 +487,9 @@ export async function main(argv, overrides = {}) {
     const { command, args } = parseCommandLine(argv);
     if (command === "candidate") result = await commandCandidate(context);
     else if (command === "manifest") result = commandManifest(args, context);
-    else result = commandCompare(args);
+    else if (command === "compare") result = commandCompare(args);
+    else if (command === "verify-url") result = await commandVerifyUrl(args, context);
+    else result = await commandRehearse(args, context);
     exitCode = result.ok ? EXIT.OK : EXIT.DIFFERENT;
   } catch (error) {
     const refused = error instanceof RefusalError;

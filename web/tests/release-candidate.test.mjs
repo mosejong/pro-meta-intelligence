@@ -1,8 +1,9 @@
-// LM46: scripts/release-candidate.mjs. Temporary folders and a fake build only.
+// LM46, LM47: scripts/release-candidate.mjs. Temporary folders, a fake build and 127.0.0.1 only.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import http from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
@@ -14,8 +15,11 @@ import {
   assertRelativePath,
   childBuildEnv,
   decodeSavedText,
+  fileUrl,
+  parseBaseUrl,
   parseCommandLine,
   parseRecord,
+  redirectTarget,
   toAsciiJson,
 } from "../scripts/release-candidate-core.mjs";
 import { main, scanFolder } from "../scripts/release-candidate.mjs";
@@ -150,7 +154,7 @@ function cleanEnv(t) {
 
 const READ_ONLY_FS = ["closeSync", "fstatSync", "lstatSync", "openSync", "readFileSync", "readdirSync", "realpathSync"];
 const BUNDLER = ["vi", "te"].join(""); // spelled apart: vite-server.test.mjs forbids the plain name in tests
-const ALLOWED_IMPORTS = ["node:child_process", "node:crypto", "node:fs", "node:path", "node:process", "node:url", "./release-candidate-core.mjs", BUNDLER];
+const ALLOWED_IMPORTS = ["node:child_process", "node:crypto", "node:fs", "node:http", "node:https", "node:path", "node:process", "node:url", "./release-candidate-core.mjs", BUNDLER];
 
 /** Reasons why a source could write files. Empty for a source that only reads. */
 function writeProblems(source) {
@@ -160,7 +164,12 @@ function writeProblems(source) {
     if (!ALLOWED_IMPORTS.includes(name)) problems.push(`import ${name}`);
   }
   if (/\bimport\s*\(\s*[^"\s]/.test(code)) problems.push("computed import");
-  const named = { "node:fs": READ_ONLY_FS, "node:child_process": ["spawnSync"] };
+  const named = {
+    "node:fs": READ_ONLY_FS,
+    "node:child_process": ["spawnSync"],
+    "node:http": ["createServer", "request as requestHttp"],
+    "node:https": ["request as requestHttps"],
+  };
   for (const [module, allowed] of Object.entries(named)) {
     const uses = code.split(`"${module}"`).length - 1;
     const lists = [...code.matchAll(/import\s*\{([^}]*)\}\s*from\s*"([^"]+)"/g)].filter((match) => match[2] === module);
@@ -187,6 +196,7 @@ test("LM46 the tool's code can only read files", () => {
     'import { exec } from "node:child_process";', "const fs = await import(name);", 'const fs = require("node:fs");', 'process.getBuiltinModule("node:fs");',
     'openSync(full, "w");', 'openSync(full, "r+");', "openSync(full, mode);", "openSync(full, constants.O_CREAT);", 'readFileSync(full, { flag: "w+" });',
     "handle.write(text);", "fs.unlinkSync(full);", "mkdir(full);",
+    'import http from "node:http";', 'import { get } from "node:https";',
   ]) assert.notDeepEqual(writeProblems(bad), [], bad);
   assert.deepEqual(writeProblems('import { openSync } from "node:fs";\nopenSync(full, "r");\nprocess.stdout.write(text);'), []);
 
@@ -503,6 +513,349 @@ test("LM46 the command line really returns 0, 1 and 2 with JSON and a Korean sum
   assert.equal(refused.status, 2);
   assert.equal(JSON.parse(refused.stdout).error.kind, "refused");
   assert.match(refused.stderr, /사용법/);
+});
+
+async function serve(t, handler) {
+  const server = http.createServer(handler);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise((resolve) => {
+    server.close(resolve);
+    server.closeAllConnections();
+  }));
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+const pathOf = (request) => decodeURIComponent(request.url.split("?")[0]);
+const kindsOf = (files) => Object.fromEntries(files.map((file) => [file.path, file.kind]));
+
+/** Status and body for one raw request path, or the error code when nothing answers. */
+const ask = (origin, path = "/", method = "GET") => new Promise((resolve) => {
+  const { hostname, port } = new URL(origin);
+  const request = http.request({ hostname, port, path, method, agent: false }, (response) => {
+    let body = "";
+    response.setEncoding("utf8");
+    response.on("data", (chunk) => { body += chunk; });
+    response.on("end", () => resolve({ status: response.statusCode, body }));
+  });
+  request.on("error", (error) => resolve({ error: error.code }));
+  request.end();
+});
+
+const assertClosed = async (origin, name) => {
+  assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/, name);
+  assert.deepEqual(await ask(origin), { error: "ECONNREFUSED" }, name);
+};
+
+test("LM47 addresses, redirects and command lines outside the rules are refused", () => {
+  for (const bad of [undefined, null, "", " ", "nope", "ftp://a/", "file:///c:/x", "https://user:pw@a/", "https://user@a/", "https://a/?q=1", "https://a/#x"]) {
+    assert.throws(() => parseBaseUrl(bad), { name: "RefusalError" }, String(bad));
+  }
+  const base = parseBaseUrl("https://a.example/app");
+  assert.equal(base.href, "https://a.example/app/");
+  assert.equal(fileUrl(base, "한글/a b#?%.js").href, `https://a.example/app/${encodeURIComponent("한글")}/a%20b%23%3F%25.js`);
+  assert.throws(() => fileUrl(base, "../x"), { name: "RefusalError" });
+  // Another protocol, host or port, or a name and password, is never followed.
+  for (const place of ["http://a.example/app/x", "https://b.example/app/x", "//b.example/x", "https://a.example:444/app/x", "ftp://a.example/x", "https://u:p@a.example/x"]) {
+    assert.equal(redirectTarget(base, base, place).kind, "other-origin", place);
+  }
+  assert.equal(redirectTarget(base, base, "https://").kind, "redirect-error");
+  assert.equal(redirectTarget(base, base, "/other/x").url.href, "https://a.example/other/x");
+  for (const argv of [["verify-url"], ["verify-url", "a"], ["verify-url", "a", ""], ["verify-url", "a", "b", "c"], ["verify-url", "a", "b", "--x"], ["rehearse-rollback", "a"], ["rehearse-rollback", "a", "b", "c"]]) {
+    assert.throws(() => parseCommandLine(argv), { name: "RefusalError" }, JSON.stringify(argv));
+  }
+});
+
+test("LM47 verify-url matches files with plain GETs, at most four at a time, and writes nothing", async (t) => {
+  const root = temporary(t);
+  const files = { ...SITE, "한글 이름#1%.txt": "text", "moved.txt": "moved" };
+  for (let index = 0; index < 12; index += 1) files[`many/${index}.txt`] = `file ${index}`;
+  const record = await saveManifest(root, folder(root, "dist", files), "candidate.json");
+  const before = snapshot(root);
+  let active = 0;
+  let most = 0;
+  const seen = [];
+  const origin = await serve(t, (request, response) => {
+    active += 1;
+    most = Math.max(most, active);
+    seen.push({ method: request.method, headers: request.headers });
+    setTimeout(() => {
+      active -= 1;
+      const name = pathOf(request).replace("/app/", "");
+      // A cookie the site sets must not come back with a later request.
+      if (name === "moved.txt") response.writeHead(302, { Location: "/elsewhere/moved", "Set-Cookie": "a=b; Path=/" }).end();
+      else if (name === "/elsewhere/moved") response.end("moved");
+      else response.end(files[name]);
+    }, 20);
+  });
+  const answer = await run(["verify-url", record, `${origin}/app`]);
+  assert.equal(answer.code, 0, answer.summary);
+  assert.equal(answer.result.counts.ok, Object.keys(files).length);
+  assert.equal(answer.result.files.find((file) => file.path === "moved.txt").redirects, 1);
+  assert.match(answer.summary, /\[일치\]/);
+  assert.ok(most >= 2 && most <= 4, `at most four at once (${most})`);
+  assert.equal(seen.length, Object.keys(files).length + 1);
+  for (const { method, headers } of seen) {
+    assert.equal(method, "GET");
+    assert.equal(headers.cookie, undefined);
+    assert.equal(headers.authorization, undefined);
+  }
+  for (const argv of [["verify-url", record, "ftp://a/"], ["verify-url", join(root, "missing.json"), origin], ["verify-url", join(root, "dist"), origin]]) {
+    assert.equal((await run(argv)).code, 2, argv.join(" "));
+  }
+  assert.equal(seen.length, Object.keys(files).length + 1, "refused input sends no request");
+  assert.deepEqual(snapshot(root), before);
+});
+
+test("LM47 verify-url tells apart changed, missing, failing and redirected files", async (t) => {
+  const root = temporary(t);
+  const names = ["bytes", "short", "long", "gone", "error", "cut", "loop", "nowhere", "zipped", "other-port", "fine"];
+  const record = await saveManifest(root, folder(root, "dist", Object.fromEntries(names.map((name) => [name, "12345"]))), "candidate.json");
+  let otherRequests = 0;
+  const otherOrigin = await serve(t, (request, response) => {
+    otherRequests += 1;
+    response.end("12345");
+  });
+  const origin = await serve(t, (request, response) => {
+    const answers = {
+      "/bytes": () => response.end("1234X"),
+      "/short": () => response.end("1234"),
+      "/long": () => response.end("123456"),
+      "/gone": () => response.writeHead(404).end("12345"),
+      "/error": () => response.writeHead(500).end("12345"),
+      "/cut": () => {
+        response.writeHead(200, { "Content-Length": "5" });
+        response.write("12", () => response.destroy());
+      },
+      "/loop": () => response.writeHead(301, { Location: "/loop" }).end(),
+      "/nowhere": () => response.writeHead(302).end(),
+      "/zipped": () => response.writeHead(200, { "Content-Encoding": "gzip" }).end("12345"),
+      "/other-port": () => response.writeHead(302, { Location: `${otherOrigin}/other-port` }).end(),
+      "/fine": () => response.end("12345"),
+    };
+    answers[pathOf(request)]();
+  });
+  const answer = await run(["verify-url", record, origin]);
+  assert.equal(answer.code, 1);
+  assert.deepEqual(kindsOf(answer.result.files), {
+    bytes: "mismatch", short: "mismatch", long: "mismatch", gone: "not-found", error: "http-status", cut: "network-error",
+    loop: "redirect-error", nowhere: "redirect-error", zipped: "mismatch", "other-port": "other-origin", fine: "ok",
+  });
+  assert.equal(otherRequests, 0, "the other address is never contacted");
+  assert.match(answer.summary, /\[불일치\]/);
+  assert.match(answer.summary, /gone: 404 없음/);
+  assert.match(answer.summary, /other-port: 다른 주소로 이동/);
+});
+
+test("LM47 verify-url reports the request limit and the total limit as timeouts", async (t) => {
+  const root = temporary(t);
+  const files = Object.fromEntries(["a", "b", "c", "d", "e", "f"].map((name) => [name, name]));
+  const record = await saveManifest(root, folder(root, "dist", files), "candidate.json");
+  let requests = 0;
+  const origin = await serve(t, (request, response) => {
+    requests += 1;
+    const [, place, name] = pathOf(request).split("/");
+    if (place !== "one-slow") return; // never answers
+    if (name === "b") response.writeHead(200, { "Content-Length": "1" }).flushHeaders(); // starts, but its body never comes
+    else response.end(name);
+  });
+  const one = await run(["verify-url", record, `${origin}/one-slow/`], { requestMs: 2500 });
+  assert.equal(one.code, 1);
+  assert.deepEqual(kindsOf(one.result.files), { a: "ok", b: "timeout", c: "ok", d: "ok", e: "ok", f: "ok" });
+  assert.equal(one.result.totalTimedOut, false);
+
+  requests = 0;
+  const total = await run(["verify-url", record, `${origin}/silent/`], { requestMs: 60_000, totalMs: 300 });
+  assert.equal(total.code, 1);
+  assert.equal(total.result.counts.timeout, 6);
+  assert.equal(total.result.totalTimedOut, true);
+  assert.ok(requests <= 4, "files left after the total limit are not requested");
+  assert.match(total.summary, /시간 초과 6[\s\S]*전체 시간 상한/);
+});
+
+const NEXT_SITE = { "index.html": "<p>new</p>", "assets/main-2.js": "2", "assets/deep/three.js": "3" };
+
+test("LM47 rehearsal serves previous, new, previous from the folders themselves and closes its server", async (t) => {
+  const root = temporary(t);
+  const previous = folder(root, "previous", { ...SITE, "한글 이름#1%.txt": "text" });
+  const next = folder(root, "next", NEXT_SITE);
+  folder(root, ".", { "outside.txt": "outside" });
+  const before = snapshot(root);
+  const seen = [];
+  let origin = "";
+  const answer = await run(["rehearse-rollback", previous, next], {
+    afterSwitch: async (place) => {
+      origin = place.origin;
+      seen.push([place.step, (await ask(origin, "/index.html")).body, (await ask(origin, "/assets/main-2.js")).status]);
+      if (place.step > 1) return;
+      assert.equal((await ask(origin, "/index.html", "POST")).status, 405);
+      // Folders, other spellings and anything outside the folder are not files of the candidate.
+      for (const path of ["/", "/assets", "/INDEX.HTML", "/../outside.txt", "/%2e%2e/outside.txt", "/..%5coutside.txt", "/%", "/%00"]) {
+        assert.equal((await ask(origin, path)).status, 404, path);
+      }
+    },
+  });
+  assert.equal(answer.code, 0, answer.summary);
+  assert.deepEqual(seen, [[1, "<p>home</p>", 404], [2, "<p>new</p>", 200], [3, "<p>home</p>", 404]]);
+  assert.deepEqual(answer.result.steps.map((step) => [step.candidate, step.ok, step.counts.ok]), [["previous", true, 4], ["new", true, 3], ["previous", true, 4]]);
+  // Files only the new candidate has are gone again after the rollback.
+  assert.deepEqual(kindsOf(answer.result.steps[2].absent), { "assets/deep/three.js": "not-found", "assets/main-2.js": "not-found" });
+  assert.equal(answer.result.candidatesIdentical, false);
+  assert.match(answer.summary, /\[성공\][\s\S]*실제 Pages 전환을 재현한 것이 아니며/);
+  await assertClosed(origin, "after success");
+
+  // Again, and two at once: every run has its own port.
+  const both = await Promise.all([1, 2].map(() => run(["rehearse-rollback", previous, next])));
+  assert.deepEqual(both.map((item) => item.code), [0, 0]);
+  assert.deepEqual(snapshot(root), before, "nothing was written, copied or renamed");
+});
+
+test("LM47 rehearsal fails on a changed file or a new file that stays, and still closes its server", async (t) => {
+  const root = temporary(t);
+  const attempt = async (name, atStep, change, extra = {}) => {
+    const previous = folder(root, `${name}/previous`, SITE);
+    const next = folder(root, `${name}/next`, NEXT_SITE);
+    let origin = "";
+    const answer = await run(["rehearse-rollback", previous, next], {
+      afterSwitch: (place) => {
+        origin = place.origin;
+        if (place.step === atStep) change({ previous, next });
+      },
+      ...extra,
+    });
+    await assertClosed(origin, name);
+    return answer;
+  };
+  const changed = await attempt("changed", 2, ({ next }) => writeFileSync(join(next, "index.html"), "<p>NEW</p>"));
+  assert.equal(changed.code, 1);
+  assert.deepEqual(changed.result.steps.map((step) => step.ok), [true, false]);
+  assert.equal(kindsOf(changed.result.steps[1].files)["index.html"], "mismatch");
+  assert.match(changed.summary, /\[실패\][\s\S]*index\.html: 내용 불일치[\s\S]*2단계에서 멈췄습니다/);
+
+  const stays = await attempt("stays", 3, ({ previous }) => writeFileSync(join(previous, "assets", "main-2.js"), "2"));
+  assert.equal(stays.code, 1);
+  assert.equal(stays.result.steps[2].counts.ok, 3, "the previous files themselves are fine");
+  assert.equal(stays.result.steps[2].ok, false);
+  assert.match(stays.summary, /404가 아님 1개:\n {2}- assets\/main-2\.js: 상태 코드 200/);
+
+  // A file neither candidate had: no request asks for it, the last read finds it.
+  const added = await attempt("added", 3, ({ next }) => writeFileSync(join(next, "late.txt"), "late"));
+  assert.equal(added.code, 1);
+  assert.equal(added.result.sourcesUnchanged, false);
+  assert.match(added.summary, /내용이 바뀌었습니다/);
+
+  const slow = await attempt("slow", 0, () => {}, { totalMs: 0 });
+  assert.equal(slow.code, 1);
+  assert.equal(slow.result.steps[0].totalTimedOut, true);
+
+  const thrown = await attempt("thrown", 2, () => { throw new Error("stopped here"); });
+  assert.equal(thrown.code, 2);
+  assert.equal(thrown.result.error.kind, "failed");
+});
+
+test("LM47 an interrupted rehearsal closes its server and returns 2", async (t) => {
+  const root = temporary(t);
+  const previous = folder(root, "previous", SITE);
+  const next = folder(root, "next", NEXT_SITE);
+  const before = snapshot(root);
+  // Emitted inside a real process: Windows cannot send SIGINT to a child. An open server would keep it running.
+  const stopped = spawnSync(process.execPath, ["--input-type=module", "-e", `
+    import { main } from ${JSON.stringify(scriptUrl.href)};
+    let origin;
+    const listeners = process.listenerCount("SIGINT");
+    process.exitCode = await main(${JSON.stringify(["rehearse-rollback", previous, next])}, {
+      afterSwitch: (place) => { origin = place.origin; if (place.step === 2) process.emit("SIGINT"); },
+    });
+    const closed = await fetch(origin).then(() => false, () => true);
+    console.error("closed=" + closed + " listeners=" + (process.listenerCount("SIGINT") - listeners));
+  `], { cwd: webFolder, encoding: "utf8", timeout: 60_000 });
+  assert.equal(stopped.status, 2, stopped.stderr);
+  assert.equal(JSON.parse(stopped.stdout).error.kind, "refused");
+  assert.match(stopped.stderr, /\[중단\] 중단 신호를 받아 2단계에서/);
+  assert.match(stopped.stderr, /closed=true listeners=0/);
+  assert.deepEqual(snapshot(root), before);
+});
+
+test("LM47 rehearsal refuses the same, overlapping, empty or missing folders and says when contents are equal", async (t) => {
+  const root = temporary(t);
+  const previous = folder(root, "previous", SITE);
+  const next = folder(root, "next", NEXT_SITE);
+  const inside = folder(root, "previous/inside", { "index.html": "inside" });
+  let started = 0;
+  const refused = async (args, pattern) => {
+    const answer = await run(["rehearse-rollback", ...args], { afterSwitch: () => { started += 1; } });
+    assert.equal(answer.code, 2, args.join(" "));
+    assert.match(answer.summary, pattern, args.join(" "));
+  };
+  await refused([previous, previous], /같거나 겹칩니다/);
+  await refused([previous, join(next, "..", "previous")], /같거나 겹칩니다/);
+  await refused([previous, inside], /같거나 겹칩니다/);
+  await refused([inside, previous], /같거나 겹칩니다/);
+  if (process.platform === "win32") await refused([previous, previous.toUpperCase()], /같거나 겹칩니다/);
+  await refused([previous, folder(root, "nothing", {})], /파일이 없습니다/);
+  await refused([join(root, "missing"), next], /없습니다/);
+  await refused([previous, join(next, "index.html")], /폴더가 아닙니다/);
+  assert.equal(started, 0, "no server was started");
+
+  const same = await run(["rehearse-rollback", next, folder(root, "copy", NEXT_SITE)]);
+  assert.equal(same.code, 0, same.summary);
+  assert.equal(same.result.candidatesIdentical, true);
+  assert.match(same.summary, /연습의 의미가 없습니다/);
+  assert.doesNotMatch(same.summary, /\[성공\]/);
+});
+
+test("LM47 rehearsal and verify-url refuse links", async (t) => {
+  const root = temporary(t);
+  const previous = folder(root, "real/previous", SITE);
+  const next = folder(root, "real/next", NEXT_SITE);
+  await saveManifest(root, previous, "real/good.json");
+  const linked = folder(root, "linked", SITE);
+  if (!canLink(t, root)) return;
+  const alias = join(root, "alias");
+  linkFolder(join(root, "real"), alias);
+  linkFolder(next, join(linked, "inside"));
+  for (const argv of [
+    ["rehearse-rollback", join(alias, "previous"), next],
+    ["rehearse-rollback", previous, join(alias, "next")],
+    ["rehearse-rollback", linked, next],
+    ["verify-url", join(alias, "good.json"), "http://127.0.0.1:1/"],
+  ]) {
+    const answer = await run(argv);
+    assert.equal(answer.code, 2, argv.join(" "));
+    assert.match(answer.summary, /링크/, argv.join(" "));
+  }
+  // A link that appears while the server runs is not followed, even to the right bytes.
+  const copy = folder(root, "copy", { "main-2.js": "2", "deep/three.js": "3" });
+  const swapped = await run(["rehearse-rollback", previous, next], {
+    afterSwitch: async ({ step, origin }) => {
+      if (step !== 2) return;
+      rmSync(join(next, "assets"), { recursive: true });
+      linkFolder(copy, join(next, "assets"));
+      assert.equal((await ask(origin, "/assets/main-2.js")).status, 500);
+    },
+  });
+  assert.equal(swapped.code, 2);
+  assert.match(swapped.summary, /링크/);
+});
+
+test("LM47 the command line runs both commands with their real exit codes", async (t) => {
+  const root = temporary(t);
+  await saveManifest(root, folder(root, "previous", SITE), "candidate.json");
+  folder(root, "next", NEXT_SITE);
+  const cli = (...args) => spawnSync(process.execPath, [scriptPath, ...args], { cwd: root, encoding: "utf8", timeout: 60_000 });
+  const rehearsed = cli("rehearse-rollback", "previous", "next");
+  assert.equal(rehearsed.status, 0, rehearsed.stderr);
+  assert.equal(JSON.parse(rehearsed.stdout).steps.length, 3);
+  assert.match(rehearsed.stderr, /\[성공\]/);
+  assert.equal(cli("rehearse-rollback", "previous", "previous").status, 2);
+
+  // A port that was just free: nothing answers there.
+  const free = http.createServer();
+  await new Promise((resolve) => free.listen(0, "127.0.0.1", resolve));
+  const { port } = free.address();
+  await new Promise((resolve) => free.close(resolve));
+  const nobody = cli("verify-url", "candidate.json", `http://127.0.0.1:${port}/`);
+  assert.equal(nobody.status, 1, nobody.stderr);
+  assert.equal(JSON.parse(nobody.stdout).counts["network-error"], 3);
 });
 
 test("LM46 the real git reader finds this repository's commit", (t) => {
