@@ -54,7 +54,7 @@ export function DraftPositionStack({ team, side, selections, staged, assignments
   }
 
   return <div className="draft-pick-stack draft-position-board" aria-label={`${sideLabel} 포지션 배정`} lang="ko">
-    {board.positions.some((item) => item.selection) && <p className="draft-position-hint">'AI 추천'은 공개 기록으로 채운 라인이에요. 바꾸면 내 배정이 돼요. 이 기기·저장 파일에만 남고 공유 링크·친구 방에는 빠져요.</p>}
+    {board.positions.some((item) => item.selection) && <p className="draft-position-hint">&#39;AI 추천&#39;은 공개 기록으로 채운 라인이에요. 바꾸면 내 배정이 돼요. 이 기기·저장 파일에만 남고 공유 링크·친구 방에는 빠져요.</p>}
     {ROSTER_ROLES.map((role) => {
       const position = board.positions.find((item) => item.role === role);
       return position?.selection

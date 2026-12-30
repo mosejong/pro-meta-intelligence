@@ -209,6 +209,28 @@ test("LM33 minimap: champion names are labels only and never change zones, fight
   }
 });
 
+test("LM44 minimap: champion names refuse U+0000..U+001F and U+007F and keep the neighbouring characters", () => {
+  const accepts = name => {
+    const value = mapInput();
+    value.roles.alpha.TOP = name;
+    return MM.isMinimapInput(value);
+  };
+  // Every ASCII code and U+0080, inside a name so that trim() does not decide the result.
+  for (let code = 0; code <= 0x80; code++) {
+    const control = code <= 0x1f || code === 0x7f;
+    assert.equal(accepts(`Ah${String.fromCharCode(code)}ri`), !control, `U+${code.toString(16).padStart(4, "0")}`);
+  }
+  // First and last position; U+0000, U+001F and U+007F are not whitespace, so trim() keeps them.
+  for (const control of ["\u0000", "\u001f", "\u007f"]) {
+    assert.equal(accepts(`${control}Ahri`), false);
+    assert.equal(accepts(`Ahri${control}`), false);
+  }
+  // U+0020 is refused only at the ends (trim rule), as before.
+  assert.equal(accepts(" Ahri"), false);
+  assert.equal(accepts("Ahri "), false);
+  assert.equal(accepts("다른 챔피언"), true);
+});
+
 test("LM33 minimap: unsupported inputs fail before running a simulation", () => {
   const valid = mapInput();
   const withRoles = roles => ({ ...valid, roles });

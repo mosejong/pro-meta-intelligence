@@ -1,7 +1,13 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-31(LM45) · 브랜치 `dev/launch`
-- 방금 한 작업: LM45 — 웹 단위 테스트가 띄우는 Vite 서버의 변경 감시 끄기(AIWS #371, `docs/DEVELOPMENT_LOG.md` 끝의 LM45 항목). 구현 끝, AIWS 테스트·검수 대기. 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-31(LM44) · 브랜치 `dev/launch`
+- 방금 한 작업: LM44 — 출시를 막는 lint 오류 14건 고치기(AIWS #372, `docs/DEVELOPMENT_LOG.md` 끝의 LM44 항목). 구현 끝, AIWS 테스트·검수 대기. 완료 표시는 AIWS가 한다.
+  - 고친 것: 안내 문구 따옴표(`draft-position-stack.tsx`·`simulation-readiness-panel.tsx`, 보이는 글자 그대로), 제어 문자 판정(`minimap-simulation.ts` 새 `hasControlCharacter`, 거부 범위 그대로), 빈 구조 분해 9곳(`e2e/dark-mode-contrast.spec.mjs`, `test.info()` 사용).
+  - `npm test`는 이제 lint → 빌드 → 단위 테스트 순서다. lint 오류가 있으면 빌드 전에 멈춘다(경고는 멈추지 않음). pytest의 웹 묶음도 같은 명령을 쓴다.
+  - 새 E2E를 쓸 때: 픽스처가 필요 없으면 `({}, testInfo)` 대신 인자 없는 함수에서 `test.info()`를 쓴다.
+  - 테스트: 새 함수 2개(`simulation-core.test.mjs`·`unit-test-runner.test.mjs`). 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: lint 오류 0, 타입 검사, 전체 통과, 다크모드 E2E.
+  - 다음 할 일: AIWS가 lint·타입 검사·테스트를 실행한다. 그 뒤 순서는 LM43 → 전체 E2E(LM42 나머지)다.
+- 이전 작업: LM45 — 웹 단위 테스트가 띄우는 Vite 서버의 변경 감시 끄기(AIWS #371, `docs/DEVELOPMENT_LOG.md` 끝의 LM45 항목). 구현 끝, AIWS 테스트·검수 대기. 완료 표시는 AIWS가 한다.
   - 새 `web/tests/vite-server.mjs`: `watch: null, hmr: false, ws: false`를 항상 적용하는 `createServer`. `web/tests`에서 Vite를 직접 불러오던 107개 파일(`shared-vite.mjs` 포함)의 불러오기 한 줄을 이 파일로 바꿨다. 예외 파일은 없다.
   - 새 테스트를 쓸 때: Vite 패키지를 직접 불러오지 말고 `./vite-server.mjs`의 `createServer`나 `./shared-vite.mjs`의 `openVite`를 쓴다. 어기면 `web/tests/vite-server.test.mjs`(새 함수 1개, `package.json` `test` 목록 끝)가 실패한다.
   - 그대로: 단언, 기존 테스트 함수 수, 동시 실행 수, 시간 제한(300초·900초), 의존성, 앱 화면 코드. `web/scripts` 도구 5개의 감시 설정은 범위 밖이라 그대로다.

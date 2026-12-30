@@ -2,6 +2,14 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-31 · LM44 출시를 막는 lint 오류 14건 고치기(AIWS #372)
+
+- 상태: 구현 끝, AIWS 테스트·검수 대기.
+- 고친 것: 화면 문구의 따옴표 2곳(오류 4건, 보이는 글자는 그대로), `minimap-simulation.ts`의 제어 문자 정규식(1건, 문자 코드 비교로 바꿈), `dark-mode-contrast.spec.mjs`의 빈 구조 분해 9곳(9건, `test.info()` 사용).
+- 재발 방지: `web/package.json`의 `test`가 lint를 맨 먼저 돌린다. lint가 실패하면 빌드와 단위 테스트를 시작하지 않는다. 새 의존성, 규칙 끄기, 무시 주석·폴더 추가는 없다.
+- 테스트: 새 함수 2개(`simulation-core.test.mjs` 문자 경계, `unit-test-runner.test.mjs` 명령 순서). 실행 결과: AIWS 실측값은 완료 기록 참조. lint·타입 검사·E2E는 이 세션에서 실행하지 않아 미확인이다.
+- 본문: `DEVELOPMENT_LOG.md` 끝의 'LM44' 항목.
+
 ## 2026-12-31 · LM45 웹 단위 테스트가 띄우는 Vite 서버의 변경 감시 끄기(AIWS #371)
 
 - 상태: 구현 끝, AIWS 테스트·검수 대기.

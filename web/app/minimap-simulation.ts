@@ -57,8 +57,16 @@ export type MinimapResult = {
 
 const object = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 const exact = (v: Record<string, unknown>, keys: readonly string[]) => Object.keys(v).length === keys.length && keys.every(k => Object.hasOwn(v, k));
+/** True when any UTF-16 code unit is U+0000..U+001F or U+007F. */
+function hasControlCharacter(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
 const champion = (v: unknown): v is string => typeof v === "string" && v.length >= 1 &&
-  v.length <= MINIMAP_CHAMPION_MAX_LENGTH && v.trim() === v && !/[\u0000-\u001f\u007f]/.test(v);
+  v.length <= MINIMAP_CHAMPION_MAX_LENGTH && v.trim() === v && !hasControlCharacter(v);
 
 /** Valid manager input plus exactly five distinct champions per team, one per role, for the same team ids. */
 export function isMinimapInput(value: unknown): value is MinimapInput {

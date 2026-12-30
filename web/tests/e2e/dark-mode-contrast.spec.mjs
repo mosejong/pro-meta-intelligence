@@ -162,8 +162,10 @@ test.describe("LM36b dark-mode contrast on PC and mobile", () => {
 // output folder (never docs). Each test's anchor is its output folder, the record root is <output>/root, and
 // "outside" folders are its siblings.
 test.describe("LM41a captures recorder (capture-record.mjs)", () => {
-  test.beforeEach(({}, testInfo) => {
-    test.skip(testInfo.project.name !== "desktop", "파일 기록은 화면 크기와 무관하여 desktop에서 한 번만 실행");
+  // LM44: no fixtures are needed here, so testInfo comes from test.info() (Playwright refuses a first argument that
+  // is not a destructuring pattern, and an empty pattern fails lint).
+  test.beforeEach(() => {
+    test.skip(test.info().project.name !== "desktop", "파일 기록은 화면 크기와 무관하여 desktop에서 한 번만 실행");
   });
   const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
   const source = async (testInfo, name, body) => {
@@ -179,7 +181,8 @@ test.describe("LM41a captures recorder (capture-record.mjs)", () => {
     return { anchor, root, base: join(root, "record"), record: (base, name, options = {}) => recordRun(base, name, { anchor, root, ...options }) };
   };
 
-  test("writes every file into a new run folder and the complete manifest last; empty input records only the manifest", async ({}, testInfo) => {
+  test("writes every file into a new run folder and the complete manifest last; empty input records only the manifest", async () => {
+    const testInfo = test.info();
     const { base, record } = await setup(testInfo);
     const files = new Map([["pc-a.png", await source(testInfo, "a", "A")]]);
     const dir = await record(base, "run-1", { texts: { "list.md": "목록\n" }, files, meta: { entries: 2 } });
@@ -194,7 +197,8 @@ test.describe("LM41a captures recorder (capture-record.mjs)", () => {
     expect(await readCompleteRun(empty)).toMatchObject({ files: [] });
   });
 
-  test("an existing run folder and its files are never replaced (EEXIST, nothing written)", async ({}, testInfo) => {
+  test("an existing run folder and its files are never replaced (EEXIST, nothing written)", async () => {
+    const testInfo = test.info();
     const { base, record } = await setup(testInfo);
     const old = join(base, "run-1");
     await mkdir(old, { recursive: true });
@@ -205,7 +209,8 @@ test.describe("LM41a captures recorder (capture-record.mjs)", () => {
     expect(await readFile(join(old, "list.md"), "utf8")).toBe("사람이 고친 내용\n");
   });
 
-  test("a failure part-way is rethrown, leaves the folder without a manifest, and does not touch earlier runs", async ({}, testInfo) => {
+  test("a failure part-way is rethrown, leaves the folder without a manifest, and does not touch earlier runs", async () => {
+    const testInfo = test.info();
     const { base, record } = await setup(testInfo);
     await record(base, "run-old", { texts: { "list.md": "이전\n" } });
     const files = new Map([["pc-a.png", await source(testInfo, "a", "A")], ["pc-b.png", testInfo.outputPath("missing.png")]]);
@@ -216,7 +221,8 @@ test.describe("LM41a captures recorder (capture-record.mjs)", () => {
     expect(await readFile(join(base, "run-old", "list.md"), "utf8")).toBe("이전\n");
   });
 
-  test("concurrent runs: the same folder name completes exactly once, different names both complete", async ({}, testInfo) => {
+  test("concurrent runs: the same folder name completes exactly once, different names both complete", async () => {
+    const testInfo = test.info();
     const { base, record: recordIn } = await setup(testInfo);
     const record = (name, body) => recordIn(base, name, { texts: { "list.md": body } });
     const same = await Promise.allSettled([record("run-x", "첫째\n"), record("run-x", "둘째\n")]);
@@ -229,7 +235,8 @@ test.describe("LM41a captures recorder (capture-record.mjs)", () => {
     for (const dir of both) expect((await readdir(dir)).sort()).toEqual([COMPLETE_MANIFEST, "list.md"]);
   });
 
-  test("bad names, types and folder names are TypeErrors before anything is created", async ({}, testInfo) => {
+  test("bad names, types and folder names are TypeErrors before anything is created", async () => {
+    const testInfo = test.info();
     const { anchor, root, record } = await setup(testInfo);
     const base = join(root, "record-bad");
     const bad = [
@@ -253,7 +260,8 @@ test.describe("LM41a captures recorder (capture-record.mjs)", () => {
     expect(() => runFolderName(new Date(), -1)).toThrow(TypeError);
   });
 
-  test("a folder outside the root, a link or junction on the way, or a linked root is refused before writing", async ({}, testInfo) => {
+  test("a folder outside the root, a link or junction on the way, or a linked root is refused before writing", async () => {
+    const testInfo = test.info();
     const { anchor, root, record } = await setup(testInfo);
     const outside = testInfo.outputPath("outside");
     await mkdir(outside, { recursive: true });
@@ -277,7 +285,8 @@ test.describe("LM41a captures recorder (capture-record.mjs)", () => {
     expect(await readdir(outside)).toEqual([]);
   });
 
-  test("LM41a2: a plain folder reached through a junction above it is refused as root; the target stays empty", async ({}, testInfo) => {
+  test("LM41a2: a plain folder reached through a junction above it is refused as root; the target stays empty", async () => {
+    const testInfo = test.info();
     // 교차 검수 3차: LM41a lstat-checked only the root itself and then took realpath(root), so <anchor>/jn/plain
     // (jn a junction to a folder outside, plain an ordinary folder there) was accepted and files went outside.
     const anchor = testInfo.outputPath("anchor");
@@ -309,7 +318,8 @@ test.describe("LM41a captures recorder (capture-record.mjs)", () => {
     expect(await readCompleteRun(dir)).toMatchObject({ files: ["list.md"] });
   });
 
-  test("a manifest that fails while being written or published leaves no complete.json; readCompleteRun refuses broken ones", async ({}, testInfo) => {
+  test("a manifest that fails while being written or published leaves no complete.json; readCompleteRun refuses broken ones", async () => {
+    const testInfo = test.info();
     const { base, record } = await setup(testInfo);
     const injected = new Error("injected rename failure");
     await expect(record(base, "run-rename", { texts: { "list.md": "a\n" }, io: { rename: async () => { throw injected; } } })).rejects.toBe(injected);

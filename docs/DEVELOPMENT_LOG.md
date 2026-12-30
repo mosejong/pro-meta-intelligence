@@ -2445,3 +2445,17 @@ LM40의 세 판정은 그대로 유지된다. 고친 것은 없다.
 - 바꾸지 않음: 단언, 동시 실행 수, 시간 제한(300초·900초), 앱 화면 코드. `web/scripts`의 도구 5개도 같은 방식으로 Vite 서버를 띄우지만 작업 범위(`web/tests`) 밖이라 그대로다.
 - 판단 근거: 설정 값만 공유하면 새 파일이 펼쳐 넣기를 빠뜨릴 수 있다. 그래서 감시를 끄는 `createServer`를 한 곳에 두고, 직접 불러오기를 금지하는 쪽을 골랐다. 파일마다 한 줄만 바뀐다.
 - 미확인: 전체 통과, 실행 시간, lint, 타입 검사, E2E(`worlds-final-response`), `test:pages`.
+
+## 2026-12-31 · LM44 출시를 막는 lint 오류 14건 고치기(AIWS #372)
+
+- 상태: 구현 끝, AIWS 테스트·검수 대기. 완료 표시는 AIWS가 한다.
+- 배경: LM42 실제 실행에서 `web`의 `npm run lint`가 오류 14건, 경고 1건으로 실패했다. `pages.yml`은 lint가 실패하면 빌드 전에 멈춘다.
+- 고친 것
+  - `web/app/draft-position-stack.tsx`·`web/app/simulation-readiness-panel.tsx`: 안내 문구의 작은따옴표 2개씩을 `&#39;`로 적었다(`react/no-unescaped-entities` 4건). 화면에 보이는 글자는 그대로다.
+  - `web/app/minimap-simulation.ts`: 정규식 대신 새 `hasControlCharacter`가 문자 코드를 비교한다(`no-control-regex` 1건). 거부 범위는 예전과 같은 U+0000~U+001F와 U+007F다.
+  - `web/tests/e2e/dark-mode-contrast.spec.mjs`: `({}, testInfo)` 9곳(`beforeEach` 1개, 시험 8개)을 인자 없는 함수와 `test.info()`로 바꿨다(`no-empty-pattern` 9건). 단언과 시험 이름은 그대로다.
+- 재발 방지: `web/package.json`의 `test`를 `npm run lint && npm run build && …`로 바꿨다. pytest의 `test_web_suite.py`도 `npm test`를 부르므로 lint를 함께 돌린다.
+- 테스트: 새 함수 2개. `simulation-core.test.mjs`의 `LM44 minimap: …`은 U+0000~U+0080 전체를 이름 가운데에 넣고, U+0000·U+001F·U+0020·U+007F는 이름 양 끝에도 넣어 본다. `unit-test-runner.test.mjs`의 `LM44 npm test …`는 명령 순서와 lint 실패를 숨기는 표기가 없는지를 글자로 확인한다(실제 lint 실패를 일으켜 보지는 않는다). 실행 결과: AIWS 실측값은 완료 기록 참조.
+- 판단 근거: lint를 맨 앞에 두면 오류가 있을 때 빌드와 테스트 시간을 쓰지 않고 멈춘다. 300초 제한은 단위 테스트 실행기에만 걸리므로 lint 시간은 들어가지 않는다. pytest 쪽 900초 제한에는 들어간다(늘어나는 시간은 미측정).
+- 바꾸지 않음: lint 규칙, 무시 주석·무시 폴더, 의존성, 시간 제한, 워크플로, `workspace-header.tsx`의 경고 1건. `web/scripts/test-timing.mjs`에 전부터 있던 무시 주석 1개도 그대로다. CI(`ci.yml`)는 lint 단계가 따로 있어 lint를 두 번 돌린다.
+- 미확인: lint 오류 0, 타입 검사, 전체 테스트 통과, 다크모드 E2E 실행.

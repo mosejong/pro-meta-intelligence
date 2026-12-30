@@ -35,6 +35,14 @@ test("npm test explicitly names existing unique test files", () => {
   assert.ok(files.includes("tests/experiment-comparison.test.mjs"));
 });
 
+test("LM44 npm test runs lint first and stops when it fails", () => {
+  const manifest = JSON.parse(readFileSync(path.resolve(testsDir, "..", "package.json"), "utf8"));
+  // `&&` keeps lint's non-zero exit code and skips the build and the tests.
+  assert.ok(manifest.scripts.test.startsWith("npm run lint && npm run build && node scripts/run-unit-tests.mjs "));
+  assert.match(manifest.scripts.lint, /^eslint \. /);
+  assert.doesNotMatch(manifest.scripts.lint, /\|\||;|--quiet/, "lint failures must not be hidden");
+});
+
 function countTimeouts() {
   return process.getActiveResourcesInfo().filter((name) => name === "Timeout").length;
 }
