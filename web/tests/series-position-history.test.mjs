@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { before, after, test } from "node:test";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 let vite, agent, session, positions, share, bundle, report, blue, red, ids;
 before(async () => {

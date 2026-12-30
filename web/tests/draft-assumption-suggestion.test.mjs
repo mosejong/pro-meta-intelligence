@@ -4,7 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // LM20a: draft → default assumption suggestion (authored rules).
 // LM20b: screen wiring (suggestion panel, result-kind boundary) and the draft-strategy A/B path.

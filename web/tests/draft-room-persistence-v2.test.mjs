@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { before, after, test } from "node:test";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // State v2: rooms keep their own report across feed reloads AND restarts. Fixtures A/B/C share patch and
 // cutoff and differ only in the first team's name, so they can only be told apart by content hash.

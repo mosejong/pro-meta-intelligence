@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 test("seven opponents survive three Fearless sets under targeted bans without illegal choices or hidden role warnings", async () => {
   const vite = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false, publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });

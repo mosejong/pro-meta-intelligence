@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { enterDraftForReview } from "./enter-draft-review.mjs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { createServer } from "vite";
+import { createServer } from "../vite-server.mjs";
 let vite, serialize, canonical, actual, reference, frozen, current, suggest, apply;
 const root = "/pro-meta-intelligence/";
 const progress = page => page.locator(".draft-turn-progress");

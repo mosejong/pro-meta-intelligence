@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { before, after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // Plain-text copy of one completed MIXED_SEASON_V1 run: the full frozen reference context, nothing shortened,
 // any inconsistency refuses the whole text. Current-only text is unchanged.

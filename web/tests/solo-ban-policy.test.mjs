@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { before, after, test } from "node:test";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // Adopted ban policy (docs/benchmarks/DRAFT_BAN_POLICY_CANDIDATES_2026-11-23.md): same-patch presence.
 let vite, solo, text, ids, report, base;

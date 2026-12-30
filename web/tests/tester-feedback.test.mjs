@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { before, after, test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 const webRoot = fileURLToPath(new URL("../", import.meta.url));
 let vite, fb, panel, dl, solo;

@@ -2,6 +2,14 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-31 · LM45 웹 단위 테스트가 띄우는 Vite 서버의 변경 감시 끄기(AIWS #371)
+
+- 상태: 구현 끝, AIWS 테스트·검수 대기.
+- 고친 것: 새 `web/tests/vite-server.mjs`가 감시·HMR·웹소켓을 끈 `createServer`를 제공한다. `web/tests`에서 Vite를 직접 불러오던 107개 파일(공용 `shared-vite.mjs` 포함)의 불러오기 한 줄을 이 파일로 바꿨다. 예외 파일은 없다(감시·HMR을 시험하는 테스트를 찾지 못함).
+- 테스트: 새 `web/tests/vite-server.test.mjs` 1개 함수(직접 불러오기 금지, 실제 서버 설정 확인). `package.json`은 `test` 실행 목록에 이 파일만 더했다. 기존 테스트 함수 수는 그대로다. 실행 결과와 시간: AIWS 실측값은 완료 기록 참조.
+- 바꾸지 않음: 단언, 동시 실행 수, 시간 제한(300초·900초), 의존성, 앱 화면 코드.
+- 본문: `DEVELOPMENT_LOG.md` 끝의 'LM45' 항목.
+
 ## 2026-12-21 · LM41g 커밋 뒤 실제 다크모드 E2E 재확인(운영 세션)
 
 - 실행: `npm run build:pages` 뒤 `dark-mode-contrast`·`dark-mode-contrast-sampler` 2개 파일을 2번(11:35, 이어서 1번 더), 실행 전 여유 메모리 6.9GiB·Hub 작업 0, 기록 환경 변수 없이 기본 실행.

@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // LM24: official schedule build switch (VITE_SCHEDULE_ENABLED, default off).
 const SCHEDULE_ON = process.env.VITE_SCHEDULE_ENABLED?.trim().toLowerCase() === "true";

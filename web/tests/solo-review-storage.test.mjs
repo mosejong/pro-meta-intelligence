@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // Stage 2: atomic board + review sidecar storage helpers only (no UI wiring yet).
 let vite, S, codec;

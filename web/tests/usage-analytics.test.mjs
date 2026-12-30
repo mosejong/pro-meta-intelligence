@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { before, after, beforeEach, test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // LM22: launch usage-stats adapter. Site code empty = nothing sent; opt-out = nothing sent;
 // only pathname, an allowlisted ref and four bare events ever leave the browser.

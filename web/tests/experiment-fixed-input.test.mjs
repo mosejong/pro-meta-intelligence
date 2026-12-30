@@ -4,7 +4,7 @@ import { before, after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // "실행에 고정한 입력 보기": the run's own snapshot only — ten fixed players (name, ID, observed source team), role
 // champions and the data basis. Nothing is filled from a current report/roster; missing values say "미기록".

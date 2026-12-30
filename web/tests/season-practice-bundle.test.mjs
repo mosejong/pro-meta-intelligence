@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { before, after, test } from "node:test";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 let vite, B, L, R, S, agent, report, blue, red, ids, catalog;
 before(async () => {

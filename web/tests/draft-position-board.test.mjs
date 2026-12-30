@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { before, after, test } from "node:test";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 

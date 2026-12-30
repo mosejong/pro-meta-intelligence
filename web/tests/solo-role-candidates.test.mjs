@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { before, after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 let vite, soloRoleCandidates, canCoverRoles, playerKey;
 before(async () => {

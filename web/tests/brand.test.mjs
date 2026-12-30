@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // LM25: the Banpix brand comes from one module (app/brand.ts); the retired name must not remain on
 // screens, page metadata, the manifest or the favicon. Legal notice wording is checked in legal-notice.test.mjs.

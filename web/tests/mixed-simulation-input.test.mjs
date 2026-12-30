@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { before, after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // Mixed CURRENT/SEASON input (MIXED_SEASON_V1): one verified capture → explicit assumption run → same-snapshot A/B.
 // Players/seasons are fixed reference context only; the model input is team mapping + assumptions + rules + seed.

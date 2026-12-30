@@ -29,7 +29,7 @@ export const CLAIMS = Object.freeze([
 
 /** Loads the unchanged production modules. The CLI only ever evaluates through this. */
 export async function loadProductionApi() {
-  const { createServer } = await import("vite");
+  const { createServer } = await import("./vite-server.mjs");
   const vite = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false,
     publicDir: false, server: { middlewareMode: true }, appType: "custom", logLevel: "silent" });
   try {

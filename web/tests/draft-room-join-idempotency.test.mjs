@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { before, after, test } from "node:test";
 import ts from "typescript";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // Join retry key contract (raw join abort recovery): only an invite holder presenting the same high-entropy key gets
 // the same RED token back, without changing the room; a key alone grants nothing, legacy seats cannot be claimed later,

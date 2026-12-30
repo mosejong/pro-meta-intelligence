@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { before, after, test } from "node:test";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // LM29: the mock draft opens with custom '블루 팀' vs '레드 팀'; pro teams come from '프로팀 불러오기'.
 let vite, custom, types, session, share, agent, defaults, assets, feed;

@@ -4,7 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 test("experiment event log: recent 8 by default, explicit full view up to the shown minute only", async (t) => {
   const vite = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), configFile: false,

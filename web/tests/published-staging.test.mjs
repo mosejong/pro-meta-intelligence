@@ -3,7 +3,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 test("publication staging excludes unknown old files without removing the old directory", async () => {
   const web = fileURLToPath(new URL("../", import.meta.url));

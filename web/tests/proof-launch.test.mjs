@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import test, { after, before } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // LM30: proof (검증 상태) page build switch (VITE_PROOF_ENABLED, default off).
 const PROOF_ON = process.env.VITE_PROOF_ENABLED?.trim().toLowerCase() === "true";

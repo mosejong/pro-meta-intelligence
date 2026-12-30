@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { after } from "node:test";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // 명시적 파일 목록으로 실행하는 node:test는 파일마다 별도 프로세스를 쓴다.
 // 이 모듈은 그 파일 안에서만 서버와 SSR 변환 결과를 재사용한다.

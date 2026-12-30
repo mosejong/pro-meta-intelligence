@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { before, after, test } from "node:test";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // LM29 cross-review 1 (F6·F8·F12·F13): the screen starts on custom '블루 팀'/'레드 팀', so the friend-room
 // server must accept such a board when it was started on the plain (raw) feed file.

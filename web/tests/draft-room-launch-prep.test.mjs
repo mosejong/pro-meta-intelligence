@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { before, after, test } from "node:test";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // #164 P2 launch prep: trusted-proxy create limit (C1), feed reload for new rooms only (C3),
 // and the client's same-patch / other-patch handling of a pinned room.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { before, after, test } from "node:test";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // On-device A/B comparison library: stores exactly the JSON export text, refuses anything that does not replay,
 // reopens through the same replay (read-only), keeps existing entries on every refusal or storage failure.

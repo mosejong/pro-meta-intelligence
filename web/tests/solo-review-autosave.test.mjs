@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // Stage 3 adapter: board + local practice notes autosave/restore. Real feed, real auto rules, real codec;
 // storage is injected (the stage-2 storage pair has its own tests). No browser, no timers in the adapter.

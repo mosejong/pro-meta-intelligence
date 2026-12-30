@@ -2429,3 +2429,19 @@ LM40의 세 판정은 그대로 유지된다. 고친 것은 없다.
 - 후속 확인 후보(검수 1차 F6, 등록 여부는 나중 결정): 첨부 캡처의 Playwright 스크롤이 부드럽게 도는지, 다음 영역 측정이 그 도중에 시작되는지 확인한다. 이번에는 샘플러 판정을 바꾸지 않는다.
 - 판단 근거: 실패는 "진행 중인 애니메이션을 순간 스크롤이 정해진 프레임 안에 이긴다"는 전제가 부하에서 깨진 것이다. 이 전제는 사전 확인이 보장할 필요가 없는 것이다(샘플러는 스스로 순간 스크롤만 쓴다). 그래서 기다린 뒤 순간 이동하는 방식으로 바꿨다. 300ms·100ms·1px는 판정값이 아니라 정지 확인용이다.
 - 다음 할 일: 운영 세션이 커밋 뒤 `dark-mode-contrast.spec.mjs`·`dark-mode-contrast-sampler.spec.mjs`를 실제로 다시 돌린다.
+
+## 2026-12-31 · LM45 웹 단위 테스트가 띄우는 Vite 서버의 변경 감시 끄기(AIWS #371)
+
+- 상태: 구현 끝, AIWS 테스트·검수 대기. 완료 표시는 AIWS가 한다.
+- 배경: `npm test`와 `test_web_suite_passes`가 단독 실행에서도 300초 제한에 걸렸다. 운영 세션 실측(같은 PC, 모듈 7개 불러오기)은 기존 설정 4.1~4.9초, 감시를 끈 설정 0.3초였다. 전체 묶음이 얼마나 줄어드는지는 이 세션에서 미측정이다.
+- 코드 확인(설치된 Vite 8.0.13): `server.watch`가 `null`이 아니면 `middlewareMode`와 관계없이 root(`web` 폴더)를 감시한다. `null`이면 아무것도 감시하지 않는 감시자를 쓴다. `server.ws`가 `false`면 웹소켓 서버를 만들지 않는다.
+- 고친 것
+  - 새 `web/tests/vite-server.mjs`: `NO_WATCH_SERVER`(`watch: null, hmr: false, ws: false`), `withoutWatch(options)`, Vite와 사용법이 같은 `createServer(options)`. 호출한 쪽이 감시를 켜는 옵션을 넘겨도 꺼진다. 나머지 옵션과 넘긴 객체는 바꾸지 않는다.
+  - `web/tests`에서 Vite를 직접 불러오던 107개 파일(`shared-vite.mjs`·`current-draft-evaluation-lib.mjs`·`e2e/worlds-final-response.spec.mjs` 포함)의 불러오기 한 줄을 이 파일로 바꿨다. 본문·단언·각 파일의 `server: { middlewareMode: true }` 표기는 그대로다.
+  - `web/package.json`: `test` 실행 목록 끝에 새 테스트 파일 1개를 더했다. 의존성은 그대로다.
+- 예외 파일: 없음. `web/tests`에서 변경 감시·HMR을 시험하는 테스트를 찾지 못했다(검색 확인). `solo-review-storage-browser-review.test.mjs`는 실제 포트를 열지만 IndexedDB를 시험하므로 같은 설정을 쓴다(`npm test` 목록에 없는 파일이며, 바꾼 뒤 실행은 미확인).
+- 테스트: 새 파일 `web/tests/vite-server.test.mjs`, 새 함수 1개, 기존 테스트 함수 추가·제거 0개. 확인 내용은 네 가지다. ① 검사식이 정적·동적 import, `require`, 하위 경로, `node_modules` 경로를 잡는지. ② `web/tests` 전체(e2e 포함)에서 Vite를 직접 불러오는 파일이 `vite-server.mjs`뿐인지. ③ 감시를 켜는 옵션을 넘겨도 꺼지는지. ④ 실제 서버의 최종 설정과 감시 목록. 실행 결과와 시간: AIWS 실측값은 완료 기록 참조.
+- 한계: 검사는 파일 글자를 본다. 패키지 이름을 이어 붙여 만드는 우회는 잡지 못한다.
+- 바꾸지 않음: 단언, 동시 실행 수, 시간 제한(300초·900초), 앱 화면 코드. `web/scripts`의 도구 5개도 같은 방식으로 Vite 서버를 띄우지만 작업 범위(`web/tests`) 밖이라 그대로다.
+- 판단 근거: 설정 값만 공유하면 새 파일이 펼쳐 넣기를 빠뜨릴 수 있다. 그래서 감시를 끄는 `createServer`를 한 곳에 두고, 직접 불러오기를 금지하는 쪽을 골랐다. 파일마다 한 줄만 바뀐다.
+- 미확인: 전체 통과, 실행 시간, lint, 타입 검사, E2E(`worlds-final-response`), `test:pages`.

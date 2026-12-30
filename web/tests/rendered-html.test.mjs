@@ -5,7 +5,7 @@ import test, { after } from "node:test";
 import { gzipSync } from "node:zlib";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 const templateRoot = new URL("../", import.meta.url);
 // LM23: `npm test` builds dist/ with the same environment, so this mirrors the build-time switch

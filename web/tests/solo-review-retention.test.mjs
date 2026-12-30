@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { before, after, test } from "node:test";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // Stage-1 pure sidecar codec: real feed, real auto-choice/explanation rules, real scenario serializer/parser.
 const webRoot = fileURLToPath(new URL("../", import.meta.url));

@@ -1,7 +1,13 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-21(LM41g) · 브랜치 `dev/launch`
-- 방금 한 작업: LM41g — LM41f 새 시험의 시간 의존 실패 정리(AIWS #317, `docs/DEVELOPMENT_LOG.md` 끝의 LM41g 항목). 구현 끝, 검수·운영 세션 재실행 대기. 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-31(LM45) · 브랜치 `dev/launch`
+- 방금 한 작업: LM45 — 웹 단위 테스트가 띄우는 Vite 서버의 변경 감시 끄기(AIWS #371, `docs/DEVELOPMENT_LOG.md` 끝의 LM45 항목). 구현 끝, AIWS 테스트·검수 대기. 완료 표시는 AIWS가 한다.
+  - 새 `web/tests/vite-server.mjs`: `watch: null, hmr: false, ws: false`를 항상 적용하는 `createServer`. `web/tests`에서 Vite를 직접 불러오던 107개 파일(`shared-vite.mjs` 포함)의 불러오기 한 줄을 이 파일로 바꿨다. 예외 파일은 없다.
+  - 새 테스트를 쓸 때: Vite 패키지를 직접 불러오지 말고 `./vite-server.mjs`의 `createServer`나 `./shared-vite.mjs`의 `openVite`를 쓴다. 어기면 `web/tests/vite-server.test.mjs`(새 함수 1개, `package.json` `test` 목록 끝)가 실패한다.
+  - 그대로: 단언, 기존 테스트 함수 수, 동시 실행 수, 시간 제한(300초·900초), 의존성, 앱 화면 코드. `web/scripts` 도구 5개의 감시 설정은 범위 밖이라 그대로다.
+  - 실행 결과와 시간: AIWS 실측값은 완료 기록 참조. 미확인: 전체 통과, 시간 단축 폭, lint, 타입 검사, E2E, `test:pages`.
+  - 다음 할 일: AIWS 실측으로 300초 안에 끝나는지 확인한다. 그 뒤 순서는 LM44 → LM43 → 전체 E2E(LM42 나머지)다.
+- 이전 작업: LM41g — LM41f 새 시험의 시간 의존 실패 정리(AIWS #317, `docs/DEVELOPMENT_LOG.md` 끝의 LM41g 항목). 구현 끝, 검수·운영 세션 재실행 대기. 완료 표시는 AIWS가 한다.
   - 고친 것(`web/tests/e2e/dark-mode-contrast-sampler.spec.mjs`의 `smoothGuard`만): 부드러운 스크롤이 끝날 때까지(문단 중심이 화면 중심 1px 이내, 100ms 간격 두 번 같은 `scrollY`, 최대 10초) 기다린 뒤 순간 스크롤로 맨 위로 가서, 바로 0이고 `STAY_MS`(300ms) 동안 25ms마다 주기적으로 관측한 위치가 모두 0인지 확인한다(관측 사이 순간까지 보장하지는 않음). 프레임 수에 기대지 않는다. 샘플러·판정·기대값은 그대로다.
   - 코드 재확인: 샘플러가 직접 부르는 페이지 스크롤 4곳(`hitBlock` 2곳, `hideItemText`, `lineClip`)은 모두 `behavior: "instant"`다. 다른 스크롤 원인(focus·click 등)은 없다. 이것은 "측정 시작 때 진행 중인 스크롤이 없다"는 보장과 다르며, 그 보장은 미확인이다.
   - 예외 후보: 영역 보고 뒤 첨부 캡처 `locator.screenshot`의 Playwright 스크롤(부드럽게 도는지 미확인). 정정(검수 1차): 위치 검사 `lineMovedDuringCapture`는 숨긴 글자 배경 캡처 전후에만 적용되고, 첨부 캡처에는 없다. 첨부 캡처가 일으킬 수 있는 스크롤과 다음 영역의 측정 시작 전체를 보호하는지는 미확인이다(처음 판의 "측정 불가로 남는다"는 철회). 확인은 후속 후보(나중 결정).

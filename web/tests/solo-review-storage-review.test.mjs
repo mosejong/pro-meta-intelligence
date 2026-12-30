@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 import { fileURLToPath } from "node:url";
 
 test("writer queue waits for terminal abort after a bubbled request error", async () => {

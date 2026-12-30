@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 import { chromium } from "@playwright/test";
 
 test("native browser IndexedDB commits matching pairs, rolls back aborts and clears legacy notes", { timeout: 90000 }, async () => {

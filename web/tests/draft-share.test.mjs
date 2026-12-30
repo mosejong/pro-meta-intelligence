@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { before, after, test } from "node:test";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 let vite, share, agent, report, ids, base;
 const encode = data => `https://example.org/nested/app/#draft=${Buffer.from(JSON.stringify(data)).toString("base64url")}`;

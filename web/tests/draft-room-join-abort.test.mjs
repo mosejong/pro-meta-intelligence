@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { before, after, test } from "node:test";
 import ts from "typescript";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // Raw join abort over real HTTP: the actual browser client (DraftRoomClient) talks to the actual room server through a
 // TCP gate that cuts the join connection either BEFORE the request reaches the server (nothing committed) or right

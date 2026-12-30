@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { before, after, test } from "node:test";
 import ts from "typescript";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // Codex reproduction (PR #170, comment 7247895643), test body copied unchanged; helpers reused from
 // draft-room-join-abort.test.mjs. Raw join abort over real HTTP: the actual browser client (DraftRoomClient) talks to the actual room server through a

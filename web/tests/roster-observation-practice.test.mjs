@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { before, after, test } from "node:test";
-import { createServer } from "vite";
+import { createServer } from "./vite-server.mjs";
 
 // Practice bundle v3 (observation context) + library entry v4: v1/v2 compatibility, save gating
 // (reviewer criterion 5), tampering and late verification.
