@@ -1,7 +1,14 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-31(LM44) · 브랜치 `dev/launch`
-- 방금 한 작업: LM44 — 출시를 막는 lint 오류 14건 고치기(AIWS #372, `docs/DEVELOPMENT_LOG.md` 끝의 LM44 항목). 구현 끝, AIWS 테스트·검수 대기. 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-31(LM46) · 브랜치 `dev/launch`
+- 방금 한 작업: LM46 — 출시 후보 기록·비교 도구, 파일을 쓰지 않는 구조(LM43 분할 1/2, AIWS #374, `docs/DEVELOPMENT_LOG.md` 끝의 LM46 항목). 구현 끝, AIWS 테스트·검수 대기. 완료 표시는 AIWS가 한다.
+  - 만든 것: `web/scripts/release-candidate.mjs`·`release-candidate-core.mjs`(명령 `candidate`·`manifest`·`compare`), 설명 `docs/RELEASE_CANDIDATE.md`. 결과는 표준 출력 JSON과 표준 오류 요약뿐이고, 저장은 사용자가 `>`로 한다.
+  - 지킬 것: 도구 코드는 파일을 쓰지 않는다. `node:fs`에 쓰기 함수를 더하면 `web/tests/release-candidate.test.mjs`(새 함수 12개)가 실패한다. `spawnSync` 호출 수(2곳)도 이 테스트가 확인한다.
+  - 환경 변수는 `web/static-site/.env*`(production)와 셸에서 정한다. `vite.pages.config.ts`의 `root`·`outDir`를 바꾸면 도구도 함께 바꾼다(테스트가 확인).
+  - 검수 1차 FAIL 수정: `compare`는 환경 변수 이름이 `PUBLIC_ENV_NAMES` 7개와 정확히 같은 JSON만 받는다(순서는 무관). 링크 거부는 확인 시점 기준이고 실행 중 바꿔치기는 보장하지 않는다.
+  - 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 테스트 통과, lint, 실제 Pages 빌드로 한 `candidate` 실행, 실제 PowerShell 5.1 `>` 저장, 실행 중 취소, 한 번 읽는 도중의 링크 바꿔치기.
+  - 다음 할 일: LM47(주소 대조·되돌리기 연습, 부분 작업은 `build/ref/lm43-p1/`). 그 뒤 전체 E2E(LM42 나머지)다.
+- 이전 작업: LM44 — 출시를 막는 lint 오류 14건 고치기(AIWS #372, `docs/DEVELOPMENT_LOG.md` 끝의 LM44 항목). 구현 끝, AIWS 테스트·검수 대기. 완료 표시는 AIWS가 한다.
   - 고친 것: 안내 문구 따옴표(`draft-position-stack.tsx`·`simulation-readiness-panel.tsx`, 보이는 글자 그대로), 제어 문자 판정(`minimap-simulation.ts` 새 `hasControlCharacter`, 거부 범위 그대로), 빈 구조 분해 9곳(`e2e/dark-mode-contrast.spec.mjs`, `test.info()` 사용).
   - `npm test`는 이제 lint → 빌드 → 단위 테스트 순서다. lint 오류가 있으면 빌드 전에 멈춘다(경고는 멈추지 않음). pytest의 웹 묶음도 같은 명령을 쓴다.
   - 새 E2E를 쓸 때: 픽스처가 필요 없으면 `({}, testInfo)` 대신 인자 없는 함수에서 `test.info()`를 쓴다.

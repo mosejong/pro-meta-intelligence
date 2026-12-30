@@ -2,6 +2,15 @@
 
 개발일지 본문은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md)에 있다. 인계 문서(`.handoff/CURRENT.md`)와 기존 LM 작업 기록이 모두 그 파일을 쓴다. 이 파일에는 작업별 짧은 요약과 본문 위치만 적는다.
 
+## 2026-12-31 · LM46 출시 후보 기록·비교 도구, 파일을 쓰지 않는 구조(AIWS #374)
+
+- 상태: 구현 끝, AIWS 테스트·검수 대기.
+- 만든 것: `web/scripts/release-candidate.mjs`와 `release-candidate-core.mjs`의 명령 3개(`candidate`·`manifest`·`compare`). 도구 코드는 파일을 읽기만 하고 결과는 표준 출력·표준 오류로만 낸다. 사용법과 한계는 `RELEASE_CANDIDATE.md`에 있다.
+- LM43 부분 작업에서 뺀 것: 결과 파일 쓰기, 빌드 환경 변수 기록 파일과 Vite 플러그인, 주소 대조, 되돌리기 연습. `vite.pages.config.ts`는 바꾸지 않았다.
+- 테스트: 새 `web/tests/release-candidate.test.mjs` 12개 함수(`package.json`의 `test` 목록 끝). 폴더 링크를 못 만들거나 git을 못 쓰는 환경에서는 최대 2개를 건너뛴다. 실행 결과: AIWS 실측값은 완료 기록 참조. 실제 Pages 빌드로 한 실행은 미확인이다.
+- 검수 1차 FAIL 수정: `compare`가 환경 변수 이름 7개가 정확히 맞는 JSON만 받는다. 링크 거부는 확인 시점 기준이며 실행 중 바꿔치기까지 보장하지 않는다고 문서에 적었다.
+- 본문: `DEVELOPMENT_LOG.md` 끝의 'LM46' 항목.
+
 ## 2026-12-31 · LM44 출시를 막는 lint 오류 14건 고치기(AIWS #372)
 
 - 상태: 구현 끝, AIWS 테스트·검수 대기.
