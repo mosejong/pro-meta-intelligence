@@ -373,8 +373,10 @@ main.draft-lab.draft-studio .studio-shell .studio-tabs button:focus-visible { ou
 main.draft-lab.draft-studio .studio-panels > [role="tabpanel"]:not(.studio-draft-panel):not(.studio-details-panel) { padding: 12px clamp(12px, 2vw, 32px); }
 main.draft-lab.draft-studio .studio-panels .draft-comparison { padding-inline: 0; border-bottom: 0; }
 /* The picker no longer holds champion info, so it never splits into a half-empty second column. */
-main.draft-lab.draft-studio .studio-draft-panel .draft-picker { grid-template-columns: minmax(0, 1fr); }
-main.draft-lab.draft-studio .studio-info-entry { justify-self: start; padding: 6px 12px; border-color: var(--studio-line); background: transparent; color: var(--studio-muted); font-size: 12px; }
+/* LM49: a flex column, not a grid: a sticky grid item can only move inside its own row, so the confirm row
+   below would never pin. */
+main.draft-lab.draft-studio .studio-draft-panel .draft-picker { display: flex; flex-direction: column; align-items: stretch; }
+main.draft-lab.draft-studio .studio-info-entry { align-self: flex-start; padding: 6px 12px; border-color: var(--studio-line); background: transparent; color: var(--studio-muted); font-size: 12px; }
 main.draft-lab.draft-studio .studio-champion-info { margin: 12px 0; }
 main.draft-lab.draft-studio .studio-champion-info:focus { outline: none; }
 main.draft-lab.draft-studio .studio-champion-info:focus-visible { outline: 2px solid #f0d6ae; outline-offset: 3px; }
@@ -491,4 +493,17 @@ main.draft-lab.draft-studio footer.studio-preview-footer .tester-feedback-open {
    must leave its first row visible instead of under the rail. */
 @media (max-width: 1099px) {
   main.draft-lab.draft-studio .draft-control-room { scroll-margin-top: 56px; }
+}
+
+/* LM49: while a turn is open the confirm row stays at the bottom of the screen until the page reaches its own place.
+   It keeps that place in the layout, so staging a champion moves neither the cards nor the page. It stays under the
+   tab rail (z-index 5) and above the fixed bottom navigation (app-navigation.css, 960px and below). */
+main.draft-lab.draft-studio .draft-lock-in[data-pinned] { position: sticky; bottom: 0; z-index: 4; box-shadow: 0 -6px 16px #0b0c0e99; }
+/* Same row height before and after the 44px champion image appears. */
+main.draft-lab.draft-studio .draft-lock-in > div { min-height: 44px; }
+/* Keyboard focus on a card must not end up behind the pinned row. */
+html:has(.draft-flow-draft:not([hidden]) .studio-draft-panel:not([hidden]) .draft-lock-in[data-pinned]) { scroll-padding-bottom: 76px; }
+@media (max-width: 960px) {
+  main.draft-lab.draft-studio .draft-lock-in[data-pinned] { bottom: calc(78px + env(safe-area-inset-bottom)); }
+  html:has(.draft-flow-draft:not([hidden]) .studio-draft-panel:not([hidden]) .draft-lock-in[data-pinned]) { scroll-padding-bottom: calc(206px + env(safe-area-inset-bottom)); }
 }

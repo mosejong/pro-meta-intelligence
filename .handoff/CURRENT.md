@@ -1,12 +1,18 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-31(LM48) · 브랜치 `dev/launch`
-- 방금 한 작업: LM48 — 새로 고침 뒤 "이 픽 바꾸기"에서 자동 상대 이어가기(AIWS #377, `docs/DEVELOPMENT_LOG.md` 끝의 LM48 항목). 구현 끝, AIWS 테스트·검수 대기. 완료 표시는 AIWS가 한다.
+- 갱신: 2026-12-31(LM49) · 브랜치 `dev/launch`
+- 방금 한 작업: LM49 — 첫 차례 확정 버튼 위치와 준비 중 안내의 하단 색(AIWS #378, `docs/DEVELOPMENT_LOG.md` 끝의 LM49 항목). 구현 끝, AIWS 테스트·검수 대기. 완료 표시는 AIWS가 한다.
+  - 고친 것: 차례 동안 확정 줄(`.draft-lock-in[data-pinned]`)이 화면 아래에 붙는다. 960px 이하에서는 하단 메뉴 위에 붙는다. `/creator/`·`/proof/` 준비 중 안내의 하단 고지는 `legacy-workspace.css`의 한정 규칙으로 어둡게 했다.
+  - 지킬 것: `.draft-picker`는 세로 flex로 둔다(grid로 되돌리면 줄이 붙지 않는다). 관측 목록에서 올리면 줄을 고정하지 않고 기존 스크롤을 쓴다. 전역 `.legal-notice` 색은 바꾸지 않는다.
+  - 정정: 보라색의 원인은 ROADMAP에 적힌 전역 `footer`가 아니라 `globals.css`의 `.legal-notice`다.
+  - 남은 한계: 화면이 낮으면 붙은 줄이 목록 아래쪽을 덮는다. 페이지를 내리면 보인다.
+  - 테스트: 새 파일 `e2e/first-turn-lock-in.spec.mjs`(시험 7개). 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 통과, 타입 검사, lint, 실제 브라우저·휴대폰 화면.
+  - 다음 할 일: 다시 빌드해 관련 E2E(`first-turn-lock-in`·`champion-lock-in-place`·`draft-pool-candidates`·`solo-release-journey`·`studio-sidetabs`·`creator-off`와 LM48의 `solo-resume`·`change-pick`·`change-pick-compare`) → 대표의 휴대폰 확인(LM8) → 공개 승인(LM10).
+- 이전 작업: LM48 — 새로 고침 뒤 "이 픽 바꾸기"에서 자동 상대 이어가기(AIWS #377, `docs/DEVELOPMENT_LOG.md`의 LM48 항목). 커밋 `0ae6316`(교차 검수 1회 통과).
   - 고친 것: 끝난 자동 상대 연습을 복원하면 `solo-resume.ts`가 화면에 안 보이는 대기 상태(`finished`)를 둔다. 내 픽 바꾸기에 들어갈 때만 기존 이어가기 안내로 바뀐다. "원래 밴픽으로 돌아가기"는 대기 상태도 되돌린다(`draft-lab.tsx`의 `backup.soloResume`).
   - 지킬 것: 끝난 결과 화면과 상대 픽 바꾸기에는 안내를 띄우지 않는다. 누르기 전에는 상대가 움직이지 않는다.
   - 남은 한계: 안내를 누르지 않고 픽을 먼저 확정하면 안내가 사라진다(기존 규칙).
   - 테스트: `solo-resume.test.mjs` 새 함수 4개, `e2e/solo-resume.spec.mjs` 새 시험 1개. 실행 결과: AIWS 실측값은 완료 기록 참조. 미확인: 통과, 타입 검사, lint, 실제 휴대폰 화면.
-  - 다음 할 일: LM49 → 다시 빌드해 관련 E2E(`solo-resume`·`change-pick`·`change-pick-compare`) → 대표의 휴대폰 확인(LM8) → 공개 승인(LM10).
 - 이전 작업: 운영 세션 PC 사전 시험(`docs/PC_SELF_TEST_2026-12-31.md`, LM8 판정 아님). 주요 과제는 Chrome·Edge에서 됐고, 고칠 것을 LM48·LM49로 등록했다.
 - 이전 작업: LM42 — 첫 무료 출시 후보 전체 확인(운영 세션, 후보 커밋 `8eca95a`). lint·타입 검사·단위 테스트·`test:pages`·pytest·전체 E2E 모두 통과, 실패 0. 자세한 수치는 `docs/DEVLOG.md` 끝.
   - 다음 할 일: 운영 세션이 최신 빌드로 LM8 PC 과제 1~6을 먼저 해 본다. 그 뒤 대표의 휴대폰 확인(LM8), 공개 승인(LM10).

@@ -305,6 +305,8 @@ export function DraftLab({ currentSpace, report: feedReport, feedLabel }: DraftL
   const resetDialog = useRef<HTMLDialogElement>(null);
   const cancelReset = useRef<HTMLButtonElement>(null);
   const [pendingChampion, setPendingChampion] = useState<string | null>(null);
+  // LM49: the champion last staged from the observed list; that flow scrolls to the confirm row instead of pinning it.
+  const [poolStaged, setPoolStaged] = useState<string | null>(null);
   const [timer, setTimer] = useState(30);
   const [timerRunning, setTimerRunning] = useState(false);
   const [soloEnabled, setSoloEnabled] = useState(false);
@@ -792,10 +794,11 @@ export function DraftLab({ currentSpace, report: feedReport, feedLabel }: DraftL
     setTimerRunning(false);
   }
 
-  function chooseChampion(championId: string) {
+  function chooseChampion(championId: string, fromPool = false) {
     if (!roomCanAct || !boardActive || !turn || isChampionLocked(selections, championId, previousPicks)) return;
     if (!seriesReport) setSeriesReport(structuredClone(report));
     setPendingChampion(championId);
+    setPoolStaged(fromPool ? championId : null);
     setInspected(null);
   }
 
@@ -1245,7 +1248,7 @@ export function DraftLab({ currentSpace, report: feedReport, feedLabel }: DraftL
             sideLabel={turn.side === "BLUE" ? "블루" : "레드"} kindLabel={turn.kind === "BAN" ? "밴" : "픽"} role={poolRole} onRole={setPoolRole} nameOf={nameOf}
             pending={pendingChampion} disabled={!roomCanAct || !boardActive || !turn}
             // The confirm sits below the full champion grid: bring it into view after staging (no focus move, no confirm).
-            onChoose={(id) => { chooseChampion(id); requestAnimationFrame(() => scrollIntoViewGently(lockInArea.current, "nearest")); }}
+            onChoose={(id) => { chooseChampion(id, true); requestAnimationFrame(() => scrollIntoViewGently(lockInArea.current, "nearest")); }}
             onClose={() => { setPoolSearch(false); document.getElementById("draft-search")?.focus(); }} solo={soloEnabled} />}
                     <div className="draft-picker-grid">{visibleChampions.map((championId) => {
             const fearless = isChampionLocked([], championId, previousPicks);
@@ -1254,7 +1257,9 @@ export function DraftLab({ currentSpace, report: feedReport, feedLabel }: DraftL
           })}</div>
           {!visibleChampions.length && <p className="draft-search-empty" role="status">{championPool.length ? t("draft.empty.locked") : t("draft.empty.none")}</p>}
           </div>
-          <div className="draft-lock-in" ref={lockInArea} aria-live="polite" lang={lang.ui}>
+          {/* LM49: pinned to the screen bottom for the whole turn (draft-studio.css), not only once staged: a row that
+              appeared under the pointer could take the second click of a double click as a confirm. */}
+          <div className="draft-lock-in" data-pinned={turn && !(pendingChampion && pendingChampion === poolStaged) ? "" : undefined} ref={lockInArea} aria-live="polite" lang={lang.ui}>
             <div>{pendingChampion && <img src={championImageUrl(pendingChampion)} alt="" />}<span lang={lockInNameLang}><small lang={lockInLabelLang}>{pendingChampion ? t("draft.stagedPending") : t("draft.selectThenConfirm")}</small>{pendingChampion ? nameOf(pendingChampion) : turn ? t("draft.chooseChampion") : t("draft.complete")}</span></div>
             {pendingChampion && <button className="draft-cancel-stage" type="button" onClick={() => setPendingChampion(null)}>{t("draft.cancelStage")}</button>}
             <button type="button" onClick={confirmChampion} disabled={!roomCanAct || !turn || !pendingChampion || !blueTeam || !redTeam}>{turn?.kind === "BAN" ? t("draft.confirm.BAN") : t("draft.confirm.PICK")}</button>

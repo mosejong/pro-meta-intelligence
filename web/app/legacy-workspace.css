@@ -19,6 +19,8 @@ body .legacy-workspace :is(.section-portal-hero > a, .section-plain-guide articl
   display: inline-flex; align-items: center; min-height: 44px; background: #202226; color: #ececea; border: 1px solid #34373c; border-radius: 4px;
 }
 body .legacy-workspace :is(.section-portal-hero > div > span, .section-plain-guide > header > span, .section-plain-guide article > b, .today-queue > header span, .today-queue > header b) { color: #c4c6ca; }
+/* LM49: only the two "feature off" notice pages; the shared violet .legal-notice (globals.css) is unchanged elsewhere. */
+body .legacy-workspace:is(.creator-unavailable, .proof-unavailable) .legal-notice { background: #111214; color: #a7a9ad; border-top: 1px solid #34373c; }
 /* Proof owns its print button and source links: retain them as a secondary toolbar. */
 body .legacy-proof .submission-topbar { position: static; height: auto; min-height: 56px; flex-wrap: wrap; gap: 8px 16px; padding-block: 8px; background: #181a1d; color: #ececea; border-color: #34373c; box-shadow: none; }
 body .legacy-proof .submission-topbar > .brand { display: none; }
