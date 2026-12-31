@@ -58,9 +58,7 @@ def assess_scheduled_run(
         raise ValueError("invalid scheduled-run interval")
     grace_hours = expected_interval_hours * grace_intervals
     threshold_hours = publication_heartbeat_hours + grace_hours
-    attempt = (
-        collection_status.get("last_attempt") if isinstance(collection_status, dict) else None
-    )
+    attempt = collection_status.get("last_attempt") if isinstance(collection_status, dict) else None
     collection_reason = (
         collection_status.get("reason_code") if isinstance(collection_status, dict) else None
     )
