@@ -80,7 +80,7 @@ import { basisKey, buildRosterIndex, pairKey, rosterBasis, serializeRosterScenar
 import { DraftResultPanel } from "./draft-result-panel";
 import { DraftSeriesRecapPanel } from "./draft-series-recap-panel";
 import { boardInteractive, currentPracticeMode, draftFlowStage, draftFlowStageItems, draftStartBlock, isDraftDeepLink, practiceModeChange, revealDraftResult, sessionHasDraftWork, DRAFT_START_BLOCK_TEXT, SHOW_RESULT_LABEL, type DraftFlowStage, type DraftFlowStep, type PracticeMode } from "./team-selection-flow";
-import { nextSoloResume, soloResumeAvailable, soloResumeKey, type SoloResumeOffer } from "./solo-resume";
+import { nextSoloResume, restoredSoloResume, soloResumeAvailable, soloResumeKey, soloResumeOrigin, type SoloResumeOffer } from "./solo-resume";
 
 type DraftLabProps = {
   currentSpace: ProductSpace;
@@ -147,7 +147,7 @@ type PickChange = {
   turn: number; champion_id: string; side: DraftSide; blueTeamId: string; redTeamId: string; gameCount: number;
   /** Frozen original (원안) captured when the change started; null when it could not be captured. */
   origin: PickChangeOrigin | null;
-  backup: { selections: DraftSelection[]; positionState: { context: string; roles: RoleAssignments; unassigned?: Record<string, string[]> }; autoHistory: SoloAutoHistory; lastAuto: SoloAutoRecord | null };
+  backup: { selections: DraftSelection[]; positionState: { context: string; roles: RoleAssignments; unassigned?: Record<string, string[]> }; autoHistory: SoloAutoHistory; lastAuto: SoloAutoRecord | null; soloResume: SoloResumeOffer | null };
 };
 const sessionErrorKey = (code: DraftSessionErrorCode): MessageKey => `session.error.${code}`;
 const storageKey = (code: Exclude<StorageStatus["code"], "RESTORE_FAILED">): MessageKey => `draft.storage.${code}`;
@@ -475,12 +475,14 @@ export function DraftLab({ currentSpace, report: feedReport, feedLabel }: DraftL
   const prunedHistory = useMemo(() => room.active ? [] : pruneSoloAutoHistory(autoHistory, selections, historyContext),
     [room.active, autoHistory, selections, historyContext]);
   if (prunedHistory !== autoHistory && (prunedHistory.length || autoHistory.length)) setAutoHistory(prunedHistory);
-  // Adjust-during-render: the resume offer is pinned to the restored board/side/context; any change ends it for good.
-  const nextResume = nextSoloResume(soloResume, { currentKey: soloResumeKey(historyContext, selections), soloEnabled, roomActive: room.active, selections: selections.length, records: prunedHistory.length });
-  if (nextResume !== soloResume) setSoloResume(nextResume);
   // A pick change belongs to the board it was made on: another team pair, set or a friend room ends it.
   const activePickChange = pickChange && !room.active && pickChange.blueTeamId === blueTeamId && pickChange.redTeamId === redTeamId
     && pickChange.gameCount === games.length && samePrefix(selections, pickChange.backup.selections, pickChange.turn - 1) ? pickChange : null;
+  // Adjust-during-render: the resume offer is pinned to the restored board/side/context; any change ends it, except
+  // that a restored finished set becomes an offer when one of my own picks starts being changed (see solo-resume.ts).
+  const nextResume = nextSoloResume(soloResume, { currentKey: soloResumeKey(historyContext, selections), soloEnabled, roomActive: room.active, selections: selections.length, records: prunedHistory.length,
+    rewoundFrom: soloResumeOrigin(historyContext, selections, manualSide, activePickChange) });
+  if (nextResume !== soloResume) setSoloResume(nextResume);
   const changedTo = activePickChange ? selections.find(item => item.turn === activePickChange.turn)?.champion_id ?? null : null;
   if (lastAuto && !soloAutoRecordMatches(lastAuto, selections, autoContext)) setLastAuto(null);
   useEffect(() => {
@@ -566,8 +568,9 @@ export function DraftLab({ currentSpace, report: feedReport, feedLabel }: DraftL
           setManualSide(saved.notes.manualSide);
           setAutoHistory(saved.notes.records);
           setRestoredNotes(saved.notes.records);
-          // Offer (never start) automatic-opponent practice again for an unfinished set with saved records.
-          if (saved.notes.records.length > 0 && saved.session.selections.length < 20) setSoloResume({ key: null, records: saved.notes.records.length });
+          // Offer (never start) automatic-opponent practice again when there are saved records. A finished set shows
+          // no offer; it only waits until one of my own picks is changed.
+          setSoloResume(restoredSoloResume(saved.session.selections.length, saved.notes.records.length));
         }
         setStorageStatus({ code: "RESTORED" });
       } else if (saved.kind === "INVALID") setStorageStatus({ code: "RESTORE_FAILED", reason: sessionReason(saved.result) });
@@ -955,7 +958,7 @@ export function DraftLab({ currentSpace, report: feedReport, feedLabel }: DraftL
       ? capturePickChangeOrigin({ report, blueTeam, redTeam, selections, games, firstPickSide, positions: positionRecord }) : null;
     setPickChange({ turn: target.turn, champion_id: target.champion_id, side, blueTeamId, redTeamId, gameCount: games.length,
       origin: captured?.ok ? captured.origin : null,
-      backup: { selections, positionState, autoHistory, lastAuto } });
+      backup: { selections, positionState, autoHistory, lastAuto, soloResume } });
     setPositionState({ context: "", roles: {} });
     setSelections(selections.slice(0, index));
     setLastAuto(null);
@@ -963,7 +966,12 @@ export function DraftLab({ currentSpace, report: feedReport, feedLabel }: DraftL
     setInspected(null);
     setTimer(30);
     setTimerRunning(false);
-    showStudioTab("DRAFT", () => scrollIntoViewGently(controlRoom.current));
+    // The "continue automatic practice" offer sits above the board: when this change shows it, bring it into view instead.
+    showStudioTab("DRAFT", () => {
+      const offer = document.querySelector(".solo-resume");
+      if (offer) scrollIntoViewGently(offer, "center");
+      else scrollIntoViewGently(controlRoom.current);
+    });
   }
 
   function restorePickChange() {
@@ -973,6 +981,8 @@ export function DraftLab({ currentSpace, report: feedReport, feedLabel }: DraftL
     setPositionState(backup.positionState);
     setAutoHistory(backup.autoHistory);
     setLastAuto(backup.lastAuto);
+    // Same restored finished board again: no offer on the result, but changing another of my picks may show it.
+    setSoloResume(backup.soloResume);
     setPendingChampion(null);
     setInspected(null);
     setPickChange(null);

@@ -154,6 +154,88 @@ test("a finished set is never offered", async ({ page }) => {
   await expect(offer(page)).toHaveCount(0);
 });
 
+test("LM48: a finished set restored after reload offers to continue only when one of my picks is changed, then plays to 20/20", async ({ page }) => {
+  test.setTimeout(240_000);
+  const value = async () => Number(await progress(page).getAttribute("value"));
+  const enabled = page.locator(".draft-picker-grid button:not(:disabled)");
+  const result = page.getByRole("region", { name: "이번 밴픽 리포트", exact: true });
+  const banner = page.locator(".draft-pick-change");
+  const compare = page.getByRole("region", { name: "원안과 수정안 비교", exact: true });
+  const goBack = banner.getByRole("button", { name: "원래 밴픽으로 돌아가기", exact: true });
+  const changeButton = (side, index) => result.locator(`.draft-result-teams > .${side} .draft-result-change-pick`).nth(index);
+  const names = side => result.locator(`.draft-result-teams > .${side} .draft-result-picks strong`).allTextContents();
+  const finish = async () => {
+    for (let guard = 0; guard < 40; guard++) {
+      await expect.poll(async () => (await value()) === 20 || (await enabled.count()) > 0, { timeout: 15_000 }).toBe(true);
+      const before = await value();
+      if (before === 20) return;
+      await pickMine(page);
+      await expect.poll(value).toBeGreaterThan(before);
+    }
+    throw new Error("Draft did not complete within bounded interactions");
+  };
+
+  await start(page, "BLUE");
+  await finish();
+  // All ten opponent turns are in the saved notes before the reload.
+  await expect.poll(async () => { const saved = await sidecar(page); return saved ? JSON.parse(saved).records.length : 0; }).toBe(10);
+  await reload(page);
+  await expect(progress(page)).toHaveAttribute("value", "20");
+  await expect(offer(page)).toHaveCount(0);
+  const originalBlue = await names("blue");
+  const originalRed = await names("red");
+
+  // Changing an opponent pick: no offer, and the opponent's turn is left to the user as before.
+  await changeButton("red", 0).click();
+  await expect(banner).toBeVisible();
+  const redTurn = await value();
+  expect(redTurn).toBeLessThan(20);
+  await page.waitForTimeout(1500);
+  await expect(progress(page)).toHaveAttribute("value", String(redTurn));
+  await expect(offer(page)).toHaveCount(0);
+  await goBack.click();
+  await expect(progress(page)).toHaveAttribute("value", "20");
+  await expect(offer(page)).toHaveCount(0);
+
+  // Changing my own pick: the existing offer appears with only the records left on the rewound board.
+  await changeButton("blue", 1).click();
+  await expect(offer(page)).toBeVisible();
+  await expect(resume(page)).toBeInViewport();
+  const rewoundTo = await value();
+  expect(rewoundTo).toBeLessThan(20);
+  await expect.poll(async () => { const saved = await sidecar(page); return saved ? JSON.parse(saved).records.every(r => r.turn <= rewoundTo) : false; }).toBe(true);
+  const kept = JSON.parse(await sidecar(page)).records.length;
+  expect(kept).toBeGreaterThan(0);
+  expect(kept).toBeLessThan(10);
+  await expect(offer(page)).toContainText(`기록 ${kept}개`);
+  // Nothing plays before the explicit click.
+  await expect(autoToggle(page)).not.toBeChecked();
+  await page.waitForTimeout(1500);
+  await expect(progress(page)).toHaveAttribute("value", String(rewoundTo));
+
+  await resume(page).click();
+  await expect(autoToggle(page)).toBeChecked();
+  await expect(offer(page)).toHaveCount(0);
+  await expect(review(page).locator(":scope > summary")).toContainText(`(${kept})`);
+  // A different champion than the original (which was the first enabled card), then the opponent plays its turns.
+  await enabled.nth(3).click();
+  await page.locator(".draft-lock-in").getByRole("button", { name: /^(밴|픽) 확정$/ }).click();
+  await expect.poll(value).toBeGreaterThan(rewoundTo);
+  await finish();
+  await expect(progress(page)).toHaveAttribute("value", "20");
+  await expect(compare).toBeVisible();
+  expect((await names("blue"))[1]).not.toBe(originalBlue[1]);
+  await expect(offer(page)).toHaveCount(0);
+
+  await goBack.click();
+  await expect(banner).toHaveCount(0);
+  await expect(compare).toHaveCount(0);
+  await expect(progress(page)).toHaveAttribute("value", "20");
+  expect(await names("blue")).toEqual(originalBlue);
+  expect(await names("red")).toEqual(originalRed);
+  await expect(offer(page)).toHaveCount(0);
+});
+
 test("loading an external shared draft link replaces the board and removes the offer", async ({ page }) => {
   await start(page, "BLUE");
   // The shared link of this board (clipboard is refused in start(), so it is shown for manual copy).
