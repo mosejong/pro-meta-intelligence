@@ -16,8 +16,9 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any
 
 import pytest
 
@@ -212,7 +213,14 @@ def test_failure_message_ends_with_timing_summary(tmp_path: Path) -> None:
         "[test-timing] summary-hints MACHINE_LOAD(cpu 99%)",
     ]
     # 요약 뒤에 npm 오류 줄이 이어져도 메시지 맨 끝에는 요약이 다시 온다.
-    output = "\n".join(["[test-timing] summary end=old", *[f"line {i}" for i in range(200)], *summary, "npm error code 124"])
+    output = "\n".join(
+        [
+            "[test-timing] summary end=old",
+            *[f"line {i}" for i in range(200)],
+            *summary,
+            "npm error code 124",
+        ]
+    )
 
     def runner(*_args: Any, **_kwargs: Any) -> _FakeResult:
         return _FakeResult(124, output)
@@ -236,7 +244,9 @@ def test_timing_summary_bounds_and_missing() -> None:
 
 def test_timeout_message_ends_with_timing_summary(tmp_path: Path) -> None:
     def runner(*args: Any, **_kwargs: Any) -> Any:
-        raise subprocess.TimeoutExpired(args[0], WEB_TIMEOUT_SECONDS, output=b"x\n[test-timing] summary end=deadline\n")
+        raise subprocess.TimeoutExpired(
+            args[0], WEB_TIMEOUT_SECONDS, output=b"x\n[test-timing] summary end=deadline\n"
+        )
 
     message = run_web_suite("npm", tmp_path, runner)
     assert message is not None
@@ -269,7 +279,9 @@ def test_success_records_summary_and_failure_paths_record_too(tmp_path: Path) ->
 
 
 def _load_conftest() -> Any:
-    spec = importlib.util.spec_from_file_location("lm39_conftest_copy", REPO_ROOT / "tests" / "conftest.py")
+    spec = importlib.util.spec_from_file_location(
+        "lm39_conftest_copy", REPO_ROOT / "tests" / "conftest.py"
+    )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -287,11 +299,21 @@ def test_conftest_collects_only_well_formed_summaries() -> None:
     # 교차 검수 2회차: 훅의 상한은 줄 단위이고 이 파일의 상한과 같다.
     assert conftest.MAX_LINES == SUMMARY_MAX_LINES
     assert conftest.MAX_LINE_CHARS == SUMMARY_MAX_CHARS
-    full = "\n".join(c * SUMMARY_MAX_CHARS for c in "xyz")  # 이 파일이 만들 수 있는 최대 요약(2402자)
+    full = "\n".join(
+        c * SUMMARY_MAX_CHARS for c in "xyz"
+    )  # 이 파일이 만들 수 있는 최대 요약(2402자)
     four = "\n".join(["old", "p" * 900, "", "q", "r"])
     stats = {
-        "passed": [_Report([(TIMING_PROPERTY, "a")]), _Report(None), _Report([("other", "x"), ("bad",), (TIMING_PROPERTY, 5)])],
-        "failed": [_Report([(TIMING_PROPERTY, full)]), _Report([(TIMING_PROPERTY, "")]), _Report([(TIMING_PROPERTY, four)])],
+        "passed": [
+            _Report([(TIMING_PROPERTY, "a")]),
+            _Report(None),
+            _Report([("other", "x"), ("bad",), (TIMING_PROPERTY, 5)]),
+        ],
+        "failed": [
+            _Report([(TIMING_PROPERTY, full)]),
+            _Report([(TIMING_PROPERTY, "")]),
+            _Report([(TIMING_PROPERTY, four)]),
+        ],
         "skipped": [_Report([(TIMING_PROPERTY, "skip")])],
     }
     found = conftest.collect_timing_summaries(stats)
@@ -305,7 +327,7 @@ def test_conftest_collects_only_well_formed_summaries() -> None:
     assert conftest.collect_timing_summaries(None) == []
 
 
-_FIXTURE_TEST = '''
+_FIXTURE_TEST = """
 import os
 import sys
 from pathlib import Path
@@ -319,7 +341,8 @@ LINES = [
     "[test-timing] summary-env MARK1 " + "b" * 900,
     "[test-timing] summary-hints MARK2 " + "c" * 900,
 ]
-OUTPUT = "\\n".join([*("spec line %d " % i + "x" * 150 for i in range(300)), *LINES, "npm error code 124"])
+FILLER = ["spec line %d " % i + "x" * 150 for i in range(300)]
+OUTPUT = "\\n".join([*FILLER, *LINES, "npm error code 124"])
 
 
 class Result:
@@ -334,11 +357,14 @@ def test_skip(i):
 
 def test_web(record_property):
     message = ws.run_web_suite(
-        "npm", Path("."), lambda *a, **k: Result(), record=lambda s: record_property(ws.TIMING_PROPERTY, s)
+        "npm",
+        Path("."),
+        lambda *a, **k: Result(),
+        record=lambda s: record_property(ws.TIMING_PROPERTY, s),
     )
     if message is not None:
         pytest.fail(message, pytrace=False)
-'''
+"""
 
 
 @pytest.mark.parametrize("code", [124, 0])
@@ -363,14 +389,20 @@ def test_real_pytest_output_tail_keeps_summary(tmp_path: Path, code: int) -> Non
     text = run.stdout.decode("utf-8", errors="replace")
     assert run.returncode == (1 if code else 0), text[-3000:]
     tail = text[-3000:]
-    for mark, prefix in (("MARK0", "[test-timing] summary end="), ("MARK1", "[test-timing] summary-env"), ("MARK2", "[test-timing] summary-hints")):
+    for mark, prefix in (
+        ("MARK0", "[test-timing] summary end="),
+        ("MARK1", "[test-timing] summary-env"),
+        ("MARK2", "[test-timing] summary-hints"),
+    ):
         assert f"{prefix}" in tail and mark in tail, tail
     assert "web suite timing summary (LM39)" in tail
     # 훅이 찍은 구역은 pytest 짧은 요약(-ra) 뒤에 오고, 각 줄은 800자로 잘린다.
     section = text.split("web suite timing summary (LM39)")[-1]
     assert "SKIPPED" not in section
     assert section.count("MARK") == 3
-    assert ("a" * (SUMMARY_MAX_CHARS - len("[test-timing] summary end=deadline MARK0 ") + 1)) not in section
+    assert (
+        "a" * (SUMMARY_MAX_CHARS - len("[test-timing] summary end=deadline MARK0 ") + 1)
+    ) not in section
     # 교차 검수 2회차: 길이 제한을 적용한 요약 3줄이 그 구역에 줄 단위로 빠짐없이 남는다.
     expected = [
         line[:SUMMARY_MAX_CHARS]
@@ -383,7 +415,11 @@ def test_real_pytest_output_tail_keeps_summary(tmp_path: Path, code: int) -> Non
     section_lines = section.splitlines()
     for line in expected:
         assert line in section_lines, section[:400]
-    assert section_lines.index(expected[0]) < section_lines.index(expected[1]) < section_lines.index(expected[2])
+    assert (
+        section_lines.index(expected[0])
+        < section_lines.index(expected[1])
+        < section_lines.index(expected[2])
+    )
     for line in expected:
         assert line in tail.splitlines(), tail[:400]
 

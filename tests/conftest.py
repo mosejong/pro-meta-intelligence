@@ -9,7 +9,8 @@ AIWS 작업 결과에는 pytest 출력의 끝부분만 남는다. `test_web_suit
 
 from __future__ import annotations
 
-from typing import Any, Iterator
+from collections.abc import Iterator
+from typing import Any
 
 import pytest
 

@@ -65,6 +65,7 @@ def test_failed_historical_request_survives_restore_and_blocks_current_year(tmp_
     # Real pack/restore needs the optional `hosted-ops` extra; CI installs it.
     pytest.importorskip("zstandard")
     pytest.importorskip("cryptography")
+
     class FailingTransport:
         calls = 0
 

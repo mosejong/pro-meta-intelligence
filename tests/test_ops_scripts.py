@@ -30,7 +30,9 @@ def active_yaml_lines(workflow: str) -> list[str]:
 def assert_schedule_trigger_paused(workflow: str, cron: str) -> None:
     """LM24: the cron line is kept only as a comment, so a merge to main cannot restart it."""
     active = active_yaml_lines(workflow)
-    assert not any(re.match(r"\s*schedule:\s*$", line) for line in active), "active schedule trigger"
+    assert not any(re.match(r"\s*schedule:\s*$", line) for line in active), (
+        "active schedule trigger"
+    )
     assert not any("cron:" in line for line in active), "active cron line"
     assert any(re.match(r"\s*workflow_dispatch:", line) for line in active), "manual run must stay"
     commented = [line for line in workflow.splitlines() if line.lstrip().startswith("#")]
