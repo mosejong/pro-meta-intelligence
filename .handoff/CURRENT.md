@@ -1,7 +1,9 @@
 # 현재 인계 상태
 
-- 갱신: 2026-12-31(LM42) · 브랜치 `dev/launch`
-- 방금 한 작업: LM42 — 첫 무료 출시 후보 전체 확인(운영 세션, 후보 커밋 `8eca95a`). lint·타입 검사·단위 테스트·`test:pages`·pytest·전체 E2E 모두 통과, 실패 0. 자세한 수치는 `docs/DEVLOG.md` 끝.
+- 갱신: 2026-12-31(PC 사전 시험) · 브랜치 `dev/launch`
+- 방금 한 작업: 운영 세션 PC 사전 시험(`docs/PC_SELF_TEST_2026-12-31.md`, LM8 판정 아님). 주요 과제는 Chrome·Edge에서 됐고, 고칠 것을 LM48·LM49로 등록했다.
+  - 다음 할 일: LM48 → LM49 → 다시 빌드해 관련 E2E → 대표의 휴대폰 확인(LM8) → 공개 승인(LM10).
+- 이전 작업: LM42 — 첫 무료 출시 후보 전체 확인(운영 세션, 후보 커밋 `8eca95a`). lint·타입 검사·단위 테스트·`test:pages`·pytest·전체 E2E 모두 통과, 실패 0. 자세한 수치는 `docs/DEVLOG.md` 끝.
   - 다음 할 일: 운영 세션이 최신 빌드로 LM8 PC 과제 1~6을 먼저 해 본다. 그 뒤 대표의 휴대폰 확인(LM8), 공개 승인(LM10).
 - 이전 작업: LM47 — 출시 후보 주소 대조·되돌리기 연습, 파일을 쓰지 않는 구조(LM43 분할 2/2, AIWS #375, `docs/DEVELOPMENT_LOG.md` 끝의 LM47 항목). 완료(검수 1차 통과, 커밋 `8eca95a`).
   - 만든 것: LM46 도구에 명령 `verify-url <JSON> <기준 주소>`와 `rehearse-rollback <이전 후보 폴더> <새 후보 폴더>`. 설명은 `docs/RELEASE_CANDIDATE.md`.
